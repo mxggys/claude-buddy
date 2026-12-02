@@ -7,6 +7,10 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.50
+- Schärfe bei Windows-Anzeigeskalierung: Zeichenfläche in echter Bildschirmauflösung (devicePixelRatio), Pixel-Logik rechnet in
+  echten Bildschirmpixeln; Wechsel auf einen Bildschirm mit anderer Skalierung wird erkannt.
+
 ## Version 1.49
 - Größe Variante B: große Dosen wieder 1:1 bei 100 % (Kong 82 px, Monster 102 px), Klein-Version bei 70 % genau 1:1
   (Schrift ab 70 % lesbar); Größe wächst ohne Sprung (80 % klein < 90 % groß).

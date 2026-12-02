@@ -329,11 +329,19 @@ const mic = { on: false, stream: null, analyser: null, data: null, level: 0 };
 
 let W = 0, H = 0;
 const view = { x: 0, y: 0 }; // linke obere Ecke des Fensters im Arbeitsbereich
+// Windows-Skalierung (125 %, 150 % …): in echter Bildschirmauflösung malen, sonst vergrößert Windows das Bild unscharf
+let DPR = window.devicePixelRatio || 1;
+let VW = 0, VH = 0; // Fenstergröße in CSS-Pixeln
 function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-  W = FOLLOW ? AREA.width : canvas.width;
-  H = FOLLOW ? AREA.height : canvas.height;
+  DPR = window.devicePixelRatio || 1;
+  VW = window.innerWidth;
+  VH = window.innerHeight;
+  canvas.width = Math.round(VW * DPR);
+  canvas.height = Math.round(VH * DPR);
+  canvas.style.width = VW + 'px';
+  canvas.style.height = VH + 'px';
+  W = FOLLOW ? AREA.width : VW;
+  H = FOLLOW ? AREA.height : VH;
 }
 window.addEventListener('resize', () => {
   resize();
@@ -668,8 +676,8 @@ function paintFigure(t) {
 // Fenster so verschieben, dass die Figur unten mittig drin steht
 function updateView() {
   if (!FOLLOW) return;
-  const vw = canvas.width;
-  const vh = canvas.height;
+  const vw = VW;
+  const vh = VH;
   const x = Math.round(Math.min(Math.max(duck.x + DW / 2 - vw / 2, 0), W - vw));
   const y = Math.round(Math.min(Math.max(duck.y + DH - vh, 0), H - vh));
   if (x === view.x && y === view.y) return;
@@ -679,10 +687,11 @@ function updateView() {
 }
 
 function draw(t) {
+  if ((window.devicePixelRatio || 1) !== DPR) resize(); // auf einen Bildschirm mit anderer Skalierung gezogen
   updateView();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(1, 0, 0, 1, -view.x, -view.y);
+  ctx.setTransform(DPR, 0, 0, DPR, -view.x * DPR, -view.y * DPR);
   drawSnow();
   drawGift(t);
   drawGlow(t);
@@ -692,8 +701,10 @@ function draw(t) {
   ctx.imageSmoothingEnabled = SCALE < 1;
   ctx.imageSmoothingQuality = 'high'; // verkleinert sauber statt Pixel zu verschlucken
   let sprite = spriteCanvas;
-  if (PM > 1 && SCALE < 0.98) { sprite = crispSprite(SCALE); ctx.imageSmoothingEnabled = false; }
-  else if (SCALE > 1 && Math.abs(SCALE - Math.round(SCALE)) > 0.02) { sprite = sharpSprite(SCALE); ctx.imageSmoothingEnabled = true; }
+  const SD = SCALE * DPR; // Maßstab in echten Bildschirmpixeln
+  if (PM > 1 && SD < 0.98) { sprite = crispSprite(SD); ctx.imageSmoothingEnabled = false; }
+  else if (SD > 1 && Math.abs(SD - Math.round(SD)) > 0.02) { sprite = sharpSprite(SD); ctx.imageSmoothingEnabled = true; }
+  else ctx.imageSmoothingEnabled = SD < 1;
   // Stauchen/Strecken mit Fußpunkt unten in der Mitte
   let { sx, sy } = squashNow(t);
   if (duck.sliding) { sx *= 1.18; sy *= 0.82; } // flach auf dem Bauch
@@ -3060,7 +3071,7 @@ function drawSnow() {
   if (snow.depth > 0) {
     const h = Math.max(1, Math.round(snow.depth * 4 * Math.max(0.6, SIZE)));
     const left = FOLLOW ? view.x : 0;
-    const width = FOLLOW ? canvas.width : W;
+    const width = FOLLOW ? VW : W;
     // auf der Taskleiste (sichtbarer Bereich) und auf dem Fenster, auf dem sie sitzt
     ctx.fillStyle = '#f4f8ff';
     ctx.fillRect(left, bottomY() + DH - h, width, h);

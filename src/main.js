@@ -1292,11 +1292,8 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Dosen wieder 1:1 scharf bei 100 % (Kong 82 px, Monster 102 px); Schrift ab 70 % lesbar, kein Größensprung',
-  'Größen wie 110 % oder 130 %: alle Pixel gleich breit',
-  'Dosen kippeln beim Winken, Jubeln, Tanzen und Tippen (statt Ärmchen)',
-  'Zubehör bleibt im Fenster: Becher, Begleiter und Zigarette werden am Rand nicht mehr abgeschnitten',
-  'Aktionen (Handy, Zeitung, Drink, Geldbeutel, Wecker …) sitzen an allen Figuren richtig',
+  'Gestochen scharf bei Windows-Skalierung (125 %, 150 % …): die Figur wird in echter Bildschirmauflösung gemalt',
+  'Auch beim Ziehen auf einen Bildschirm mit anderer Skalierung bleibt alles scharf',
 ];
 function settingsState() {
   const z = settings.zaehler;
