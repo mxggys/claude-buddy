@@ -129,8 +129,8 @@ test('Adventskalender: 24 Türchen, jedes Teil existiert und hat ein Bild', () =
   assert.strictEqual(list.length, 24);
   assert.strictEqual(new Set(list).size, 24, 'doppelte Teile');
   const P = S.character('claude').props;
-  const EFFECTS = ['SNOWAROUND', 'FROST', 'LIGHTS'];
-  for (const k of list) {
+  const EFFECTS = ['SNOWAROUND', 'FROST'];
+  for (const k of list.filter((x) => x !== 'SURPRISE')) {
     assert.ok(new RegExp(`\\['${k}', '`).test(main), `${k} fehlt in ITEMS`);
     assert.ok(P[k] || EFFECTS.includes(k) || k === 'SNOWGLOBE', `${k}: kein Bild`);
   }

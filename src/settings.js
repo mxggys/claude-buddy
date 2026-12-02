@@ -178,6 +178,7 @@ const ADVENT_ORDER = [17, 3, 22, 9, 14, 1, 20, 6, 11, 2, 19, 7, 13, 23, 5, 16, 1
 function drawProp(canvas, key, px) {
   if (!S) return;
   const C = S.character('claude');
+  if (!C.props[key]) key = 'GIFTGOLD'; // z. B. seltene Effekte aus dem Überraschungs-Türchen
   const rows = C.props[key];
   if (!rows) return;
   const pal = { ...S.SHARED, ...((C.propPals || {})[key] || {}) };
@@ -185,7 +186,7 @@ function drawProp(canvas, key, px) {
   const cx = canvas.getContext('2d');
   rows.forEach((line, r) => [...line].forEach((ch, c) => { const col = pal[ch]; if (col && ch !== '.') { cx.fillStyle = col; cx.fillRect(c * px, r * px, px, px); } }));
 }
-const ADVENT_ICON = { SNOWAROUND: 'STAR', FROST: 'STAR', LIGHTS: 'STAR', SNOWGLOBE: 'GLOBEBASE' };
+const ADVENT_ICON = { SNOWAROUND: 'STAR', FROST: 'STAR', SNOWGLOBE: 'GLOBEBASE' };
 function adventCard() {
   const a = state.advent;
   const next = a.tage.find((d) => d.tag <= a.heute && !a.offen.includes(d.tag));

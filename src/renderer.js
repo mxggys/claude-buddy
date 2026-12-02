@@ -574,7 +574,6 @@ function paintFigure(t) {
   drawCanFx(t, flip);
   drawColorFx(t, frame, flip);
   drawFrost(t, frame, flip);
-  drawLights(t, flip);
   drawCanStack(flip);
   drawUnderFigure(t, frame, flip);
   if (movingEye) {
@@ -1199,29 +1198,6 @@ function drawMirrorShades(t, flip, eyeDy = 0) {
   }
 }
 
-// Lichterkette über der Figur: Draht in sanftem Bogen, bunte Lämpchen blinken nacheinander
-const LIGHT_COLORS = ['#ff4d4d', '#ffd23f', '#4da3ff', '#5ee07a', '#ff8be0'];
-function drawLights(t, flip) {
-  if (effectItem !== 'LIGHTS') return;
-  const top = ANCHORS.hat ? ANCHORS.hat[1] : 2;
-  const y0 = top - 3 * PM;
-  const n = Math.max(5, Math.round(WIDTH / (5 * PM)));
-  const step = Math.floor(t / 400);
-  for (let x = -2 * PM; x <= WIDTH + PM; x++) {
-    const k = (x + 2 * PM) / (WIDTH + 3 * PM);
-    const y = Math.round(y0 + Math.sin(k * Math.PI) * 2 * PM);
-    sctx.fillStyle = '#2c5530';
-    sctx.fillRect(PAD + (flip ? WIDTH - 1 - x : x), PAD + y, 1, Math.max(1, Math.round(PM / 2)));
-  }
-  for (let i = 0; i < n; i++) {
-    const k = (i + 0.5) / n;
-    const x = Math.round(-2 * PM + k * (WIDTH + 3 * PM));
-    const y = Math.round(y0 + Math.sin(k * Math.PI) * 2 * PM) + PM;
-    const on = (i + step) % 3 !== 0;
-    sctx.fillStyle = on ? LIGHT_COLORS[i % LIGHT_COLORS.length] : '#3b3b44';
-    sctx.fillRect(PAD + (flip ? WIDTH - x - PM : x), PAD + y, PM, PM + Math.round(PM / 2));
-  }
-}
 const frostEdges = new WeakMap();
 function drawFrost(t, frame, flip) {
   if (effectItem !== 'FROST') return;
@@ -2396,7 +2372,7 @@ function drawSideBuddy(t, frame, flip) {
     paint(upscale(lit(flames)), WIDTH + 1 + 3 * PM, top + 5 * PM, flip);
   }
   if (buddyItem === 'ENERGYCAN' && !doing('energy')) at(CHAR.props.ENERGYCAN);
-  if (['GINGER', 'BOOT', 'COOKIES', 'SLED', 'SNOWMAN'].includes(buddyItem)) at(CHAR.props[buddyItem]);
+  if (['GINGER', 'BOOT', 'SNOWMAN', 'REINDEER', 'PENGUIN', 'GIFTSTACK', 'XMASKONG'].includes(buddyItem)) at(CHAR.props[buddyItem]);
   if (buddyItem === 'CANDLE') {
     // Kerze flackert, abends heller
     const f = Math.floor(t / 160) % 3;
@@ -2517,7 +2493,8 @@ function drawActionProps(t, frame, flip) {
     const low = since > 2600 && since < 3600 ? 3 * PM : 0; // kurz drüber gucken
     paint(rows, Math.round(WIDTH / 2 - rows[0].length / 2), Math.round(HEIGHT * 0.42) + low, flip);
   }
-  if ((handItem === 'MULLED' || handItem === 'COCOA') && duck.state !== 'sleep') {
+  if (handItem === 'SNOWBALL' && duck.state !== 'sleep') paint(CHAR.props.SNOWBALL, mug[0] + 3 * PM, mug[1] + 3 * PM, flip);
+  if (handItem === 'MULLED' && duck.state !== 'sleep') {
     // Tasse in der Hand, dampft
     const rows = CHAR.props[handItem];
     const x = mug[0] + PM, y = mug[1] + PM;
@@ -3140,7 +3117,7 @@ function drawSnow() {
 }
 
 // ---------- Tägliches Geschenk ----------
-const EFFECTS = ['FIREAURA', 'SMOKEAURA', 'RINGPRO', 'GOLDDUST', 'GLITTER', 'GOLDOUTLINE', 'DIAMOND', 'SNOWAROUND', 'BREATH', 'COZYGLOW', 'AURORA', 'STARCIRCLE', 'BOKEH', 'FROSTFLOOR', 'GOLDSHADOW', 'TOPLIGHT', 'CRYSTALS', 'FROST', 'LIGHTS'];
+const EFFECTS = ['FIREAURA', 'SMOKEAURA', 'RINGPRO', 'GOLDDUST', 'GLITTER', 'GOLDOUTLINE', 'DIAMOND', 'SNOWAROUND', 'BREATH', 'COZYGLOW', 'AURORA', 'STARCIRCLE', 'BOKEH', 'FROSTFLOOR', 'GOLDSHADOW', 'TOPLIGHT', 'CRYSTALS', 'FROST'];
 const SPECIAL_ACCESSORIES = new Set([...EFFECTS, 'SPIEGELBRILLE']); // keine Hüte
 // Regenbogen-Glitzer: zieht beim Bewegen eine bunte Spur, in Ruhe funkelt es leise
 let rainbowAcc = 0;

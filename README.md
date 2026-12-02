@@ -7,6 +7,11 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.52
+- Adventskalender nach deiner Auswahl: raus sind Thermoskanne, Lichterkette, Plätzchen-Teller, Ohrenwärmer, Schlitten, Heiße Schokolade;
+  neu sind Rentier, Schneeball (Hand), Mini-Pinguin, Geschenkstapel, Mini-Kong im Weihnachtslook.
+- Türchen 21: Überraschung – ein seltenes ✦-Teil, das noch fehlt.
+
 ## Version 1.51
 - Adventskalender (1.–24. Dezember): 24 durcheinander nummerierte Türchen auf der Startseite der Einstellungen, dazu ein Eintrag
   im Taskleisten-Menü. Jedes Türchen gibt ein Teil und zieht es gleich an; Verpasstes bis 31.12. nachholen.

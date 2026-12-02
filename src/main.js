@@ -772,10 +772,12 @@ const ITEMS = [
   // Adventskalender (nur über die Türchen, nicht im täglichen Geschenk)
   ['SANTA', 'Weihnachtsmütze', 'kopf', false, 'advent'], ['CANDY', 'Zuckerstange', 'mund', false, 'advent'], ['GINGER', 'Lebkuchenmann', 'begleiter', false, 'advent'],
   ['BOOT', 'Nikolaus-Stiefel', 'begleiter', false, 'advent'], ['ANTLER', 'Rentier-Geweih', 'kopf', false, 'advent'], ['ELFHAT', 'Elfenmütze', 'kopf', false, 'advent'],
-  ['MULLED', 'Glühwein-Tasse', 'hand', false, 'advent'], ['CANDLE', 'Kerze', 'begleiter', false, 'advent'], ['LIGHTS', 'Lichterkette', 'effekt', false, 'advent'],
-  ['COOKIES', 'Plätzchen-Teller', 'begleiter', false, 'advent'], ['EARMUFF', 'Ohrenwärmer', 'kopf', false, 'advent'], ['SLED', 'Schlitten', 'begleiter', false, 'advent'],
-  ['BELL', 'Glöckchen', 'kopf', false, 'advent'], ['SNOWMAN', 'Mini-Schneemann', 'begleiter', false, 'advent'], ['COCOA', 'Heiße Schokolade', 'hand', false, 'advent'],
-  ['TOPSTAR', 'Stern', 'kopf', false, 'advent'], ['KUEHLBOX', 'Kühlbox (Dosen setzen sich zum Schlafen rein)', 'begleiter'], ['FROST', 'Frost & Eis', 'effekt'],
+  ['MULLED', 'Glühwein-Tasse', 'hand', false, 'advent'], ['CANDLE', 'Kerze', 'begleiter', false, 'advent'],
+ 
+  ['BELL', 'Glöckchen', 'kopf', false, 'advent'], ['SNOWMAN', 'Mini-Schneemann', 'begleiter', false, 'advent'],
+  ['TOPSTAR', 'Stern', 'kopf', false, 'advent'],
+  ['REINDEER', 'Rentier', 'begleiter', false, 'advent'], ['SNOWBALL', 'Schneeball', 'hand', false, 'advent'], ['PENGUIN', 'Mini-Pinguin', 'begleiter', false, 'advent'],
+  ['GIFTSTACK', 'Geschenkstapel', 'begleiter', false, 'advent'], ['XMASKONG', 'Mini-Kong im Weihnachtslook', 'begleiter', false, 'advent'], ['KUEHLBOX', 'Kühlbox (Dosen setzen sich zum Schlafen rein)', 'begleiter'], ['FROST', 'Frost & Eis', 'effekt'],
   ['CAPY', 'Capybara', 'begleiter'],
   ['ASHTRAY', 'Aschenbecher', 'begleiter'], ['SHISHA', 'Mini-Shisha', 'begleiter'], ['BONG', 'Mini-Bong', 'begleiter'], ['ENERGYCAN', 'Energydose', 'begleiter'],
   ['SNUSCAN', 'Snus-Dose', 'begleiter'], ['CIGPACK', 'Kippenschachtel', 'begleiter'], ['ZIPPO', 'Sturmfeuerzeug', 'begleiter'],
@@ -838,30 +840,44 @@ function openGift(sender) {
 }
 
 // ---------- Adventskalender: 1.–24. Dezember je ein Türchen, Verpasstes bis 31.12. nachholen ----------
-const ADVENT = ['SANTA', 'CANDY', 'SNOWAROUND', 'GINGER', 'THERMOS', 'BOOT', 'ANTLER', 'FIREPLACE', 'ELFHAT', 'XMASTREE', 'MULLED', 'CANDLE',
-  'LIGHTS', 'COOKIES', 'EARMUFF', 'MINITEDDY', 'SLED', 'FROST', 'BELL', 'SNOWMAN', 'COCOA', 'TOPSTAR', 'SNOWGLOBE', 'GOLDHALO'];
+const ADVENT = ['SANTA', 'CANDY', 'SNOWAROUND', 'GINGER', 'REINDEER', 'BOOT', 'ANTLER', 'FIREPLACE', 'ELFHAT', 'XMASTREE', 'MULLED', 'CANDLE',
+  'SNOWBALL', 'PENGUIN', 'GIFTSTACK', 'MINITEDDY', 'XMASKONG', 'FROST', 'BELL', 'SNOWMAN', 'SURPRISE', 'TOPSTAR', 'SNOWGLOBE', 'GOLDHALO'];
+// Türchen 21: Überraschung – ein seltenes ✦-Teil, das noch fehlt (sonst irgendein seltenes)
 function adventToday(d = new Date()) { return d.getMonth() === 11 ? Math.min(24, d.getDate()) : 0; }
 function adventState() {
   const today = adventToday();
   if (!today) return null;
   const year = new Date().getFullYear();
   const open = settings.advent && settings.advent.jahr === year ? settings.advent.offen : [];
-  return { heute: today, offen: open, tage: ADVENT.map((key, i) => ({ tag: i + 1, key, name: accessoryName(key), slot: itemOf(key)[2] })) };
+  const surprise = settings.advent && settings.advent.jahr === year ? settings.advent.ueberraschung : null;
+  return {
+    heute: today, offen: open,
+    tage: ADVENT.map((key, i) => {
+      if (key !== 'SURPRISE') return { tag: i + 1, key, name: accessoryName(key), slot: itemOf(key)[2] };
+      return surprise ? { tag: i + 1, key: surprise, name: accessoryName(surprise), slot: itemOf(surprise)[2] } : { tag: i + 1, key: 'GIFTGOLD', name: 'Überraschung ✦', slot: '' };
+    }),
+  };
 }
 function openAdventDoor(day, sender) {
   const st = adventState();
   day = Number(day);
   if (!st || !(day >= 1 && day <= st.heute) || st.offen.includes(day)) return;
   const year = new Date().getFullYear();
-  settings.advent = { jahr: year, offen: [...st.offen, day] };
-  const key = ADVENT[day - 1];
+  let key = ADVENT[day - 1];
+  let surprise = settings.advent && settings.advent.jahr === year ? settings.advent.ueberraschung : null;
+  if (key === 'SURPRISE') {
+    const missing = GOLDEN.filter(([k]) => !settings.sammlung.includes(k));
+    const pool = missing.length ? missing : GOLDEN;
+    key = surprise = pool[Math.floor(Math.random() * pool.length)][0];
+  }
+  settings.advent = { jahr: year, offen: [...st.offen, day], ...(surprise ? { ueberraschung: surprise } : {}) };
   const it = itemOf(key);
   if (!settings.sammlung.includes(key)) settings.sammlung.push(key);
   settings[SLOTS[it[2]]] = key; // gleich anziehen
   saveSettings();
   log('adventskalender', day, key);
   const target = sender || (win && !win.isDestroyed() ? win.webContents : null);
-  if (target) target.send('command', { type: 'gift', item: key, name: it[1], golden: day === 24, slot: it[2] });
+  if (target) target.send('command', { type: 'gift', item: key, name: it[1], golden: day === 24 || day === 21, slot: it[2] });
   changeMood(8);
   sendSettings();
   buildMenu();
@@ -1337,8 +1353,8 @@ function openSettings(page) {
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
   'Adventskalender: vom 1. bis 24. Dezember jeden Tag ein Türchen (Startseite der Einstellungen oder Taskleisten-Menü)',
-  '16 neue Weihnachts-Teile, z. B. Zuckerstange, Lebkuchenmann, Rentier-Geweih, Glühwein, Lichterkette, Schlitten',
-  'Am 6. der Nikolaus-Stiefel, am 24. ein goldenes Päckchen und abends Schnee',
+  'Neue Teile: Rentier, Schneeball, Mini-Pinguin, Geschenkstapel, Mini-Kong im Weihnachtslook, Zuckerstange, Lebkuchenmann, Rentier-Geweih und mehr',
+  'Am 6. der Nikolaus-Stiefel, am 21. eine Überraschung ✦, am 24. ein goldenes Päckchen und abends Schnee',
   'Verpasste Türchen lassen sich bis Silvester nachholen',
 ];
 function settingsState() {
