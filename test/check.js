@@ -123,5 +123,18 @@ test('Quelltext: alle Dateien gültig, aufgerufene Funktionen in main.js vorhand
   assert.ok(/const snapSize =/.test(main), 'snapSize fehlt');
 });
 
+test('Adventskalender: 24 Türchen, jedes Teil existiert und hat ein Bild', () => {
+  const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
+  const list = JSON.parse(main.match(/const ADVENT = (\[[\s\S]*?\]);/)[1].replace(/'/g, '"'));
+  assert.strictEqual(list.length, 24);
+  assert.strictEqual(new Set(list).size, 24, 'doppelte Teile');
+  const P = S.character('claude').props;
+  const EFFECTS = ['SNOWAROUND', 'FROST', 'LIGHTS'];
+  for (const k of list) {
+    assert.ok(new RegExp(`\\['${k}', '`).test(main), `${k} fehlt in ITEMS`);
+    assert.ok(P[k] || EFFECTS.includes(k) || k === 'SNOWGLOBE', `${k}: kein Bild`);
+  }
+});
+
 console.log(`${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

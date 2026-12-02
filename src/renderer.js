@@ -574,6 +574,7 @@ function paintFigure(t) {
   drawCanFx(t, flip);
   drawColorFx(t, frame, flip);
   drawFrost(t, frame, flip);
+  drawLights(t, flip);
   drawCanStack(flip);
   drawUnderFigure(t, frame, flip);
   if (movingEye) {
@@ -1197,6 +1198,30 @@ function drawMirrorShades(t, flip, eyeDy = 0) {
     }
   }
 }
+
+// Lichterkette über der Figur: Draht in sanftem Bogen, bunte Lämpchen blinken nacheinander
+const LIGHT_COLORS = ['#ff4d4d', '#ffd23f', '#4da3ff', '#5ee07a', '#ff8be0'];
+function drawLights(t, flip) {
+  if (effectItem !== 'LIGHTS') return;
+  const top = ANCHORS.hat ? ANCHORS.hat[1] : 2;
+  const y0 = top - 3 * PM;
+  const n = Math.max(5, Math.round(WIDTH / (5 * PM)));
+  const step = Math.floor(t / 400);
+  for (let x = -2 * PM; x <= WIDTH + PM; x++) {
+    const k = (x + 2 * PM) / (WIDTH + 3 * PM);
+    const y = Math.round(y0 + Math.sin(k * Math.PI) * 2 * PM);
+    sctx.fillStyle = '#2c5530';
+    sctx.fillRect(PAD + (flip ? WIDTH - 1 - x : x), PAD + y, 1, Math.max(1, Math.round(PM / 2)));
+  }
+  for (let i = 0; i < n; i++) {
+    const k = (i + 0.5) / n;
+    const x = Math.round(-2 * PM + k * (WIDTH + 3 * PM));
+    const y = Math.round(y0 + Math.sin(k * Math.PI) * 2 * PM) + PM;
+    const on = (i + step) % 3 !== 0;
+    sctx.fillStyle = on ? LIGHT_COLORS[i % LIGHT_COLORS.length] : '#3b3b44';
+    sctx.fillRect(PAD + (flip ? WIDTH - x - PM : x), PAD + y, PM, PM + Math.round(PM / 2));
+  }
+}
 const frostEdges = new WeakMap();
 function drawFrost(t, frame, flip) {
   if (effectItem !== 'FROST') return;
@@ -1347,7 +1372,9 @@ function winterSnow() {
   if (m !== 12 && m > 2) return false;
   return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000) % 3 === 0;
 }
-const snowFalls = () => snowy() || winterSnow();
+// Heiligabend ab 17 Uhr: Schnee-Abend (wenn das 24. Türchen offen ist, sowieso)
+const xmasEve = () => { const d = new Date(); return d.getMonth() === 11 && d.getDate() === 24 && d.getHours() >= 17 && extras.winterschnee !== false; };
+const snowFalls = () => snowy() || winterSnow() || xmasEve();
 const weatherFalling = () => rainy() || snowFalls();
 let dropAcc = 0;
 function updateWeather(dt, t) {
@@ -2369,6 +2396,12 @@ function drawSideBuddy(t, frame, flip) {
     paint(upscale(lit(flames)), WIDTH + 1 + 3 * PM, top + 5 * PM, flip);
   }
   if (buddyItem === 'ENERGYCAN' && !doing('energy')) at(CHAR.props.ENERGYCAN);
+  if (['GINGER', 'BOOT', 'COOKIES', 'SLED', 'SNOWMAN'].includes(buddyItem)) at(CHAR.props[buddyItem]);
+  if (buddyItem === 'CANDLE') {
+    // Kerze flackert, abends heller
+    const f = Math.floor(t / 160) % 3;
+    at(CHAR.props.CANDLE, f === 0 ? { B: 'D' } : f === 1 ? { D: 'B' } : null); // Flamme: Orange und Gelb tauschen
+  }
   if (buddyItem === 'KUEHLBOX') {
     const rows = CHAR.props.KUEHLBOX;
     if (CHAR.fizzy && duck.state === 'sleep') {
@@ -2484,6 +2517,17 @@ function drawActionProps(t, frame, flip) {
     const low = since > 2600 && since < 3600 ? 3 * PM : 0; // kurz drüber gucken
     paint(rows, Math.round(WIDTH / 2 - rows[0].length / 2), Math.round(HEIGHT * 0.42) + low, flip);
   }
+  if ((handItem === 'MULLED' || handItem === 'COCOA') && duck.state !== 'sleep') {
+    // Tasse in der Hand, dampft
+    const rows = CHAR.props[handItem];
+    const x = mug[0] + PM, y = mug[1] + PM;
+    paint(rows, x, y, flip);
+    for (let i = 0; i < 2; i++) {
+      const k = ((t / 420 + i * 1.6) % 3.2);
+      if (k > 2.6) continue;
+      paint(upscale(lit(['&'])), x + (2 + i * 3 + Math.round(Math.sin(t / 500 + i) * 1)) * PM, y - (1 + Math.floor(k * 1.5)) * PM, flip);
+    }
+  }
   if (handItem === 'WALLET' && duck.state !== 'sleep') {
     const open = doing('wallet');
     const rows = CHAR.props[open ? 'WALLET_OPEN' : 'WALLET'];
@@ -2578,7 +2622,7 @@ function updateAura(dt) {
 const SMOKES = new Set(['CIGARETTE', 'CIGAR', 'PIPE', 'JOINT', 'CIGARILLO', 'ROLLIE', 'SLIM', 'JOINTXXL', 'GOLDJOINT', 'GOLDRINGCIGAR', 'CIGARXXL', 'SHERLOCK', 'DIAMONDCIG']);
 const JOINTS = new Set(['JOINT', 'JOINTXXL', 'GOLDJOINT']);
 const VAPES = new Set(['VAPE', 'NEONVAPE', 'FRUITVAPE', 'VAPEXXL']);
-const MOUTH_ART = { JOINTXXL: 'JOINTXXL', GOLDJOINT: 'GOLDJOINT', GOLDRINGCIGAR: 'GOLDRINGCIGAR', CIGARXXL: 'CIGARXXL', SHERLOCK: 'SHERLOCK', DIAMONDCIG: 'DIAMONDCIG', VAPEXXL: 'VAPEXXL', GOLDPICK: 'GOLDPICK', NOSESPRAY: 'NOSESPRAY', HOSE: 'HOSE', CIGARILLO: 'CIGARILLO', ROLLIE: 'ROLLIE', SLIM: 'SLIM', FRUITVAPE: 'FRUITVAPE', GRILLZ: 'GRILLZ', CHEW: 'CHEW', JOINT: 'JOINT', CIGARETTE: 'CIGARETTE', CIGAR: 'CIGAR', PIPE: 'PIPE', VAPE: 'VAPE', NEONVAPE: 'VAPE', TOOTHPICK: 'TOOTHPICK' };
+const MOUTH_ART = { CANDY: 'CANDY', JOINTXXL: 'JOINTXXL', GOLDJOINT: 'GOLDJOINT', GOLDRINGCIGAR: 'GOLDRINGCIGAR', CIGARXXL: 'CIGARXXL', SHERLOCK: 'SHERLOCK', DIAMONDCIG: 'DIAMONDCIG', VAPEXXL: 'VAPEXXL', GOLDPICK: 'GOLDPICK', NOSESPRAY: 'NOSESPRAY', HOSE: 'HOSE', CIGARILLO: 'CIGARILLO', ROLLIE: 'ROLLIE', SLIM: 'SLIM', FRUITVAPE: 'FRUITVAPE', GRILLZ: 'GRILLZ', CHEW: 'CHEW', JOINT: 'JOINT', CIGARETTE: 'CIGARETTE', CIGAR: 'CIGAR', PIPE: 'PIPE', VAPE: 'VAPE', NEONVAPE: 'VAPE', TOOTHPICK: 'TOOTHPICK' };
 const LED_COLORS = ['b', 'p', 'V', 'i', 'C'];
 const FRUIT_TINTS = ['255, 150, 205', '130, 215, 255', '160, 245, 160', '255, 220, 140'];
 let mouthUse = null; // { item, start, done }
@@ -3096,7 +3140,7 @@ function drawSnow() {
 }
 
 // ---------- Tägliches Geschenk ----------
-const EFFECTS = ['FIREAURA', 'SMOKEAURA', 'RINGPRO', 'GOLDDUST', 'GLITTER', 'GOLDOUTLINE', 'DIAMOND', 'SNOWAROUND', 'BREATH', 'COZYGLOW', 'AURORA', 'STARCIRCLE', 'BOKEH', 'FROSTFLOOR', 'GOLDSHADOW', 'TOPLIGHT', 'CRYSTALS', 'FROST'];
+const EFFECTS = ['FIREAURA', 'SMOKEAURA', 'RINGPRO', 'GOLDDUST', 'GLITTER', 'GOLDOUTLINE', 'DIAMOND', 'SNOWAROUND', 'BREATH', 'COZYGLOW', 'AURORA', 'STARCIRCLE', 'BOKEH', 'FROSTFLOOR', 'GOLDSHADOW', 'TOPLIGHT', 'CRYSTALS', 'FROST', 'LIGHTS'];
 const SPECIAL_ACCESSORIES = new Set([...EFFECTS, 'SPIEGELBRILLE']); // keine Hüte
 // Regenbogen-Glitzer: zieht beim Bewegen eine bunte Spur, in Ruhe funkelt es leise
 let rainbowAcc = 0;
@@ -3207,6 +3251,7 @@ function onGift({ item, golden, slot }) {
     if (slot === 'mund') mouthItem = item;
     else if (slot === 'hand') handItem = item;
     else if (slot === 'begleiter') buddyItem = item;
+    else if (slot === 'kopf') accessory = item; // auch Spiegelbrille (kein Hut, aber Kopf-Teil)
     else if (slot === 'effekt' || SPECIAL_ACCESSORIES.has(item)) effectItem = item;
     else if (item) accessory = item;
     kick();
@@ -4082,7 +4127,7 @@ if (bridge) {
     desktopFile, snow, openGift,
     setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },
     startHoop, hoop, playRps,
-    setMouth(a) { mouthItem = a; }, setBuddy(a) { buddyItem = a; }, setEffect(a) { effectItem = a; }, setHat(a) { accessory = a; }, useBuddy: () => useBuddy(performance.now()), cig, useMouth: () => useMouthItem(performance.now()),
+    setMouth(a) { mouthItem = a; }, setHand(a) { handItem = a; }, setBuddy(a) { buddyItem = a; }, setEffect(a) { effectItem = a; }, setHat(a) { accessory = a; }, useBuddy: () => useBuddy(performance.now()), cig, useMouth: () => useMouthItem(performance.now()),
     setName(n) { petName = n; nameUntil = performance.now() + 3000; }, glow() { glowUntil = performance.now() + 3000; },
     setColor(v) { CONFIG.farbe = v; applyCharacter(CHAR.id); },
     setWalking(on) { walking = on; }, maybeWalk, launchTo,

@@ -1146,7 +1146,34 @@
     'DEEEEFFFFFFEEEED', 'DEEEEFFFFFFEEEED', 'DEEEEEEEEEEEEEED', 'DEEEEEEEEEEEEEED', 'DDDDDDDDDDDDDDDD']);
   const STACKCAN_O = small(['.AAA.', 'ABBBA', 'CDDDC', 'CDDDC', 'ABBBA', 'ABEBA', 'ABEBA', 'ABBBA', '.AAA.']);
   const STACKCAN_M = small(['.AAA.', 'ABBBA', 'BCBCB', 'BCBCB', 'BCBCB', 'BBCBB', 'BBBBB', 'ABBBA', '.AAA.']);
+  // Adventskalender-Teile (eigene Farben über PROP_PALS)
+  const CANDY = small(["..ABBA.", ".B....B", ".A....A", "......B", "......A", "......B", "......A", "......B", "......A"]);
+  const GINGER = small(["...AAA...", "..ACACA..", "..AAAAA..", "...ABA...", "AAAAAAAAA", "...ACA...", "...AAA...", "..AA.AA..", ".AA...AA.", ".A.....A."]);
+  const BOOT = small([".A..E...", ".AE.E...", ".DDDD...", ".CCCC...", ".CCCC...", ".CCBC...", ".CCCC...", ".CCCCCC.", "CCCCCCCC", "DDDDDDDD"]);
+  const ANTLER = small(["A.A.....A.A", ".AA.A.A.AA.", "..AAA.AAA..", "...A...A...", "...A...A..."]);
+  const ELFHAT = small([".......AAC", "......AAA.", "....AAAA..", "...AAAAA..", "..AAAAAA..", ".BBBBBBBB."]);
+  const MULLED = small(["..D.D...", ".D.D....", "BBBBBBC.", "BAAAABBC", "BBBBBB.B", "BBBBBBBB", ".BBBBBB."]);
+  const LIGHTS = small(["CCCCCCCCCCCCC", ".D..E..A..B..", ".D..E..A..B.."]);
+  const COOKIES = small([".AA..AA.AA", "ABAAABAABA", "CCCCCCCCCC", ".CCCCCCCC."]);
+  const EARMUFF = small(["...AAAAA...", "..A.....A..", ".A.......A.", "BB.......BB", "BCB.....BCB", "BB.......BB"]);
+  const SLED = small(["AAAAAAAAAA...", "ABABABABAA...", "AAAAAAAAAA...", ".C.....C.....", "CCCCCCCCCCCC.", "............C"]);
+  const CANDLE = small(["..D..", ".DBD.", "..B..", ".CCC.", ".CCC.", ".CCC.", ".CCC.", "AAAAA"]);
+  const TOPSTAR = small(["...A...", "..ABA..", "AAABAAA", ".ABBBA.", "..AAA..", ".AA.AA.", ".A...A."]);
+  const COCOA = small(["..CCCC..", ".CCCCCC.", "BAAAAAAB", "BBBBBBB.", "BBBBBBBB", "BBBBBB.B", ".BBBBB.."]);
   const PROP_PALS = {
+    TOPSTAR: {"A": "#f2c14e", "B": "#fff3b0"},
+    CANDY: {"A": "#e23b3b", "B": "#fff4f4"},
+    GINGER: {"A": "#b5652b", "B": "#7a3f17", "C": "#ffffff"},
+    BOOT: {"A": "#e23b3b", "B": "#f2c14e", "C": "#d62f3a", "D": "#ffffff", "E": "#7cc35a"},
+    ANTLER: {"A": "#8a5a2b"},
+    ELFHAT: {"A": "#2f9e44", "B": "#d62f3a", "C": "#f2c14e"},
+    MULLED: {"A": "#5a0e1a", "B": "#b8242c", "C": "#f2a33a", "D": "#ffffff"},
+    LIGHTS: {"A": "#4da3ff", "B": "#5ee07a", "C": "#2c5530", "D": "#ff4d4d", "E": "#ffd23f"},
+    COOKIES: {"A": "#d39a52", "B": "#9a5d22", "C": "#e8eef5"},
+    EARMUFF: {"A": "#5b5f68", "B": "#f06aa0", "C": "#ffffff"},
+    SLED: {"A": "#c0392b", "B": "#8e2a20", "C": "#c9ced6"},
+    CANDLE: {"A": "#c9a227", "B": "#ff8a2a", "C": "#f6efe0", "D": "#ffd23f"},
+    COCOA: {"A": "#6b3a1e", "B": "#2e7dd1", "C": "#fff7ea"},
     KUEHLBOX: { A: '#e9eef2', B: '#7a8590', C: '#ffffff', D: '#1d5fa8', E: '#2f7fd0', F: '#e9f2fa' },
     STACKCAN_O: { A: '#6c7378', B: '#c9cdd1', C: '#c4671a', D: '#ee8a2a', E: '#3c4044' },
     STACKCAN_M: { A: '#8d9198', B: '#f2f0ea', C: '#8a909c' },
@@ -1239,7 +1266,7 @@
       ownColors: Object.keys(c.palette), // Farben der Figur selbst (für Farbvarianten)
       propPals: PROP_PALS,
       props: {
-        IDEA, LENS, STAR, MUSHROOM, SANTA, PARTY, UMBRELLA, EARS, PUMPKIN, NIGHTCAP, BELL, EGG, APPLE, COOKIE, DOENER, PIZZA, BURGER, FRIES, TACO, PRETZEL, PASTA, DONUT, ICECREAM, CROISSANT, PANCAKES, CHOCOLATE, MUFFIN, MELON, BANANA, POPCORN, PEEL, MEDAL, STONE, GIFT, GIFTGOLD, WING_L, WING_R, CAPE1, CAPE2, BUBBLETEA, MINITEDDY, BUNNY, DUMBBELL, FIREPLACE, FRIDGE, FRIDGE_OPEN, GOLDBARS, RADIATOR, THERMOS, BEANBAG, CHAIR_BACK, CHAIR_SEAT, BED, BLANKET, HAMMOCK, GLOBEBASE, ...ACCESSORIES2, CIGARETTE, JOINT, ASHTRAY, BUTT, LIGHTER, DRINK, CAPY, BLACKCAN, KUEHLBOX, STACKCAN_O, STACKCAN_M, RPS_STEIN, RPS_PAPIER, RPS_SCHERE, PHONE, NEWSPAPER, WALLET, WALLET_OPEN, XMASTREE, ORANGECAN, LIMECAN, JOINTXXL, SHERLOCK, VAPEXXL, GOLDPICK, CIGARXXL, GOLDRINGCIGAR, NOSESPRAY, GOLDJOINT, DIAMONDCIG,
+        IDEA, LENS, STAR, MUSHROOM, SANTA, PARTY, UMBRELLA, EARS, PUMPKIN, NIGHTCAP, BELL, EGG, APPLE, COOKIE, DOENER, PIZZA, BURGER, FRIES, TACO, PRETZEL, PASTA, DONUT, ICECREAM, CROISSANT, PANCAKES, CHOCOLATE, MUFFIN, MELON, BANANA, POPCORN, PEEL, MEDAL, STONE, GIFT, GIFTGOLD, WING_L, WING_R, CAPE1, CAPE2, BUBBLETEA, MINITEDDY, BUNNY, DUMBBELL, FIREPLACE, FRIDGE, FRIDGE_OPEN, GOLDBARS, RADIATOR, THERMOS, BEANBAG, CHAIR_BACK, CHAIR_SEAT, BED, BLANKET, HAMMOCK, GLOBEBASE, ...ACCESSORIES2, CIGARETTE, JOINT, ASHTRAY, BUTT, LIGHTER, DRINK, CAPY, BLACKCAN, KUEHLBOX, STACKCAN_O, STACKCAN_M, CANDY, GINGER, BOOT, ANTLER, ELFHAT, MULLED, LIGHTS, COOKIES, EARMUFF, SLED, CANDLE, COCOA, TOPSTAR, RPS_STEIN, RPS_PAPIER, RPS_SCHERE, PHONE, NEWSPAPER, WALLET, WALLET_OPEN, XMASTREE, ORANGECAN, LIMECAN, JOINTXXL, SHERLOCK, VAPEXXL, GOLDPICK, CIGARXXL, GOLDRINGCIGAR, NOSESPRAY, GOLDJOINT, DIAMONDCIG,
         CIGARILLO, ROLLIE, SLIM, FRUITVAPE, GRILLZ, SHISHA, BONG, ENERGYCAN, SNUSCAN, SNUSCAN_OPEN, CIGPACK, CIGPACK_OPEN, ZIPPO, ZIPPO_OPEN, JOINTCROWN, LAPTOP, LAPTOP_MINI, MUG, CIGAR, PIPE, VAPE, TOOTHPICK, PILLOW, SKATEBOARD, TEDDY, SNOWMAN, SNOWCAP, ...ACCESSORIES,
         GLASSES: c.glasses || (c.front ? GLASSES_FRONT : GLASSES_SIDE),
       },

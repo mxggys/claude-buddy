@@ -7,6 +7,15 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.51
+- Adventskalender (1.–24. Dezember): 24 durcheinander nummerierte Türchen auf der Startseite der Einstellungen, dazu ein Eintrag
+  im Taskleisten-Menü. Jedes Türchen gibt ein Teil und zieht es gleich an; Verpasstes bis 31.12. nachholen.
+- 16 neue Teile nur aus dem Kalender: Weihnachtsmütze, Zuckerstange, Lebkuchenmann, Nikolaus-Stiefel, Rentier-Geweih, Elfenmütze,
+  Glühwein-Tasse, Kerze (flackert), Lichterkette (Effekt, blinkt), Plätzchen-Teller, Ohrenwärmer, Schlitten, Glöckchen,
+  Mini-Schneemann, Heiße Schokolade (dampft), Stern. Dazu vorhandene Teile wie Kamin, Schneekugel, Frost; am 24. Goldener Heiligenschein.
+- Heiligabend ab 17 Uhr: Schnee-Abend.
+- Fix: geschenkte Spiegelbrille landet auf dem Kopf (vorher als Effekt).
+
 ## Version 1.50
 - Schärfe bei Windows-Anzeigeskalierung: Zeichenfläche in echter Bildschirmauflösung (devicePixelRatio), Pixel-Logik rechnet in
   echten Bildschirmpixeln; Wechsel auf einen Bildschirm mit anderer Skalierung wird erkannt.

@@ -172,6 +172,41 @@ function actionInput(placeholder, label, key, btn) {
   return el('div', {}, el('div', { class: 'row' }, input, el('button', { type: 'button', class: 'btn', onclick: go }, btn)), err);
 }
 
+
+// ---------- Adventskalender: 24 Türchen, durcheinander wie ein echter Kalender ----------
+const ADVENT_ORDER = [17, 3, 22, 9, 14, 1, 20, 6, 11, 2, 19, 7, 13, 23, 5, 16, 10, 21, 8, 12, 4, 18, 15, 24];
+function drawProp(canvas, key, px) {
+  if (!S) return;
+  const C = S.character('claude');
+  const rows = C.props[key];
+  if (!rows) return;
+  const pal = { ...S.SHARED, ...((C.propPals || {})[key] || {}) };
+  canvas.width = rows[0].length * px; canvas.height = rows.length * px;
+  const cx = canvas.getContext('2d');
+  rows.forEach((line, r) => [...line].forEach((ch, c) => { const col = pal[ch]; if (col && ch !== '.') { cx.fillStyle = col; cx.fillRect(c * px, r * px, px, px); } }));
+}
+const ADVENT_ICON = { SNOWAROUND: 'STAR', FROST: 'STAR', LIGHTS: 'STAR', SNOWGLOBE: 'GLOBEBASE' };
+function adventCard() {
+  const a = state.advent;
+  const next = a.tage.find((d) => d.tag <= a.heute && !a.offen.includes(d.tag));
+  const grid = el('div', { class: 'advent' }, ...ADVENT_ORDER.map((n) => {
+    const d = a.tage[n - 1];
+    const open = a.offen.includes(n);
+    const can = !open && n <= a.heute;
+    const b = el('button', {
+      type: 'button', class: 'door' + (open ? ' open' : '') + (can ? ' can' : '') + (n === 24 ? ' gold' : ''),
+      'aria-label': open ? `Türchen ${n}: ${d.name}` : can ? `Türchen ${n} öffnen` : `Türchen ${n}, noch zu`,
+      title: open ? d.name : can ? 'Öffnen' : `Ab dem ${n}. Dezember`,
+      onclick: () => { if (can) set('advent', n); },
+    });
+    if (open) { const cv = el('canvas', { 'aria-hidden': 'true' }); drawProp(cv, ADVENT_ICON[d.key] || d.key, 3); b.append(el('span', { class: 'n' }, String(n)), cv); }
+    else b.append(String(n));
+    return b;
+  }));
+  return el('div', { class: 'card col' },
+    txt('Adventskalender', next ? `Türchen ${next.tag} wartet. Das Teil wird gleich angezogen.` : `${a.offen.length} von 24 offen. Morgen gibt es das nächste.`),
+    grid);
+}
 const PAGES = {
   start() {
     const fig = state.figures.find((f) => f.id === state.figur);
@@ -184,6 +219,7 @@ const PAGES = {
         txt(`Neu in Version ${state.version}`, null),
         el('ul', { class: 'muted', style: 'margin:4px 0 8px 18px;padding:0' }, ...state.neu.map((n) => el('li', {}, n))),
         el('button', { type: 'button', class: 'btn', onclick: () => set('gesehenVersion', true) }, 'Gelesen')) : null,
+      state.advent ? adventCard() : null,
       el('div', { class: 'card hero' }, prev, el('div', {}, el('b', {}, state.name || (fig ? fig.name.replace(/ \(.*\)$/, '') : 'Claude Desktop Buddy')), el('span', { class: 'muted' }, state.mood ? `Laune: ${state.mood}` : 'Laune ist aus'))),
       el('h2', {}, 'Schnell'),
       el('div', { class: 'quick' },

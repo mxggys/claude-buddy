@@ -91,6 +91,7 @@ const DEFAULT_SETTINGS = {
   zubehoerBegleiter: null, // Kissen, Skateboard, Teddy
   zubehoerHand: null, // etwas in der linken Hand (Geldbeutel)
   geschenkTag: '', // an welchem Tag das letzte Geschenk geöffnet wurde
+  advent: null, // Adventskalender: { jahr, offen: [Tage] }
   mikrofon: false,
   tastatur: true,
   energiesparen: 0, // 0 aus, 1 leicht, 2 mittel, 3 hart
@@ -767,7 +768,14 @@ const ITEMS = [
   ['SNOWGLOBE', 'Schneekugel', 'begleiter'], ['XMASTREE', 'Mini-Weihnachtsbaum', 'begleiter'],
   // Hand
   ['WALLET', 'Geldbeutel', 'hand'], ['DRINK', 'Drink mit Eis', 'hand'],
-  ['SPIEGELBRILLE', 'Spiegel-Sonnenbrille', 'kopf'], ['KUEHLBOX', 'Kühlbox (Dosen setzen sich zum Schlafen rein)', 'begleiter'], ['FROST', 'Frost & Eis', 'effekt'],
+  ['SPIEGELBRILLE', 'Spiegel-Sonnenbrille', 'kopf'],
+  // Adventskalender (nur über die Türchen, nicht im täglichen Geschenk)
+  ['SANTA', 'Weihnachtsmütze', 'kopf', false, 'advent'], ['CANDY', 'Zuckerstange', 'mund', false, 'advent'], ['GINGER', 'Lebkuchenmann', 'begleiter', false, 'advent'],
+  ['BOOT', 'Nikolaus-Stiefel', 'begleiter', false, 'advent'], ['ANTLER', 'Rentier-Geweih', 'kopf', false, 'advent'], ['ELFHAT', 'Elfenmütze', 'kopf', false, 'advent'],
+  ['MULLED', 'Glühwein-Tasse', 'hand', false, 'advent'], ['CANDLE', 'Kerze', 'begleiter', false, 'advent'], ['LIGHTS', 'Lichterkette', 'effekt', false, 'advent'],
+  ['COOKIES', 'Plätzchen-Teller', 'begleiter', false, 'advent'], ['EARMUFF', 'Ohrenwärmer', 'kopf', false, 'advent'], ['SLED', 'Schlitten', 'begleiter', false, 'advent'],
+  ['BELL', 'Glöckchen', 'kopf', false, 'advent'], ['SNOWMAN', 'Mini-Schneemann', 'begleiter', false, 'advent'], ['COCOA', 'Heiße Schokolade', 'hand', false, 'advent'],
+  ['TOPSTAR', 'Stern', 'kopf', false, 'advent'], ['KUEHLBOX', 'Kühlbox (Dosen setzen sich zum Schlafen rein)', 'begleiter'], ['FROST', 'Frost & Eis', 'effekt'],
   ['CAPY', 'Capybara', 'begleiter'],
   ['ASHTRAY', 'Aschenbecher', 'begleiter'], ['SHISHA', 'Mini-Shisha', 'begleiter'], ['BONG', 'Mini-Bong', 'begleiter'], ['ENERGYCAN', 'Energydose', 'begleiter'],
   ['SNUSCAN', 'Snus-Dose', 'begleiter'], ['CIGPACK', 'Kippenschachtel', 'begleiter'], ['ZIPPO', 'Sturmfeuerzeug', 'begleiter'],
@@ -790,8 +798,8 @@ const REMOVED_ITEMS = ['CAP', 'BEANIE', 'BOW', 'FLOWER', 'CHEF', 'ANTENNA', 'SHA
   'BUBBLEPIPE', 'HORN', 'LOLLI', 'GUM'];
 const itemOf = (key) => ITEMS.find(([k]) => k === key);
 const accessoryName = (key) => (itemOf(key) || [key, key])[1];
-const GOLDEN = ITEMS.filter((it) => it[3]);
-const NORMAL = ITEMS.filter((it) => !it[3]);
+const GOLDEN = ITEMS.filter((it) => it[3] && it[4] !== 'advent');
+const NORMAL = ITEMS.filter((it) => !it[3] && it[4] !== 'advent'); // Adventsteile gibt es nur im Kalender
 // alte Einstellungen: entfernte Teile raus, getragenes Teil in den passenden Platz
 function migrateAccessories() {
   settings.sammlung = settings.sammlung.filter((k) => itemOf(k));
@@ -813,7 +821,7 @@ function openGift(sender) {
   settings.geschenkTag = dayKey();
   settings.geschenkAnzahl++;
   let missing = (golden ? GOLDEN : NORMAL).filter(([k]) => !settings.sammlung.includes(k));
-  if (!missing.length) missing = ITEMS.filter(([k]) => !settings.sammlung.includes(k));
+  if (!missing.length) missing = ITEMS.filter((it) => it[4] !== 'advent' && !settings.sammlung.includes(it[0]));
   let item = null;
   if (missing.length) {
     const it = missing[Math.floor(Math.random() * missing.length)];
@@ -825,6 +833,36 @@ function openGift(sender) {
   log('geschenk', item || 'alles gesammelt');
   sender.send('command', { type: 'gift', item, name: item ? accessoryName(item) : null, golden, slot: item ? itemOf(item)[2] : null });
   changeMood(10);
+  sendSettings();
+  buildMenu();
+}
+
+// ---------- Adventskalender: 1.–24. Dezember je ein Türchen, Verpasstes bis 31.12. nachholen ----------
+const ADVENT = ['SANTA', 'CANDY', 'SNOWAROUND', 'GINGER', 'THERMOS', 'BOOT', 'ANTLER', 'FIREPLACE', 'ELFHAT', 'XMASTREE', 'MULLED', 'CANDLE',
+  'LIGHTS', 'COOKIES', 'EARMUFF', 'MINITEDDY', 'SLED', 'FROST', 'BELL', 'SNOWMAN', 'COCOA', 'TOPSTAR', 'SNOWGLOBE', 'GOLDHALO'];
+function adventToday(d = new Date()) { return d.getMonth() === 11 ? Math.min(24, d.getDate()) : 0; }
+function adventState() {
+  const today = adventToday();
+  if (!today) return null;
+  const year = new Date().getFullYear();
+  const open = settings.advent && settings.advent.jahr === year ? settings.advent.offen : [];
+  return { heute: today, offen: open, tage: ADVENT.map((key, i) => ({ tag: i + 1, key, name: accessoryName(key), slot: itemOf(key)[2] })) };
+}
+function openAdventDoor(day, sender) {
+  const st = adventState();
+  day = Number(day);
+  if (!st || !(day >= 1 && day <= st.heute) || st.offen.includes(day)) return;
+  const year = new Date().getFullYear();
+  settings.advent = { jahr: year, offen: [...st.offen, day] };
+  const key = ADVENT[day - 1];
+  const it = itemOf(key);
+  if (!settings.sammlung.includes(key)) settings.sammlung.push(key);
+  settings[SLOTS[it[2]]] = key; // gleich anziehen
+  saveSettings();
+  log('adventskalender', day, key);
+  const target = sender || (win && !win.isDestroyed() ? win.webContents : null);
+  if (target) target.send('command', { type: 'gift', item: key, name: it[1], golden: day === 24, slot: it[2] });
+  changeMood(8);
   sendSettings();
   buildMenu();
 }
@@ -1226,6 +1264,12 @@ function buildMenu() {
     ...(warning ? [{ label: `⚠ ${warning}`, click: askToken }, { type: 'separator' }] : []),
     { label: settings.launeAn ? `${name} · ${moodWord(settings.laune)}` : name, enabled: false },
     { type: 'separator' },
+    ...(() => {
+      const st = adventState();
+      if (!st) return [];
+      const next = st.tage.find((d) => d.tag <= st.heute && !st.offen.includes(d.tag));
+      return [{ label: next ? `Adventskalender: Türchen ${next.tag} öffnen` : 'Adventskalender (alle offen)', click: () => (next ? openAdventDoor(next.tag) : openSettings('start')) }];
+    })(),
     { label: 'Füttern', click: () => sendAll('command', { type: 'feed' }) },
     { label: ballOn ? 'Ball wegräumen' : 'Ball zum Spielen', click: () => win && win.webContents.send('command', { type: 'ball' }) },
     {
@@ -1292,8 +1336,10 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Gestochen scharf bei Windows-Skalierung (125 %, 150 % …): die Figur wird in echter Bildschirmauflösung gemalt',
-  'Auch beim Ziehen auf einen Bildschirm mit anderer Skalierung bleibt alles scharf',
+  'Adventskalender: vom 1. bis 24. Dezember jeden Tag ein Türchen (Startseite der Einstellungen oder Taskleisten-Menü)',
+  '16 neue Weihnachts-Teile, z. B. Zuckerstange, Lebkuchenmann, Rentier-Geweih, Glühwein, Lichterkette, Schlitten',
+  'Am 6. der Nikolaus-Stiefel, am 24. ein goldenes Päckchen und abends Schnee',
+  'Verpasste Türchen lassen sich bis Silvester nachholen',
 ];
 function settingsState() {
   const z = settings.zaehler;
@@ -1303,6 +1349,7 @@ function settingsState() {
     figur: settings.figur, zweiteFigur: settings.zweiteFigur, name: settings.name, name2: settings.name2,
     groesse: settings.groesse, farbe: settings.farbe, farbe2: settings.farbe2,
     neu: settings.gesehenVersion === app.getVersion() ? [] : CHANGELOG,
+    advent: adventState(),
     slots: Object.fromEntries(Object.entries(SLOTS).map(([slot, key]) => [slot, settings[key] || null])),
     items: ITEMS.map(([key, name, slot, golden]) => ({ key, name, slot, golden: Boolean(golden), owned: owned.has(key) })),
     figures: ORDER.map((id) => ({ id, name: CHARACTERS[id].name })),
@@ -1339,6 +1386,7 @@ async function setFromSettings(key, value) {
     settings[key] = String(value || '').trim().slice(0, 24);
     saveSettings(); sendSettings(); sendAll('command', { type: 'name' }); buildMenu();
   } else if (key === 'groesse') setSize(Number(value) || 1);
+  else if (key === 'advent') openAdventDoor(value);
   else if (key === 'gesehenVersion') { settings.gesehenVersion = app.getVersion(); saveSettings(); }
   else if (key === 'farbe' || key === 'farbe2') { if (COLORS.some(([k]) => k === value)) setColor(value, key === 'farbe2'); }
   else if (key.startsWith('slot:')) {
@@ -1481,6 +1529,12 @@ if (!app.requestSingleInstanceLock()) {
           // zusätzlich: jede Seite des Einstellungsfensters als Bild
           openSettings();
           await new Promise((r) => setTimeout(r, 1500));
+          if (process.env.DUCK_SELFTEST_ADVENT) {
+            // Test: heutiges Türchen öffnen
+            await settingsWin.webContents.executeJavaScript(`(document.querySelector('.advent .door.can') || {}).click && document.querySelector('.advent .door.can').click()`);
+            await new Promise((r) => setTimeout(r, 2500));
+            log('selbsttest advent', JSON.stringify(settings.advent), settings.zubehoerMund, settings.zubehoer);
+          }
           for (const name of ['start', 'figur', 'aussehen', 'verhalten', 'rauchen', 'extras', 'statistik', 'system']) {
             await settingsWin.webContents.executeJavaScript(`document.querySelector('[data-page=${name}]').click()`);
             await new Promise((r) => setTimeout(r, 300));
