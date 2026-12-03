@@ -769,6 +769,10 @@ const ITEMS = [
   // Hand
   ['WALLET', 'Geldbeutel', 'hand'], ['DRINK', 'Drink mit Eis', 'hand'],
   ['SPIEGELBRILLE', 'Spiegel-Sonnenbrille', 'kopf'],
+  // Alltags-Teile (normales tägliches Geschenk)
+  ['HEADPHONES', 'Kopfhörer', 'kopf'], ['SNAPBACK', 'Snapback', 'kopf'], ['VIKING', 'Wikingerhelm', 'kopf'], ['COWBOY', 'Cowboyhut', 'kopf'],
+  ['CONTROLLER', 'Gaming-Controller', 'hand'], ['ICEPOP', 'Eis am Stiel', 'hand'],
+  ['CAT', 'Mini-Katze', 'begleiter'], ['DINO', 'Plüsch-Dino', 'begleiter'], ['PFANDKISTE', 'Pfandkiste', 'begleiter'], ['CACTUS', 'Kaktus', 'begleiter'],
   // Adventskalender (nur über die Türchen, nicht im täglichen Geschenk)
   ['SANTA', 'Weihnachtsmütze', 'kopf', false, 'advent'], ['CANDY', 'Zuckerstange', 'mund', false, 'advent'], ['GINGER', 'Lebkuchenmann', 'begleiter', false, 'advent'],
   ['BOOT', 'Nikolaus-Stiefel', 'begleiter', false, 'advent'], ['ANTLER', 'Rentier-Geweih', 'kopf', false, 'advent'], ['ELFHAT', 'Elfenmütze', 'kopf', false, 'advent'],
@@ -1352,10 +1356,9 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Adventskalender: vom 1. bis 24. Dezember jeden Tag ein Türchen (Startseite der Einstellungen oder Taskleisten-Menü)',
-  'Neue Teile: Rentier, Schneeball, Mini-Pinguin, Geschenkstapel, Mini-Kong im Weihnachtslook, Zuckerstange, Lebkuchenmann, Rentier-Geweih und mehr',
-  'Am 6. der Nikolaus-Stiefel, am 21. eine Überraschung ✦, am 24. ein goldenes Päckchen und abends Schnee',
-  'Verpasste Türchen lassen sich bis Silvester nachholen',
+  'Fix: das tägliche Geschenk liegt immer sichtbar direkt neben der Figur und lässt sich zuverlässig anklicken (auch nach dem Laufen, am Rand und bei kleinen Größen)',
+  '10 neue Teile im täglichen Geschenk: Kopfhörer, Snapback, Wikingerhelm, Cowboyhut, Gaming-Controller, Eis am Stiel, Mini-Katze, Plüsch-Dino, Pfandkiste, Kaktus',
+  'Adventskalender: jeden Tag im Dezember ein Türchen (Startseite der Einstellungen oder Taskleisten-Menü)',
 ];
 function settingsState() {
   const z = settings.zaehler;

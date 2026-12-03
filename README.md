@@ -7,6 +7,15 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.53
+- Fix Geschenk: Lage wird jedes Bild neu bestimmt – immer direkt neben der Figur, im sichtbaren Fensterbereich, nie über der Figur
+  (vorher blieb es liegen, wenn die Figur weglief, oder landete am Rand außerhalb des Fensters). Mindestgröße ca. 12 px,
+  Trefferfläche mindestens 28 × 28 px.
+- Neuer Fehler-Test `npm run test:app`: 130 Fälle (alle Figuren, Größen 30–300 %, normales und goldenes Geschenk) prüfen Figur im
+  Fenster, Figur greifbar, Geschenk sichtbar/anklickbar – auch nachdem die Figur an den linken oder rechten Rand gelaufen ist.
+- 10 neue Teile im täglichen Geschenk: Kopfhörer, Snapback, Wikingerhelm, Cowboyhut, Gaming-Controller (wackelt beim Tippen),
+  Eis am Stiel, Mini-Katze (rollt sich beim Schlafen ein), Plüsch-Dino, Pfandkiste, Kaktus.
+
 ## Version 1.52
 - Adventskalender nach deiner Auswahl: raus sind Thermoskanne, Lichterkette, Plätzchen-Teller, Ohrenwärmer, Schlitten, Heiße Schokolade;
   neu sind Rentier, Schneeball (Hand), Mini-Pinguin, Geschenkstapel, Mini-Kong im Weihnachtslook.

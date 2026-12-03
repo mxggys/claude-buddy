@@ -2372,7 +2372,13 @@ function drawSideBuddy(t, frame, flip) {
     paint(upscale(lit(flames)), WIDTH + 1 + 3 * PM, top + 5 * PM, flip);
   }
   if (buddyItem === 'ENERGYCAN' && !doing('energy')) at(CHAR.props.ENERGYCAN);
-  if (['GINGER', 'BOOT', 'SNOWMAN', 'REINDEER', 'PENGUIN', 'GIFTSTACK', 'XMASKONG'].includes(buddyItem)) at(CHAR.props[buddyItem]);
+  if (['GINGER', 'BOOT', 'SNOWMAN', 'REINDEER', 'PENGUIN', 'GIFTSTACK', 'XMASKONG', 'DINO', 'CACTUS'].includes(buddyItem)) at(CHAR.props[buddyItem]);
+  if (buddyItem === 'CAT') {
+    // Katze rollt sich beim Schlafen der Figur ein (flacher), sonst sitzt sie
+    const rows = CHAR.props.CAT;
+    at(duck.state === 'sleep' ? rows.slice(Math.round(rows.length * 0.25)) : rows);
+  }
+  if (buddyItem === 'PFANDKISTE') at(CHAR.props.PFANDKISTE);
   if (buddyItem === 'CANDLE') {
     // Kerze flackert, abends heller
     const f = Math.floor(t / 160) % 3;
@@ -2494,6 +2500,8 @@ function drawActionProps(t, frame, flip) {
     paint(rows, Math.round(WIDTH / 2 - rows[0].length / 2), Math.round(HEIGHT * 0.42) + low, flip);
   }
   if (handItem === 'SNOWBALL' && duck.state !== 'sleep') paint(CHAR.props.SNOWBALL, mug[0] + 3 * PM, mug[1] + 3 * PM, flip);
+  if (handItem === 'CONTROLLER' && duck.state !== 'sleep') paint(CHAR.props.CONTROLLER, mug[0] + PM, mug[1] + 2 * PM + (isTyping(t) && Math.floor(t / 120) % 2 ? PM : 0), flip);
+  if (handItem === 'ICEPOP' && duck.state !== 'sleep') paint(CHAR.props.ICEPOP, mug[0] + 3 * PM, mug[1], flip);
   if (handItem === 'MULLED' && duck.state !== 'sleep') {
     // Tasse in der Hand, dampft
     const rows = CHAR.props[handItem];
@@ -3154,22 +3162,34 @@ function updateAccessoryFx(dt, t) {
     spawn('star', duck.x + DW / 2 + rand(-DW * 0.25, DW * 0.25), duck.y + rand(-4, DH * 0.15));
   }
 }
-let giftX = null;
+let giftX = null; // gesetzt = Geschenk liegt bereit (die Lage wird jedes Bild neu neben der Figur bestimmt)
 const giftRows = () => (giftGold ? CHAR.props.GIFTGOLD : CHAR.props.GIFT);
+// sichtbarer Bereich (bei mitlaufendem Fenster nur der Ausschnitt um die Figur)
+function visibleX() { return FOLLOW ? [view.x || 0, (view.x || 0) + VW] : [0, W]; }
 function giftBox() {
   if (!giftReady || SECOND || ball.on || giftX === null) return null;
   const rows = giftRows();
-  const px = SCALE * 0.9;
-  return { x: giftX, y: bottomY() + DH - rows.length * px, w: rows[0].length * px, h: rows.length * px, px };
+  const px = Math.max(SCALE * 0.9, 12 / rows[0].length); // mindestens ca. 12 Pixel breit, sonst übersieht man es
+  const w = rows[0].length * px, h = rows.length * px;
+  // immer direkt neben der Figur, nie außerhalb des Fensters und nie über der Figur (sonst nicht anklickbar)
+  const gap = Math.max(4, 3 * SCALE * PM);
+  const [vx0, vx1] = visibleX();
+  const left = duck.x - gap - w, right = duck.x + DW + gap;
+  let x;
+  if (left >= vx0 + 2) x = left;
+  else if (right + w <= vx1 - 2) x = right;
+  else x = left >= vx0 ? left : Math.max(vx0 + 2, Math.min(vx1 - w - 2, right)); // sehr schmales Fenster: so gut es geht
+  return { x, y: bottomY() + DH - h, w, h, px };
 }
 function placeGift() {
-  if (!giftReady || giftX !== null) return;
-  const w = giftRows()[0].length * SCALE * 0.9;
-  giftX = duck.x - w - 6 * (SCALE * PM) >= 0 ? duck.x - w - 6 * (SCALE * PM) : duck.x + DW + 6 * (SCALE * PM);
+  if (giftReady && giftX === null) giftX = 0;
 }
 function overGift(x, y) {
   const g = giftBox();
-  return Boolean(g && x >= g.x - 4 && x <= g.x + g.w + 4 && y >= g.y - 6 && y <= g.y + g.h + 4);
+  if (!g) return false;
+  // Trefferfläche mindestens 28 × 28 Pixel, auch bei kleiner Figur
+  const padX = Math.max(4, (28 - g.w) / 2), padY = Math.max(4, (28 - g.h) / 2);
+  return x >= g.x - padX && x <= g.x + g.w + padX && y >= g.y - padY && y <= g.y + g.h + padY;
 }
 function drawGift(t) {
   const g = giftBox();
@@ -3786,7 +3806,7 @@ window.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
   const x = mouseX(e);
   const y = mouseY(e);
-  if (overGift(x, y) && !overDuck(x, y)) { openGift(); return; } // Geschenk auspacken
+  if (overGift(x, y)) { openGift(); return; } // Geschenk auspacken (hat Vorrang, liegt nie über der Figur)
   if (overBall(x, y)) { grabBall(x, y); return; } // Ball festhalten (oder Klick: hochspielen), hat Vorrang vor der Figur
   if (!overDuck(x, y)) return;
   duck.dragging = true;
@@ -4102,7 +4122,8 @@ if (bridge) {
     showPause() { work.start = 1; work.nextAt = 0; duck.lastKeyAt = performance.now(); updatePause(performance.now()); },
     setMood(v) { moodValue = v; }, pounceNow() { pounceCooldown = 0; },
     desktopFile, snow, openGift,
-    setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },
+    setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; },
+    get giftReady() { return giftReady; }, giftBox, overGift, overDuck, get size() { return { W, H, DW, DH, SCALE, PM, VW, VH }; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },
     startHoop, hoop, playRps,
     setMouth(a) { mouthItem = a; }, setHand(a) { handItem = a; }, setBuddy(a) { buddyItem = a; }, setEffect(a) { effectItem = a; }, setHat(a) { accessory = a; }, useBuddy: () => useBuddy(performance.now()), cig, useMouth: () => useMouthItem(performance.now()),
     setName(n) { petName = n; nameUntil = performance.now() + 3000; }, glow() { glowUntil = performance.now() + 3000; },
