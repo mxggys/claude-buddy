@@ -96,16 +96,13 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 nav .quit { margin-top: auto; }
 @media (max-width: 720px) { nav { width: 64px; } nav button span, .me div { display: none; } main { padding-left: 12px; } }
 @media (prefers-reduced-motion: reduce) { .sw button::after { transition: none; } }
-.advent { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
-.advent .door { position: relative; aspect-ratio: 1; border: 0; border-radius: 6px; background: linear-gradient(160deg, #b3262d, #8f1d23); color: #f2c14e; font: 700 15px/1 inherit; cursor: default; display: grid; place-items: center; padding: 0; }
-.advent .door.can { cursor: pointer; box-shadow: 0 0 0 2px #f2c14e; animation: advglow 1.6s ease-in-out infinite; }
-.advent .door.gold { background: linear-gradient(160deg, #c9962a, #8f6413); color: #fff6d8; }
-.advent .door.open { background: #fffaf0; color: #8a7a6a; }
-.advent .door .n { position: absolute; top: 2px; left: 4px; font-size: 10px; }
-.advent .door canvas { width: 62%; height: auto; image-rendering: pixelated; }
-@keyframes advglow { 50% { box-shadow: 0 0 0 4px #f2c14e88; } }
-@media (prefers-reduced-motion: reduce) { .advent .door.can { animation: none; } }
-@media (max-width: 520px) { .advent { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.tile.missing canvas.shadow { filter: grayscale(1) brightness(.55); opacity: .55; }
+.tile.missing { opacity: .9; }
+.tile.missing:disabled { cursor: default; opacity: .6; }
+.tasks { display: grid; gap: 8px; margin-top: 8px; }
+.task { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: #00000008; overflow: hidden; }
+.task i { position: absolute; left: 0; bottom: 0; height: 3px; background: #2fa35a; }
+.task.done span:first-child { color: #2f7d46; font-weight: 600; }
 </style>
 </head>
 <body>

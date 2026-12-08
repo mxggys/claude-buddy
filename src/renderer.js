@@ -51,6 +51,7 @@ let effectItem = null;            // Effekt (Flügel, Umhang, Aura …)
 let mouthItem = null;             // Mund: Zigarette, Zigarre, Pfeife, Vape, Tröte … (Klick benutzt es)
 let smokeCfg = { self: true, rate: 1, burn: true, high: true }; // Menü „Rauchen“
 let handItem = null;               // Hand: Geldbeutel
+let halsItem = null;               // Hals: Schal, Fliege, Kette
 let catchGame = false;             // Fangen spielen (Einstellung)
 let buddyItem = null;             // Begleiter: Kissen, Skateboard, Teddy
 let giftReady = false;            // heutiges Geschenk liegt bereit
@@ -644,6 +645,13 @@ function paintFigure(t) {
   // Extras: Sonnenbrille, Mütze/Partyhut, Regenschirm
   const offY = frame.eyeDy || 0;
   // Mund-Zubehör (nicht beim Essen und Reden)
+  // Hals-Teil: mittig unter den Augen (passt sich der Augengröße an)
+  if (halsItem && CHAR.props[halsItem]) {
+    const rows = CHAR.props[halsItem];
+    const eh = EYE.pattern.length;
+    const y = Math.max(...EYE.positions.map(([, ey]) => ey)) + eh + Math.round(eh * 0.7) + offY;
+    paint(rows, Math.round(WIDTH / 2 - rows[0].length / 2), y, flip);
+  }
   drawMouthItem(t, offY, flip);
   drawMouthExtras(t, frame, offY, flip);
   // Sonnenbrille bei Sonne (bleibt auch beim Blinzeln auf, sonst flackert sie)
@@ -1348,9 +1356,7 @@ function winterSnow() {
   if (m !== 12 && m > 2) return false;
   return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000) % 3 === 0;
 }
-// Heiligabend ab 17 Uhr: Schnee-Abend (wenn das 24. Türchen offen ist, sowieso)
-const xmasEve = () => { const d = new Date(); return d.getMonth() === 11 && d.getDate() === 24 && d.getHours() >= 17 && extras.winterschnee !== false; };
-const snowFalls = () => snowy() || winterSnow() || xmasEve();
+const snowFalls = () => snowy() || winterSnow();
 const weatherFalling = () => rainy() || snowFalls();
 let dropAcc = 0;
 function updateWeather(dt, t) {
@@ -2372,18 +2378,13 @@ function drawSideBuddy(t, frame, flip) {
     paint(upscale(lit(flames)), WIDTH + 1 + 3 * PM, top + 5 * PM, flip);
   }
   if (buddyItem === 'ENERGYCAN' && !doing('energy')) at(CHAR.props.ENERGYCAN);
-  if (['GINGER', 'BOOT', 'SNOWMAN', 'REINDEER', 'PENGUIN', 'GIFTSTACK', 'XMASKONG', 'DINO', 'CACTUS'].includes(buddyItem)) at(CHAR.props[buddyItem]);
+  if (['DINO', 'CACTUS'].includes(buddyItem)) at(CHAR.props[buddyItem]);
   if (buddyItem === 'CAT') {
     // Katze rollt sich beim Schlafen der Figur ein (flacher), sonst sitzt sie
     const rows = CHAR.props.CAT;
     at(duck.state === 'sleep' ? rows.slice(Math.round(rows.length * 0.25)) : rows);
   }
   if (buddyItem === 'PFANDKISTE') at(CHAR.props.PFANDKISTE);
-  if (buddyItem === 'CANDLE') {
-    // Kerze flackert, abends heller
-    const f = Math.floor(t / 160) % 3;
-    at(CHAR.props.CANDLE, f === 0 ? { B: 'D' } : f === 1 ? { D: 'B' } : null); // Flamme: Orange und Gelb tauschen
-  }
   if (buddyItem === 'KUEHLBOX') {
     const rows = CHAR.props.KUEHLBOX;
     if (CHAR.fizzy && duck.state === 'sleep') {
@@ -2499,20 +2500,9 @@ function drawActionProps(t, frame, flip) {
     const low = since > 2600 && since < 3600 ? 3 * PM : 0; // kurz drüber gucken
     paint(rows, Math.round(WIDTH / 2 - rows[0].length / 2), Math.round(HEIGHT * 0.42) + low, flip);
   }
-  if (handItem === 'SNOWBALL' && duck.state !== 'sleep') paint(CHAR.props.SNOWBALL, mug[0] + 3 * PM, mug[1] + 3 * PM, flip);
   if (handItem === 'CONTROLLER' && duck.state !== 'sleep') paint(CHAR.props.CONTROLLER, mug[0] + PM, mug[1] + 2 * PM + (isTyping(t) && Math.floor(t / 120) % 2 ? PM : 0), flip);
   if (handItem === 'ICEPOP' && duck.state !== 'sleep') paint(CHAR.props.ICEPOP, mug[0] + 3 * PM, mug[1], flip);
-  if (handItem === 'MULLED' && duck.state !== 'sleep') {
-    // Tasse in der Hand, dampft
-    const rows = CHAR.props[handItem];
-    const x = mug[0] + PM, y = mug[1] + PM;
-    paint(rows, x, y, flip);
-    for (let i = 0; i < 2; i++) {
-      const k = ((t / 420 + i * 1.6) % 3.2);
-      if (k > 2.6) continue;
-      paint(upscale(lit(['&'])), x + (2 + i * 3 + Math.round(Math.sin(t / 500 + i) * 1)) * PM, y - (1 + Math.floor(k * 1.5)) * PM, flip);
-    }
-  }
+
   if (handItem === 'WALLET' && duck.state !== 'sleep') {
     const open = doing('wallet');
     const rows = CHAR.props[open ? 'WALLET_OPEN' : 'WALLET'];
@@ -2607,7 +2597,7 @@ function updateAura(dt) {
 const SMOKES = new Set(['CIGARETTE', 'CIGAR', 'PIPE', 'JOINT', 'CIGARILLO', 'ROLLIE', 'SLIM', 'JOINTXXL', 'GOLDJOINT', 'GOLDRINGCIGAR', 'CIGARXXL', 'SHERLOCK', 'DIAMONDCIG']);
 const JOINTS = new Set(['JOINT', 'JOINTXXL', 'GOLDJOINT']);
 const VAPES = new Set(['VAPE', 'NEONVAPE', 'FRUITVAPE', 'VAPEXXL']);
-const MOUTH_ART = { CANDY: 'CANDY', JOINTXXL: 'JOINTXXL', GOLDJOINT: 'GOLDJOINT', GOLDRINGCIGAR: 'GOLDRINGCIGAR', CIGARXXL: 'CIGARXXL', SHERLOCK: 'SHERLOCK', DIAMONDCIG: 'DIAMONDCIG', VAPEXXL: 'VAPEXXL', GOLDPICK: 'GOLDPICK', NOSESPRAY: 'NOSESPRAY', HOSE: 'HOSE', CIGARILLO: 'CIGARILLO', ROLLIE: 'ROLLIE', SLIM: 'SLIM', FRUITVAPE: 'FRUITVAPE', GRILLZ: 'GRILLZ', CHEW: 'CHEW', JOINT: 'JOINT', CIGARETTE: 'CIGARETTE', CIGAR: 'CIGAR', PIPE: 'PIPE', VAPE: 'VAPE', NEONVAPE: 'VAPE', TOOTHPICK: 'TOOTHPICK' };
+const MOUTH_ART = { JOINTXXL: 'JOINTXXL', GOLDJOINT: 'GOLDJOINT', GOLDRINGCIGAR: 'GOLDRINGCIGAR', CIGARXXL: 'CIGARXXL', SHERLOCK: 'SHERLOCK', DIAMONDCIG: 'DIAMONDCIG', VAPEXXL: 'VAPEXXL', GOLDPICK: 'GOLDPICK', NOSESPRAY: 'NOSESPRAY', HOSE: 'HOSE', CIGARILLO: 'CIGARILLO', ROLLIE: 'ROLLIE', SLIM: 'SLIM', FRUITVAPE: 'FRUITVAPE', GRILLZ: 'GRILLZ', CHEW: 'CHEW', JOINT: 'JOINT', CIGARETTE: 'CIGARETTE', CIGAR: 'CIGAR', PIPE: 'PIPE', VAPE: 'VAPE', NEONVAPE: 'VAPE', TOOTHPICK: 'TOOTHPICK' };
 const LED_COLORS = ['b', 'p', 'V', 'i', 'C'];
 const FRUIT_TINTS = ['255, 150, 205', '130, 215, 255', '160, 245, 160', '255, 220, 140'];
 let mouthUse = null; // { item, start, done }
@@ -3247,6 +3237,7 @@ function onGift({ item, golden, slot }) {
     giftX = null;
     if (slot === 'mund') mouthItem = item;
     else if (slot === 'hand') handItem = item;
+    else if (slot === 'hals') halsItem = item;
     else if (slot === 'begleiter') buddyItem = item;
     else if (slot === 'kopf') accessory = item; // auch Spiegelbrille (kein Hut, aber Kopf-Teil)
     else if (slot === 'effekt' || SPECIAL_ACCESSORIES.has(item)) effectItem = item;
@@ -3638,6 +3629,7 @@ function applyAppSettings(s) {
   mouthItem = s.zubehoerMund || null;
   buddyItem = s.zubehoerBegleiter || null;
   handItem = s.zubehoerHand || null;
+  halsItem = s.zubehoerHals || null;
   catchGame = Boolean(s.fangen) && !SECOND;
   const r = s.rauchen || {};
   smokeCfg = { self: r.selbst !== false, rate: { selten: 0.4, normal: 1, oft: 2.2 }[r.oft] || 1, burn: r.abbrennen !== false, high: r.effekt !== false };
@@ -4125,7 +4117,7 @@ if (bridge) {
     setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; },
     get giftReady() { return giftReady; }, giftBox, overGift, overDuck, get size() { return { W, H, DW, DH, SCALE, PM, VW, VH }; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },
     startHoop, hoop, playRps,
-    setMouth(a) { mouthItem = a; }, setHand(a) { handItem = a; }, setBuddy(a) { buddyItem = a; }, setEffect(a) { effectItem = a; }, setHat(a) { accessory = a; }, useBuddy: () => useBuddy(performance.now()), cig, useMouth: () => useMouthItem(performance.now()),
+    setMouth(a) { mouthItem = a; }, setHand(a) { handItem = a; }, setHals(a) { halsItem = a; }, setBuddy(a) { buddyItem = a; }, setEffect(a) { effectItem = a; }, setHat(a) { accessory = a; }, useBuddy: () => useBuddy(performance.now()), cig, useMouth: () => useMouthItem(performance.now()),
     setName(n) { petName = n; nameUntil = performance.now() + 3000; }, glow() { glowUntil = performance.now() + 3000; },
     setColor(v) { CONFIG.farbe = v; applyCharacter(CHAR.id); },
     setWalking(on) { walking = on; }, maybeWalk, launchTo,

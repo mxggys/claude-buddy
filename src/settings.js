@@ -5,11 +5,12 @@ let state = null;
 let page = 'start';
 try { page = localStorage.getItem('buddy-settings-page') || 'start'; } catch (e) { /* egal */ }
 
-const SLOT_NAMES = { kopf: 'Kopf', mund: 'Mund', hand: 'Hand', begleiter: 'Begleiter', effekt: 'Effekt' };
+const SLOT_NAMES = { kopf: 'Kopf', mund: 'Mund', hand: 'Hand', hals: 'Hals', begleiter: 'Begleiter', effekt: 'Effekt' };
 const SLOT_HINT = {
   kopf: 'Sitzt auf dem Kopf.',
   mund: 'Ein Klick auf die Figur benutzt es (Zug nehmen, grinsen, spucken …).',
   hand: 'Hält die Figur in der linken Hand. Ab und zu macht sie etwas damit.',
+  hals: 'Unter dem Gesicht: Schal, Fliege, Kette.',
   begleiter: 'Steht neben der Figur oder sie sitzt darauf. Ohne Mund-Teil benutzt ein Klick den Begleiter.',
   effekt: 'Läuft ständig um die Figur herum.',
 };
@@ -140,6 +141,10 @@ function drawFigure(canvas, id, equip, px) {
   else if (e.mund && HELD.has(e.mund)) { const pos = A.hand || A.mouth; paint(P[e.mund === 'NEONVAPE' ? 'VAPE' : e.mund], pos[0], pos[1] - 1); }
   else if (e.mund === 'TOOTHPICK' || e.mund === 'GOLDPICK') paint(P[e.mund], A.mouth[0], A.mouth[1] - 1);
   else if (e.mund === 'HOSE') { paint(['jj'], A.mouth[0], A.mouth[1] - 1); for (let i = 0; i <= 20; i++) { const k = i / 20; paint(['k'], Math.round(A.mouth[0] + 2 + (W + 4 - A.mouth[0] - 2) * k), Math.round(A.mouth[1] - 1 + (H - A.mouth[1]) * k + Math.sin(k * Math.PI) * 4), null); } }
+  if (e.hals && P[e.hals]) {
+    const ehh = C.eye.pattern.length, rows = P[e.hals];
+    paint(rows, Math.round(W / 2 - rows[0].length / 2), Math.max(...C.eye.positions.map(([, ey]) => ey)) + ehh + Math.round(ehh * 0.7));
+  }
   if (e.hand === 'WALLET') { const mug = MUG; paint(P.WALLET, mug[0] + 2, mug[1] + 3); }
   if (e.hand === 'DRINK') { const mug = MUG; paint(P.DRINK, mug[0] + 1, mug[1] + 1); }
   if (e.begleiter && P[e.begleiter] && !SIZED.has(e.begleiter)) {
@@ -173,40 +178,15 @@ function actionInput(placeholder, label, key, btn) {
 }
 
 
-// ---------- Adventskalender: 24 Türchen, durcheinander wie ein echter Kalender ----------
-const ADVENT_ORDER = [17, 3, 22, 9, 14, 1, 20, 6, 11, 2, 19, 7, 13, 23, 5, 16, 10, 21, 8, 12, 4, 18, 15, 24];
-function drawProp(canvas, key, px) {
-  if (!S) return;
-  const C = S.character('claude');
-  if (!C.props[key]) key = 'GIFTGOLD'; // z. B. seltene Effekte aus dem Überraschungs-Türchen
-  const rows = C.props[key];
-  if (!rows) return;
-  const pal = { ...S.SHARED, ...((C.propPals || {})[key] || {}) };
-  canvas.width = rows[0].length * px; canvas.height = rows.length * px;
-  const cx = canvas.getContext('2d');
-  rows.forEach((line, r) => [...line].forEach((ch, c) => { const col = pal[ch]; if (col && ch !== '.') { cx.fillStyle = col; cx.fillRect(c * px, r * px, px, px); } }));
-}
-const ADVENT_ICON = { SNOWAROUND: 'STAR', FROST: 'STAR', SNOWGLOBE: 'GLOBEBASE' };
-function adventCard() {
-  const a = state.advent;
-  const next = a.tage.find((d) => d.tag <= a.heute && !a.offen.includes(d.tag));
-  const grid = el('div', { class: 'advent' }, ...ADVENT_ORDER.map((n) => {
-    const d = a.tage[n - 1];
-    const open = a.offen.includes(n);
-    const can = !open && n <= a.heute;
-    const b = el('button', {
-      type: 'button', class: 'door' + (open ? ' open' : '') + (can ? ' can' : '') + (n === 24 ? ' gold' : ''),
-      'aria-label': open ? `Türchen ${n}: ${d.name}` : can ? `Türchen ${n} öffnen` : `Türchen ${n}, noch zu`,
-      title: open ? d.name : can ? 'Öffnen' : `Ab dem ${n}. Dezember`,
-      onclick: () => { if (can) set('advent', n); },
-    });
-    if (open) { const cv = el('canvas', { 'aria-hidden': 'true' }); drawProp(cv, ADVENT_ICON[d.key] || d.key, 3); b.append(el('span', { class: 'n' }, String(n)), cv); }
-    else b.append(String(n));
-    return b;
-  }));
+function rewardCard() {
+  const b = state.belohnung;
+  const rows = b.aufgaben.map((a) => el('div', { class: 'task' + (a.done ? ' done' : '') },
+    el('span', {}, a.done ? `✓ ${a.label}` : a.label),
+    el('span', { class: 'muted' }, a.done ? '+5 ◉' : `${a.n} / ${a.goal}`),
+    el('i', { style: `width:${Math.round((a.n / a.goal) * 100)}%` })));
   return el('div', { class: 'card col' },
-    txt('Adventskalender', next ? `Türchen ${next.tag} wartet. Das Teil wird gleich angezogen.` : `${a.offen.length} von 24 offen. Morgen gibt es das nächste.`),
-    grid);
+    txt(`${b.kronkorken} Kronkorken ◉`, `Serie: ${b.serie} ${b.serie === 1 ? 'Tag' : 'Tage'} am Stück · jeder 7. Tag gibt ein goldenes Päckchen. Kronkorken gibt es für Aufgaben, Sets und die Serie; damit kaufst du fehlende Teile unter Zubehör.`),
+    el('div', { class: 'tasks' }, ...rows));
 }
 const PAGES = {
   start() {
@@ -220,7 +200,7 @@ const PAGES = {
         txt(`Neu in Version ${state.version}`, null),
         el('ul', { class: 'muted', style: 'margin:4px 0 8px 18px;padding:0' }, ...state.neu.map((n) => el('li', {}, n))),
         el('button', { type: 'button', class: 'btn', onclick: () => set('gesehenVersion', true) }, 'Gelesen')) : null,
-      state.advent ? adventCard() : null,
+      state.belohnung ? rewardCard() : null,
       el('div', { class: 'card hero' }, prev, el('div', {}, el('b', {}, state.name || (fig ? fig.name.replace(/ \(.*\)$/, '') : 'Claude Desktop Buddy')), el('span', { class: 'muted' }, state.mood ? `Laune: ${state.mood}` : 'Laune ist aus'))),
       el('h2', {}, 'Schnell'),
       el('div', { class: 'quick' },
@@ -278,7 +258,9 @@ const PAGES = {
     drawFigure(prev, state.figur, state.slots, 6);
     const owned = state.items.filter((i) => i.owned).length;
     const out = [el('h1', {}, 'Zubehör'), el('div', { class: 'card col' }, el('div', { class: 'preview' }, prev),
-      el('small', { class: 'muted' }, `${owned} von ${state.items.length} gesammelt · neue Teile gibt es im täglichen Geschenk (✦ = selten, goldenes Päckchen)`))];
+      el('small', { class: 'muted' }, `${owned} von ${state.items.length} gesammelt · neue Teile gibt es im täglichen Geschenk (✦ = selten) oder für Kronkorken (${(state.belohnung && state.belohnung.kronkorken) || 0} ◉)`))];
+    if (state.belohnung) out.push(el('h2', {}, 'Sets'), el('div', { class: 'card col' }, ...state.belohnung.sets.map((st) => el('div', { class: 'task' + (st.done ? ' done' : '') },
+      el('span', {}, `${st.done ? '✓ ' : ''}${st.name}: ${st.teile.join(', ')}`), el('span', { class: 'muted' }, st.done ? '+20 ◉' : `${st.n} / ${st.of}`), el('i', { style: `width:${Math.round((st.n / st.of) * 100)}%` })))));
     for (const slot of Object.keys(SLOT_NAMES)) {
       const all = state.items.filter((i) => i.slot === slot);
       const mine = all.filter((i) => i.owned);
@@ -288,6 +270,13 @@ const PAGES = {
         const c = el('canvas', { 'aria-hidden': 'true' });
         drawItem(c, it.key, slot);
         tiles.append(el('button', { type: 'button', class: 'tile', 'aria-pressed': String(state.slots[slot] === it.key), onclick: () => set(`slot:${slot}`, it.key) }, c, el('small', {}, it.name)));
+      }
+      const caps = (state.belohnung && state.belohnung.kronkorken) || 0;
+      for (const it of all.filter((i) => !i.owned)) {
+        const c = el('canvas', { 'aria-hidden': 'true', class: 'shadow' });
+        drawItem(c, it.key, slot);
+        const can = caps >= it.price;
+        tiles.append(el('button', { type: 'button', class: 'tile missing', title: can ? `Für ${it.price} Kronkorken kaufen` : `Fehlt noch · ${it.price} Kronkorken`, 'aria-label': `${it.name}, fehlt, ${it.price} Kronkorken`, disabled: can ? null : 'disabled', onclick: () => { if (can) set('kaufen', it.key); } }, c, el('small', {}, `${it.name} · ${it.price} ◉`)));
       }
       out.push(el('h2', {}, `${SLOT_NAMES[slot]} · ${mine.length} von ${all.length}`));
       out.push(el('div', { class: 'card col' }, el('small', { class: 'muted' }, SLOT_HINT[slot]), tiles));

@@ -7,6 +7,15 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.54
+- Adventskalender und seine 13 eigenen Teile entfernt (vorher vorhandene Teile bleiben im täglichen Geschenk).
+- Belohnungen: Kronkorken für 3 Tagesaufgaben (1000 Tasten, 3× streicheln, Geschenk öffnen; je 5), fertige Sets (20), Serie
+  (jeder 7. Tag am Stück: goldenes Päckchen + 10) und alles gesammelt (15 je Geschenk). Laden: fehlende Teile für 30 ◉ (selten 100 ◉).
+- Sammelalbum unter Zubehör: fehlende Teile als Schatten mit Preis, Sets mit Fortschritt; Startseite zeigt Kronkorken, Serie, Aufgaben.
+- Neuer Platz Hals: Schal, Fliege, Medaille, Goldkette ✦ (sitzt unter den Augen, passt sich jeder Figur an).
+- Koala und Tasse mit Licht und Schatten.
+- Fehler-Test (`test/klicks.js`) läuft jetzt vor jedem Release automatisch mit.
+
 ## Version 1.53
 - Fix Geschenk: Lage wird jedes Bild neu bestimmt – immer direkt neben der Figur, im sichtbaren Fensterbereich, nie über der Figur
   (vorher blieb es liegen, wenn die Figur weglief, oder landete am Rand außerhalb des Fensters). Mindestgröße ca. 12 px,

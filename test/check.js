@@ -59,7 +59,7 @@ test('Zubehör hochrechnen: Größe auf dem Bildschirm bei allen Figuren gleich 
 });
 test('Jedes Kopf-/Mund-/Begleiter-Teil aus dem Laden existiert als Bild', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
-  const items = [...main.matchAll(/\['([A-Z0-9_]+)', '[^']*', '(kopf|begleiter)'/g)].map((m) => m[1]);
+  const items = [...main.matchAll(/\['([A-Z0-9_]+)', '[^']*', '(kopf|begleiter|hals|hand)'/g)].map((m) => m[1]);
   const props = S.character('claude').props;
   const COMPOSITE = { CHAIR: 'CHAIR_BACK', SNOWGLOBE: 'GLOBEBASE', SPIEGELBRILLE: 'GLASSES' }; // aus mehreren Teilen gebaut / gezeichnet
   const missing = items.filter((k) => !props[k] && !props[COMPOSITE[k]]);
@@ -121,19 +121,6 @@ test('Quelltext: alle Dateien gültig, aufgerufene Funktionen in main.js vorhand
   const defined = new Set([...main.matchAll(/function\s+([A-Za-z_]\w*)\s*\(/g)].map((m) => m[1]));
   for (const name of ['settingsState', 'pushSettingsState', 'setSize', 'buildMenu', 'loadSettings', 'snapSize'].filter((n) => n !== 'snapSize')) assert.ok(defined.has(name), `${name} fehlt`);
   assert.ok(/const snapSize =/.test(main), 'snapSize fehlt');
-});
-
-test('Adventskalender: 24 Türchen, jedes Teil existiert und hat ein Bild', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
-  const list = JSON.parse(main.match(/const ADVENT = (\[[\s\S]*?\]);/)[1].replace(/'/g, '"'));
-  assert.strictEqual(list.length, 24);
-  assert.strictEqual(new Set(list).size, 24, 'doppelte Teile');
-  const P = S.character('claude').props;
-  const EFFECTS = ['SNOWAROUND', 'FROST'];
-  for (const k of list.filter((x) => x !== 'SURPRISE')) {
-    assert.ok(new RegExp(`\\['${k}', '`).test(main), `${k} fehlt in ITEMS`);
-    assert.ok(P[k] || EFFECTS.includes(k) || k === 'SNOWGLOBE', `${k}: kein Bild`);
-  }
 });
 
 console.log(`${passed} ok, ${failed} fehlgeschlagen`);

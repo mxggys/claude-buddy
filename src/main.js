@@ -90,8 +90,12 @@ const DEFAULT_SETTINGS = {
   zubehoerKleidung: null, // Jacken und Pullis, passen sich der Figur an
   zubehoerBegleiter: null, // Kissen, Skateboard, Teddy
   zubehoerHand: null, // etwas in der linken Hand (Geldbeutel)
+  zubehoerHals: null, // Schal, Fliege, Kette
+  kronkorken: 0, // Belohnungs-Währung: Aufgaben, Serie, Sets; damit Teile kaufen
+  serie: { tage: 0, tag: '' }, // Geschenk an Tagen hintereinander geöffnet
+  aufgabenTag: '', aufgabenErledigt: [], // Tagesaufgaben
+  setsErledigt: [], // fertige Sets (Bonus schon bekommen)
   geschenkTag: '', // an welchem Tag das letzte Geschenk geöffnet wurde
-  advent: null, // Adventskalender: { jahr, offen: [Tage] }
   mikrofon: false,
   tastatur: true,
   energiesparen: 0, // 0 aus, 1 leicht, 2 mittel, 3 hart
@@ -602,6 +606,7 @@ const petSettings = () => ({
   zubehoerKleidung: settings.zubehoerKleidung,
   zubehoerBegleiter: settings.zubehoerBegleiter,
   zubehoerHand: settings.zubehoerHand,
+  zubehoerHals: settings.zubehoerHals,
   fangen: settings.fangen,
   geschenk: settings.geschenkTag !== dayKey(),
   geschenkGold: settings.geschenkTag !== dayKey() && goldenToday(),
@@ -750,8 +755,8 @@ function playMenu() {
 
 // ---------- Tägliches Geschenk: jeden Tag ein Päckchen mit einem Zubehör ----------
 // Drei Plätze, die sich kombinieren lassen: Kopf, Brille, Effekt. ✦ = selten (goldenes Päckchen).
-const SLOTS = { kopf: 'zubehoer', mund: 'zubehoerMund', hand: 'zubehoerHand', begleiter: 'zubehoerBegleiter', effekt: 'zubehoerEffekt' };
-const SLOT_NAMES = { kopf: 'Kopf', mund: 'Mund (Klick auf die Figur benutzt es)', hand: 'Hand', begleiter: 'Begleiter', effekt: 'Effekt' };
+const SLOTS = { kopf: 'zubehoer', mund: 'zubehoerMund', hand: 'zubehoerHand', hals: 'zubehoerHals', begleiter: 'zubehoerBegleiter', effekt: 'zubehoerEffekt' };
+const SLOT_NAMES = { kopf: 'Kopf', mund: 'Mund (Klick auf die Figur benutzt es)', hand: 'Hand', hals: 'Hals', begleiter: 'Begleiter', effekt: 'Effekt' };
 const ITEMS = [
   // Kopf
   ['CAP', 'Clean Cappy', 'kopf'], ['BEANIE', 'Clean Beanie', 'kopf'], ['BANDANA', 'Bandana', 'kopf'], ['KIPPAH', 'Kippa', 'kopf'],
@@ -769,19 +774,13 @@ const ITEMS = [
   // Hand
   ['WALLET', 'Geldbeutel', 'hand'], ['DRINK', 'Drink mit Eis', 'hand'],
   ['SPIEGELBRILLE', 'Spiegel-Sonnenbrille', 'kopf'],
+  // Hals
+  ['SCARF', 'Schal', 'hals'], ['BOWTIE', 'Fliege', 'hals'], ['MEDAL', 'Medaille', 'hals'], ['GOLDCHAIN', 'Goldkette ✦', 'hals', true],
   // Alltags-Teile (normales tägliches Geschenk)
   ['HEADPHONES', 'Kopfhörer', 'kopf'], ['SNAPBACK', 'Snapback', 'kopf'], ['VIKING', 'Wikingerhelm', 'kopf'], ['COWBOY', 'Cowboyhut', 'kopf'],
   ['CONTROLLER', 'Gaming-Controller', 'hand'], ['ICEPOP', 'Eis am Stiel', 'hand'],
   ['CAT', 'Mini-Katze', 'begleiter'], ['DINO', 'Plüsch-Dino', 'begleiter'], ['PFANDKISTE', 'Pfandkiste', 'begleiter'], ['CACTUS', 'Kaktus', 'begleiter'],
-  // Adventskalender (nur über die Türchen, nicht im täglichen Geschenk)
-  ['SANTA', 'Weihnachtsmütze', 'kopf', false, 'advent'], ['CANDY', 'Zuckerstange', 'mund', false, 'advent'], ['GINGER', 'Lebkuchenmann', 'begleiter', false, 'advent'],
-  ['BOOT', 'Nikolaus-Stiefel', 'begleiter', false, 'advent'], ['ANTLER', 'Rentier-Geweih', 'kopf', false, 'advent'], ['ELFHAT', 'Elfenmütze', 'kopf', false, 'advent'],
-  ['MULLED', 'Glühwein-Tasse', 'hand', false, 'advent'], ['CANDLE', 'Kerze', 'begleiter', false, 'advent'],
  
-  ['BELL', 'Glöckchen', 'kopf', false, 'advent'], ['SNOWMAN', 'Mini-Schneemann', 'begleiter', false, 'advent'],
-  ['TOPSTAR', 'Stern', 'kopf', false, 'advent'],
-  ['REINDEER', 'Rentier', 'begleiter', false, 'advent'], ['SNOWBALL', 'Schneeball', 'hand', false, 'advent'], ['PENGUIN', 'Mini-Pinguin', 'begleiter', false, 'advent'],
-  ['GIFTSTACK', 'Geschenkstapel', 'begleiter', false, 'advent'], ['XMASKONG', 'Mini-Kong im Weihnachtslook', 'begleiter', false, 'advent'], ['KUEHLBOX', 'Kühlbox (Dosen setzen sich zum Schlafen rein)', 'begleiter'], ['FROST', 'Frost & Eis', 'effekt'],
   ['CAPY', 'Capybara', 'begleiter'],
   ['ASHTRAY', 'Aschenbecher', 'begleiter'], ['SHISHA', 'Mini-Shisha', 'begleiter'], ['BONG', 'Mini-Bong', 'begleiter'], ['ENERGYCAN', 'Energydose', 'begleiter'],
   ['SNUSCAN', 'Snus-Dose', 'begleiter'], ['CIGPACK', 'Kippenschachtel', 'begleiter'], ['ZIPPO', 'Sturmfeuerzeug', 'begleiter'],
@@ -804,8 +803,8 @@ const REMOVED_ITEMS = ['CAP', 'BEANIE', 'BOW', 'FLOWER', 'CHEF', 'ANTENNA', 'SHA
   'BUBBLEPIPE', 'HORN', 'LOLLI', 'GUM'];
 const itemOf = (key) => ITEMS.find(([k]) => k === key);
 const accessoryName = (key) => (itemOf(key) || [key, key])[1];
-const GOLDEN = ITEMS.filter((it) => it[3] && it[4] !== 'advent');
-const NORMAL = ITEMS.filter((it) => !it[3] && it[4] !== 'advent'); // Adventsteile gibt es nur im Kalender
+const GOLDEN = ITEMS.filter((it) => it[3]);
+const NORMAL = ITEMS.filter((it) => !it[3]);
 // alte Einstellungen: entfernte Teile raus, getragenes Teil in den passenden Platz
 function migrateAccessories() {
   settings.sammlung = settings.sammlung.filter((k) => itemOf(k));
@@ -823,11 +822,16 @@ function goldenToday() {
 }
 function openGift(sender) {
   if (settings.geschenkTag === dayKey()) return;
-  const golden = goldenToday();
+  // Serie: an jedem 7. Tag am Stück ein goldenes Päckchen und 10 Kronkorken
+  const yesterday = dayKey(new Date(Date.now() - 86400000));
+  settings.serie = { tage: settings.serie && settings.serie.tag === yesterday ? settings.serie.tage + 1 : 1, tag: dayKey() };
+  const bonus = settings.serie.tage % 7 === 0;
+  if (bonus) addCaps(10, 'Serie');
+  const golden = goldenToday() || bonus;
   settings.geschenkTag = dayKey();
   settings.geschenkAnzahl++;
   let missing = (golden ? GOLDEN : NORMAL).filter(([k]) => !settings.sammlung.includes(k));
-  if (!missing.length) missing = ITEMS.filter((it) => it[4] !== 'advent' && !settings.sammlung.includes(it[0]));
+  if (!missing.length) missing = ITEMS.filter(([k]) => !settings.sammlung.includes(k));
   let item = null;
   if (missing.length) {
     const it = missing[Math.floor(Math.random() * missing.length)];
@@ -835,7 +839,9 @@ function openGift(sender) {
     settings.sammlung.push(item);
     settings[SLOTS[it[2]]] = item; // gleich anziehen
   }
+  if (!item) addCaps(15, 'alles gesammelt');
   saveSettings();
+  checkRewards();
   log('geschenk', item || 'alles gesammelt');
   sender.send('command', { type: 'gift', item, name: item ? accessoryName(item) : null, golden, slot: item ? itemOf(item)[2] : null });
   changeMood(10);
@@ -843,48 +849,53 @@ function openGift(sender) {
   buildMenu();
 }
 
-// ---------- Adventskalender: 1.–24. Dezember je ein Türchen, Verpasstes bis 31.12. nachholen ----------
-const ADVENT = ['SANTA', 'CANDY', 'SNOWAROUND', 'GINGER', 'REINDEER', 'BOOT', 'ANTLER', 'FIREPLACE', 'ELFHAT', 'XMASTREE', 'MULLED', 'CANDLE',
-  'SNOWBALL', 'PENGUIN', 'GIFTSTACK', 'MINITEDDY', 'XMASKONG', 'FROST', 'BELL', 'SNOWMAN', 'SURPRISE', 'TOPSTAR', 'SNOWGLOBE', 'GOLDHALO'];
-// Türchen 21: Überraschung – ein seltenes ✦-Teil, das noch fehlt (sonst irgendein seltenes)
-function adventToday(d = new Date()) { return d.getMonth() === 11 ? Math.min(24, d.getDate()) : 0; }
-function adventState() {
-  const today = adventToday();
-  if (!today) return null;
-  const year = new Date().getFullYear();
-  const open = settings.advent && settings.advent.jahr === year ? settings.advent.offen : [];
-  const surprise = settings.advent && settings.advent.jahr === year ? settings.advent.ueberraschung : null;
+
+// ---------- Belohnungen: Kronkorken, Serie, Tagesaufgaben, Sets, Laden ----------
+const PRICE = (it) => (it[3] ? 100 : 30);
+const TASKS = [
+  ['tasten', '1000 Tasten tippen', 1000, () => (settings.zaehler.tag === dayKey() ? settings.zaehler.heute : 0)],
+  ['streicheln', '3× streicheln', 3, () => dayStats().gestreichelt || 0],
+  ['geschenk', 'Geschenk öffnen', 1, () => (settings.geschenkTag === dayKey() ? 1 : 0)],
+];
+const TASK_REWARD = 5;
+const SETS = [
+  ['Gamer', ['CONTROLLER', 'HEADPHONES', 'SNAPBACK']],
+  ['Wilder Westen', ['COWBOY', 'CACTUS', 'BANDANA']],
+  ['Haustiere', ['CAT', 'DINO', 'CAPY']],
+  ['Winter', ['SCARF', 'SNOWGLOBE', 'FROST']],
+  ['Gold ✦', ['GOLDCROWN', 'GOLDCHAIN', 'GOLDBARS']],
+];
+const SET_REWARD = 20;
+function addCaps(n, why) { settings.kronkorken = (settings.kronkorken || 0) + n; log('kronkorken', `+${n}`, why); }
+function checkRewards() {
+  let changed = false;
+  if (settings.aufgabenTag !== dayKey()) { settings.aufgabenTag = dayKey(); settings.aufgabenErledigt = []; changed = true; }
+  for (const [id, , goal, val] of TASKS) {
+    if (!settings.aufgabenErledigt.includes(id) && val() >= goal) { settings.aufgabenErledigt.push(id); addCaps(TASK_REWARD, `Aufgabe ${id}`); changed = true; }
+  }
+  for (const [name, keys] of SETS) {
+    if (!settings.setsErledigt.includes(name) && keys.every((k) => settings.sammlung.includes(k))) { settings.setsErledigt.push(name); addCaps(SET_REWARD, `Set ${name}`); changed = true; }
+  }
+  if (changed) { saveSettings(); sendSettings(); }
+}
+function rewardState() {
   return {
-    heute: today, offen: open,
-    tage: ADVENT.map((key, i) => {
-      if (key !== 'SURPRISE') return { tag: i + 1, key, name: accessoryName(key), slot: itemOf(key)[2] };
-      return surprise ? { tag: i + 1, key: surprise, name: accessoryName(surprise), slot: itemOf(surprise)[2] } : { tag: i + 1, key: 'GIFTGOLD', name: 'Überraschung ✦', slot: '' };
-    }),
+    kronkorken: settings.kronkorken || 0,
+    serie: settings.serie && (settings.serie.tag === dayKey() || settings.serie.tag === dayKey(new Date(Date.now() - 86400000))) ? settings.serie.tage : 0,
+    aufgaben: TASKS.map(([id, label, goal, val]) => ({ id, label, goal, n: Math.min(goal, val()), done: settings.aufgabenTag === dayKey() && settings.aufgabenErledigt.includes(id) })),
+    sets: SETS.map(([name, keys]) => ({ name, n: keys.filter((k) => settings.sammlung.includes(k)).length, of: keys.length, done: settings.setsErledigt.includes(name), teile: keys.map(accessoryName) })),
   };
 }
-function openAdventDoor(day, sender) {
-  const st = adventState();
-  day = Number(day);
-  if (!st || !(day >= 1 && day <= st.heute) || st.offen.includes(day)) return;
-  const year = new Date().getFullYear();
-  let key = ADVENT[day - 1];
-  let surprise = settings.advent && settings.advent.jahr === year ? settings.advent.ueberraschung : null;
-  if (key === 'SURPRISE') {
-    const missing = GOLDEN.filter(([k]) => !settings.sammlung.includes(k));
-    const pool = missing.length ? missing : GOLDEN;
-    key = surprise = pool[Math.floor(Math.random() * pool.length)][0];
-  }
-  settings.advent = { jahr: year, offen: [...st.offen, day], ...(surprise ? { ueberraschung: surprise } : {}) };
+function buyItem(key) {
   const it = itemOf(key);
-  if (!settings.sammlung.includes(key)) settings.sammlung.push(key);
-  settings[SLOTS[it[2]]] = key; // gleich anziehen
-  saveSettings();
-  log('adventskalender', day, key);
-  const target = sender || (win && !win.isDestroyed() ? win.webContents : null);
-  if (target) target.send('command', { type: 'gift', item: key, name: it[1], golden: day === 24 || day === 21, slot: it[2] });
-  changeMood(8);
-  sendSettings();
-  buildMenu();
+  if (!it || settings.sammlung.includes(key) || (settings.kronkorken || 0) < PRICE(it)) return 'Nicht genug Kronkorken';
+  settings.kronkorken -= PRICE(it);
+  settings.sammlung.push(key);
+  settings[SLOTS[it[2]]] = key;
+  log('gekauft', key);
+  checkRewards();
+  saveSettings(); sendSettings(); buildMenu();
+  return null;
 }
 function accessoryMenu() {
   const owned = ITEMS.filter(([k]) => settings.sammlung.includes(k));
@@ -1284,12 +1295,6 @@ function buildMenu() {
     ...(warning ? [{ label: `⚠ ${warning}`, click: askToken }, { type: 'separator' }] : []),
     { label: settings.launeAn ? `${name} · ${moodWord(settings.laune)}` : name, enabled: false },
     { type: 'separator' },
-    ...(() => {
-      const st = adventState();
-      if (!st) return [];
-      const next = st.tage.find((d) => d.tag <= st.heute && !st.offen.includes(d.tag));
-      return [{ label: next ? `Adventskalender: Türchen ${next.tag} öffnen` : 'Adventskalender (alle offen)', click: () => (next ? openAdventDoor(next.tag) : openSettings('start')) }];
-    })(),
     { label: 'Füttern', click: () => sendAll('command', { type: 'feed' }) },
     { label: ballOn ? 'Ball wegräumen' : 'Ball zum Spielen', click: () => win && win.webContents.send('command', { type: 'ball' }) },
     {
@@ -1356,9 +1361,10 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Fix: das tägliche Geschenk liegt immer sichtbar direkt neben der Figur und lässt sich zuverlässig anklicken (auch nach dem Laufen, am Rand und bei kleinen Größen)',
-  '10 neue Teile im täglichen Geschenk: Kopfhörer, Snapback, Wikingerhelm, Cowboyhut, Gaming-Controller, Eis am Stiel, Mini-Katze, Plüsch-Dino, Pfandkiste, Kaktus',
-  'Adventskalender: jeden Tag im Dezember ein Türchen (Startseite der Einstellungen oder Taskleisten-Menü)',
+  'Kronkorken ◉: für Tagesaufgaben, fertige Sets und jeden 7. Tag am Stück – damit fehlende Teile unter Zubehör kaufen',
+  'Sammelalbum: fehlende Teile werden als Schatten mit Preis gezeigt',
+  'Neuer Platz am Hals: Schal, Fliege, Medaille, Goldkette ✦',
+  'Koala und Tasse mit Licht und Schatten; Adventskalender entfernt',
 ];
 function settingsState() {
   const z = settings.zaehler;
@@ -1368,9 +1374,9 @@ function settingsState() {
     figur: settings.figur, zweiteFigur: settings.zweiteFigur, name: settings.name, name2: settings.name2,
     groesse: settings.groesse, farbe: settings.farbe, farbe2: settings.farbe2,
     neu: settings.gesehenVersion === app.getVersion() ? [] : CHANGELOG,
-    advent: adventState(),
     slots: Object.fromEntries(Object.entries(SLOTS).map(([slot, key]) => [slot, settings[key] || null])),
-    items: ITEMS.map(([key, name, slot, golden]) => ({ key, name, slot, golden: Boolean(golden), owned: owned.has(key) })),
+    items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]), price: PRICE(it) })),
+    belohnung: rewardState(),
     figures: ORDER.map((id) => ({ id, name: CHARACTERS[id].name })),
     colors: COLORS.map(([key, label]) => ({ key, label })),
     toggles: Object.fromEntries(BOOL_KEYS.map((k) => [k, Boolean(settings[k])])),
@@ -1405,7 +1411,7 @@ async function setFromSettings(key, value) {
     settings[key] = String(value || '').trim().slice(0, 24);
     saveSettings(); sendSettings(); sendAll('command', { type: 'name' }); buildMenu();
   } else if (key === 'groesse') setSize(Number(value) || 1);
-  else if (key === 'advent') openAdventDoor(value);
+  else if (key === 'kaufen') return buyItem(String(value));
   else if (key === 'gesehenVersion') { settings.gesehenVersion = app.getVersion(); saveSettings(); }
   else if (key === 'farbe' || key === 'farbe2') { if (COLORS.some(([k]) => k === value)) setColor(value, key === 'farbe2'); }
   else if (key.startsWith('slot:')) {
@@ -1507,6 +1513,8 @@ if (!app.requestSingleInstanceLock()) {
     markOldBadges();
     decayMood();
     setInterval(decayMood, 10 * 60 * 1000);
+    setInterval(checkRewards, 60 * 1000); // Tagesaufgaben (z. B. 1000 Tasten) laufend prüfen
+    checkRewards();
     moveOldAutostart();
     // Mikrofon nur für die eigene Figur freigeben (nur messen, nie speichern)
     session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));
@@ -1548,12 +1556,6 @@ if (!app.requestSingleInstanceLock()) {
           // zusätzlich: jede Seite des Einstellungsfensters als Bild
           openSettings();
           await new Promise((r) => setTimeout(r, 1500));
-          if (process.env.DUCK_SELFTEST_ADVENT) {
-            // Test: heutiges Türchen öffnen
-            await settingsWin.webContents.executeJavaScript(`(document.querySelector('.advent .door.can') || {}).click && document.querySelector('.advent .door.can').click()`);
-            await new Promise((r) => setTimeout(r, 2500));
-            log('selbsttest advent', JSON.stringify(settings.advent), settings.zubehoerMund, settings.zubehoer);
-          }
           for (const name of ['start', 'figur', 'aussehen', 'verhalten', 'rauchen', 'extras', 'statistik', 'system']) {
             await settingsWin.webContents.executeJavaScript(`document.querySelector('[data-page=${name}]').click()`);
             await new Promise((r) => setTimeout(r, 300));
@@ -1587,7 +1589,7 @@ if (!app.requestSingleInstanceLock()) {
     const other = isSecond(e.sender) ? win : win2;
     if (other && !other.isDestroyed()) other.webContents.send('friend', state);
   });
-  ipcMain.on('stat', (_e, key) => countStat(String(key)));
+  ipcMain.on('stat', (_e, key) => { countStat(String(key)); checkRewards(); });
   ipcMain.on('gift-open', (e) => { if (!isSecond(e.sender)) openGift(e.sender); });
   ipcMain.on('ball-state', (_e, on) => { ballOn = Boolean(on); buildMenu(); });
   ipcMain.on('mood', (_e, delta) => { if (typeof delta === 'number' && Number.isFinite(delta)) changeMood(Math.max(-20, Math.min(20, delta))); });

@@ -27,6 +27,9 @@ jobs:
       - run: npm ci
       # Prüfungen zuerst: schlägt eine fehl, wird nichts veröffentlicht
       - run: npm test
+      # Fehler-Test in echter Darstellung (Geschenk anklicken, Figur im Fenster, alle Größen)
+      - run: npm i --no-save playwright@1.63.0 && npx playwright install chromium
+      - run: node test/klicks.js
       # Auf Windows kann das Enten-Symbol direkt in die .exe geschrieben werden
       - run: npx electron-builder --win nsis --x64 --publish always --config.win.signAndEditExecutable=true
         env:
