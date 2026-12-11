@@ -1361,9 +1361,9 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  '30 Teile nach deiner Auswahl entfernt (z. B. Mützen, Hantel, Stuhl, Kopfhörer, Cowboyhut, Heiligenschein)',
-  'Alle Teile mit Licht und Schatten; Funkel-Effekte (Goldstaub, Glitzer, Kristalle …) leuchten weich',
-  'Sets neu: Raucherecke, Shisha-Lounge, Haustiere, Winter, Gold',
+  'Alle Teile schärfer und runder: beim Vergrößern werden schräge Kanten geglättet statt nur verdoppelt (Scale2x/3x)',
+  'Alle Teile mit Licht und Schatten; Effekte (Funkeln, Flammen, Rauchringe, Konfetti) leuchten weich',
+  '30 Teile nach deiner Auswahl entfernt; Sets neu: Raucherecke, Shisha-Lounge, Haustiere, Winter, Gold',
 ];
 function settingsState() {
   const z = settings.zaehler;

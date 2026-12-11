@@ -166,8 +166,45 @@ function upscale(rows) {
   if (PM === 1 || !Array.isArray(rows) || typeof rows[0] !== 'string') return rows;
   let byPm = upCache.get(rows);
   if (!byPm) { byPm = {}; upCache.set(rows, byPm); }
-  if (!byPm[PM]) byPm[PM] = rows.flatMap((r) => Array(PM).fill([...r].map((ch) => ch.repeat(PM)).join('')));
+  if (!byPm[PM]) byPm[PM] = smoothScale(rows, PM);
   return byPm[PM];
+}
+// Pixel-Kunst sauber vergrößern (Scale2x / Scale3x): schräge Kanten und Rundungen werden geglättet statt nur verdoppelt
+function smoothScale(rows, n) {
+  const h = rows.length, w = Math.max(...rows.map((r) => r.length));
+  const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : (rows[y][x] || '.'));
+  if (n === 2 || n === 4) {
+    let out = [];
+    for (let y = 0; y < h; y++) {
+      let a = '', b = '';
+      for (let x = 0; x < w; x++) {
+        const E = at(x, y), B = at(x, y - 1), D = at(x - 1, y), F = at(x + 1, y), H = at(x, y + 1);
+        if (B !== H && D !== F) {
+          a += (D === B ? D : E) + (B === F ? F : E);
+          b += (D === H ? D : E) + (H === F ? F : E);
+        } else { a += E + E; b += E + E; }
+      }
+      out.push(a, b);
+    }
+    return n === 4 ? smoothScale(out, 2) : out;
+  }
+  if (n === 3) {
+    const out = [];
+    for (let y = 0; y < h; y++) {
+      const r = ['', '', ''];
+      for (let x = 0; x < w; x++) {
+        const A = at(x - 1, y - 1), B = at(x, y - 1), C = at(x + 1, y - 1), D = at(x - 1, y), E = at(x, y), F = at(x + 1, y), G = at(x - 1, y + 1), H = at(x, y + 1), I = at(x + 1, y + 1);
+        if (B !== H && D !== F) {
+          r[0] += (D === B ? D : E) + ((D === B && E !== C) || (B === F && E !== A) ? B : E) + (B === F ? F : E);
+          r[1] += ((D === B && E !== G) || (D === H && E !== A) ? D : E) + E + ((B === F && E !== I) || (H === F && E !== C) ? F : E);
+          r[2] += (D === H ? D : E) + ((D === H && E !== I) || (H === F && E !== G) ? H : E) + (H === F ? F : E);
+        } else { r[0] += E + E + E; r[1] += E + E + E; r[2] += E + E + E; }
+      }
+      out.push(...r);
+    }
+    return out;
+  }
+  return rows.flatMap((r) => Array(n).fill([...r].map((ch) => ch.repeat(n)).join('')));
 }
 const cigCache = {};
 function cigRows(n) {
@@ -924,7 +961,7 @@ function updateParticles(dt) {
   }
 }
 
-const GLOW_OF = { star: '255, 236, 150', glint: '220, 240, 255', diamond: '190, 235, 255', crystal: '170, 230, 255', gold: '255, 210, 90', bokeh: '255, 245, 220', snow: '235, 245, 255', spark: '255, 190, 90' };
+const GLOW_OF = { star: '255, 236, 150', glint: '220, 240, 255', diamond: '190, 235, 255', crystal: '170, 230, 255', gold: '255, 210, 90', bokeh: '255, 245, 220', snow: '235, 245, 255', spark: '255, 190, 90', flame: '255, 140, 60', ring: '230, 230, 240', confetti: '255, 255, 255' };
 const hexRgb = (h) => { const n = parseInt(String(h).slice(1, 7), 16); return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`; };
 function drawParticles() {
   const px = fxPx();
@@ -938,7 +975,10 @@ function drawParticles() {
       g.addColorStop(0, `rgba(${p.color ? hexRgb(p.color) : GLOW}, ${0.45 * ctx.globalAlpha})`);
       g.addColorStop(1, `rgba(${p.color ? hexRgb(p.color) : GLOW}, 0)`);
       ctx.fillStyle = g;
+      const op = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
       ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = op;
     }
     if (p.type === 'heart') {
       // aus klein aufploppen, dann sanft ausblenden
