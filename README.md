@@ -7,6 +7,13 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.55
+- 30 Teile entfernt (Teile-Check): Clean Cappy, Clean Beanie, Bandana, Kippa, Ski-Brille, Kautabak, Hantel, Stuhl, Sitzsack, Hängematte,
+  Plüsch-Hase, Heizkörper, Thermoskanne, Schneekugel, Geldbeutel, Spiegel-Sonnenbrille, Fliege, Medaille, Kopfhörer, Snapback,
+  Wikingerhelm, Cowboyhut, Controller, Eis am Stiel, Plüsch-Dino, Pfandkiste, Kaktus, Licht von oben, Beanie mit Goldkette, Heiligenschein.
+- Alle Zubehör-Teile bekommen automatisch Licht (oben/links) und Schatten (unten/rechts); Funkel-Partikel mit weichem Leuchtschein.
+- Sets angepasst: Raucherecke, Shisha-Lounge, Haustiere, Winter, Gold.
+
 ## Version 1.54
 - Adventskalender und seine 13 eigenen Teile entfernt (vorher vorhandene Teile bleiben im täglichen Geschenk).
 - Belohnungen: Kronkorken für 3 Tagesaufgaben (1000 Tasten, 3× streicheln, Geschenk öffnen; je 5), fertige Sets (20), Serie

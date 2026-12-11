@@ -151,6 +151,7 @@ function crispSprite(scale) {
 // Aktuelle Figur und davon abhängige Werte
 let CHAR, PALETTE, FRAMES, EYE, ANCHORS, WIDTH, HEIGHT, SCALE, DW, DH;
 const PROP_PAL_OF = new Map(); // Bild-Zeilen eines Teils → seine eigene Farbtabelle
+const PROP_ROWS = new WeakSet(); // alle Zubehör-Bilder (bekommen Licht und Schatten)
 // Zubehör (Zigarette, Hut, Essen, Begleiter …) soll auf dem Bildschirm bei jeder Figur gleich groß sein.
 // Fein aufgelöste Figuren (z. B. die Dosen, 1 Pixel = 1 Bildpunkt) bekommen das Zubehör deshalb hochgerechnet:
 // PM = wie viele Figur-Pixel ein Zubehör-Pixel breit ist (Mini-Claude: scale 3 → PM 1; Dose: scale 1 → PM 3).
@@ -215,6 +216,7 @@ function applyCharacter(id) {
     for (const [name, rows] of Object.entries(CHAR.props)) props[name] = name === 'GLASSES' ? rows : upscale(rows);
     CHAR.props = props;
   }
+  for (const rows of Object.values(CHAR.props)) if (Array.isArray(rows) && rows !== CHAR.props.GLASSES) PROP_ROWS.add(rows);
   PROP_PAL_OF.clear();
   for (const [name, pal] of Object.entries(CHAR.propPals || {})) if (CHAR.props[name]) PROP_PAL_OF.set(CHAR.props[name], pal);
   frameCache.clear();
@@ -545,8 +547,39 @@ function lookOffset(t, flip) {
 
 // ---------- Zeichnen ----------
 // Malt ein Pixel-Raster auf die Figuren-Leinwand (col/row in Raster-Pixeln), gespiegelt wenn nötig.
+// Zubehör mit Tiefe: Kante oben/links heller, unten/rechts dunkler (wie bei den Figuren)
+
+const shadeCache = new WeakMap();
+const toneCache = new Map();
+function shadeOf(rows) {
+  let m = shadeCache.get(rows);
+  if (m) return m;
+  const d = PM;
+  const empty = (x, y) => { const ch = rows[y] && rows[y][x]; return !ch || ch === '.'; };
+  const dark = (ch) => ch === 'X' || ch === 'x';
+  m = rows.map((line, y) => [...line].map((ch, x) => {
+    if (ch === '.' || dark(ch)) return 0;
+    if (empty(x, y - d) || empty(x - d, y) || dark(rows[y - d] && rows[y - d][x]) || dark(rows[y] && rows[y][x - d])) return 1;
+    if (empty(x, y + d) || empty(x + d, y) || dark(rows[y + d] && rows[y + d][x]) || dark(rows[y] && rows[y][x + d])) return -1;
+    return 0;
+  }));
+  shadeCache.set(rows, m);
+  return m;
+}
+function tone(color, f) {
+  const key = color + f;
+  let c = toneCache.get(key);
+  if (!c) {
+    const n = parseInt(color.slice(1, 7), 16);
+    const mix = (v) => Math.round(f > 0 ? v + (255 - v) * 0.22 : v * 0.8);
+    c = `rgb(${mix(n >> 16 & 255)}, ${mix(n >> 8 & 255)}, ${mix(n & 255)})`;
+    toneCache.set(key, c);
+  }
+  return c;
+}
 function paint(rows, col, row, flip, map = null, pal = null) {
   if (!pal && CHAR.propPals) pal = PROP_PAL_OF.get(rows) || null; // Teile nach Bildern bringen ihre eigenen Farben mit
+  const shade = PROP_ROWS.has(rows) ? shadeOf(rows) : null;
   for (let r = 0; r < rows.length; r++) {
     for (let c = 0; c < rows[r].length; c++) {
       let ch = rows[r][c];
@@ -554,7 +587,8 @@ function paint(rows, col, row, flip, map = null, pal = null) {
       const color = (pal && pal[ch] && ch !== 'X' && ch !== 'x') ? pal[ch] : PROP_PALETTE[ch];
       if (!color) continue;
       const sc = col + c;
-      sctx.fillStyle = color;
+      const f = shade ? shade[r][c] : 0;
+      sctx.fillStyle = f && color[0] === '#' ? tone(color, f) : color;
       sctx.fillRect(PAD + (flip ? WIDTH - 1 - sc : sc), PAD + row + r, 1, 1);
     }
   }
@@ -890,10 +924,22 @@ function updateParticles(dt) {
   }
 }
 
+const GLOW_OF = { star: '255, 236, 150', glint: '220, 240, 255', diamond: '190, 235, 255', crystal: '170, 230, 255', gold: '255, 210, 90', bokeh: '255, 245, 220', snow: '235, 245, 255', spark: '255, 190, 90' };
+const hexRgb = (h) => { const n = parseInt(String(h).slice(1, 7), 16); return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`; };
 function drawParticles() {
   const px = fxPx();
   for (const p of particles) {
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.5));
+    const GLOW = GLOW_OF[p.type];
+    if (GLOW && !hardSave()) {
+      // weicher Leuchtschein hinter funkelnden Effekten
+      const r = Math.max(4, px * 3.2);
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      g.addColorStop(0, `rgba(${p.color ? hexRgb(p.color) : GLOW}, ${0.45 * ctx.globalAlpha})`);
+      g.addColorStop(1, `rgba(${p.color ? hexRgb(p.color) : GLOW}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+    }
     if (p.type === 'heart') {
       // aus klein aufploppen, dann sanft ausblenden
       const pop = p.life > 0.9 ? 0.5 + (1 - p.life) * 5 : p.life > 0.8 ? 1 + (p.life - 0.8) * 2 : 1;

@@ -759,27 +759,27 @@ const SLOTS = { kopf: 'zubehoer', mund: 'zubehoerMund', hand: 'zubehoerHand', ha
 const SLOT_NAMES = { kopf: 'Kopf', mund: 'Mund (Klick auf die Figur benutzt es)', hand: 'Hand', hals: 'Hals', begleiter: 'Begleiter', effekt: 'Effekt' };
 const ITEMS = [
   // Kopf
-  ['CAP', 'Clean Cappy', 'kopf'], ['BEANIE', 'Clean Beanie', 'kopf'], ['BANDANA', 'Bandana', 'kopf'], ['KIPPAH', 'Kippa', 'kopf'],
-  ['SKIGOGGLES', 'Ski-Brille', 'kopf'], ['CROWN', 'Krone', 'kopf'],
+ 
+  ['CROWN', 'Krone', 'kopf'],
   // Mund
   ['CIGARETTE', 'Zigarette', 'mund'], ['JOINT', 'Joint', 'mund'], ['CIGAR', 'Zigarre', 'mund'], ['PIPE', 'Pfeife', 'mund'], ['VAPE', 'Vape', 'mund'],
   ['TOOTHPICK', 'Zahnstocher', 'mund'], ['CIGARILLO', 'Zigarillo', 'mund'], ['ROLLIE', 'Selbstgedrehte', 'mund'], ['SLIM', 'Slim-Zigarette', 'mund'],
-  ['FRUITVAPE', 'Bunte Einweg-Vape', 'mund'], ['CHEW', 'Kautabak', 'mund'], ['GRILLZ', 'Grillz (Goldzähne)', 'mund'],
+  ['FRUITVAPE', 'Bunte Einweg-Vape', 'mund'], ['GRILLZ', 'Grillz (Goldzähne)', 'mund'],
   ['SHERLOCK', 'Sherlock-Pfeife', 'mund'], ['VAPEXXL', 'XXL-Vape', 'mund'], ['NOSESPRAY', 'Nasenspray', 'mund'], ['HOSE', 'Shisha-Schlauch', 'mund'],
   // Begleiter
-  ['BUBBLETEA', 'Bubble-Tea', 'begleiter'], ['BED', 'Mini-Bett', 'begleiter'], ['MINITEDDY', 'Mini-Teddy', 'begleiter'], ['DUMBBELL', 'Hantel', 'begleiter'],
-  ['CHAIR', 'Stuhl', 'begleiter'], ['BEANBAG', 'Sitzsack', 'begleiter'], ['FIREPLACE', 'Kamin', 'begleiter'], ['FRIDGE', 'Mini-Kühlschrank', 'begleiter'],
-  ['HAMMOCK', 'Hängematte', 'begleiter'], ['BUNNY', 'Plüsch-Hase', 'begleiter'], ['RADIATOR', 'Heizkörper', 'begleiter'], ['THERMOS', 'Thermoskanne mit Tee', 'begleiter'],
-  ['SNOWGLOBE', 'Schneekugel', 'begleiter'], ['XMASTREE', 'Mini-Weihnachtsbaum', 'begleiter'],
+  ['BUBBLETEA', 'Bubble-Tea', 'begleiter'], ['BED', 'Mini-Bett', 'begleiter'], ['MINITEDDY', 'Mini-Teddy', 'begleiter'],
+  ['FIREPLACE', 'Kamin', 'begleiter'], ['FRIDGE', 'Mini-Kühlschrank', 'begleiter'],
+ 
+  ['XMASTREE', 'Mini-Weihnachtsbaum', 'begleiter'],
   // Hand
-  ['WALLET', 'Geldbeutel', 'hand'], ['DRINK', 'Drink mit Eis', 'hand'],
-  ['SPIEGELBRILLE', 'Spiegel-Sonnenbrille', 'kopf'],
+  ['DRINK', 'Drink mit Eis', 'hand'],
+ 
   // Hals
-  ['SCARF', 'Schal', 'hals'], ['BOWTIE', 'Fliege', 'hals'], ['MEDAL', 'Medaille', 'hals'], ['GOLDCHAIN', 'Goldkette ✦', 'hals', true],
+  ['SCARF', 'Schal', 'hals'], ['GOLDCHAIN', 'Goldkette ✦', 'hals', true],
   // Alltags-Teile (normales tägliches Geschenk)
-  ['HEADPHONES', 'Kopfhörer', 'kopf'], ['SNAPBACK', 'Snapback', 'kopf'], ['VIKING', 'Wikingerhelm', 'kopf'], ['COWBOY', 'Cowboyhut', 'kopf'],
-  ['CONTROLLER', 'Gaming-Controller', 'hand'], ['ICEPOP', 'Eis am Stiel', 'hand'],
-  ['CAT', 'Mini-Katze', 'begleiter'], ['DINO', 'Plüsch-Dino', 'begleiter'], ['PFANDKISTE', 'Pfandkiste', 'begleiter'], ['CACTUS', 'Kaktus', 'begleiter'],
+ 
+ 
+  ['CAT', 'Mini-Katze', 'begleiter'],
  
   ['CAPY', 'Capybara', 'begleiter'],
   ['ASHTRAY', 'Aschenbecher', 'begleiter'], ['SHISHA', 'Mini-Shisha', 'begleiter'], ['BONG', 'Mini-Bong', 'begleiter'], ['ENERGYCAN', 'Energydose', 'begleiter'],
@@ -787,10 +787,10 @@ const ITEMS = [
   // Effekte
   ['GOLDDUST', 'Goldstaub', 'effekt'], ['GLITTER', 'Glitzer-Funkeln', 'effekt'], ['SNOWAROUND', 'Schneeflocken', 'effekt'], ['BREATH', 'Warmer Atem', 'effekt'],
   ['COZYGLOW', 'Kuschel-Schimmer', 'effekt'], ['STARCIRCLE', 'Sternenkreis', 'effekt'], ['BOKEH', 'Lichtkugeln', 'effekt'], ['FROSTFLOOR', 'Frost-Glitzer', 'effekt'],
-  ['GOLDSHADOW', 'Goldener Schatten', 'effekt'], ['TOPLIGHT', 'Licht von oben', 'effekt'], ['RINGPRO', 'Rauchring-Profi', 'effekt'],
+  ['GOLDSHADOW', 'Goldener Schatten', 'effekt'], ['RINGPRO', 'Rauchring-Profi', 'effekt'],
   // selten (goldenes Päckchen)
-  ['GOLDCROWN', 'Goldkrone ✦', 'kopf', true], ['SIMPLECROWN', 'Schlichte Goldkrone ✦', 'kopf', true], ['CHAINBEANIE', 'Beanie mit Goldkette ✦', 'kopf', true],
-  ['GOLDHALO', 'Goldener Heiligenschein ✦', 'kopf', true], ['JOINTCROWN', 'Joint-Krone ✦', 'kopf', true],
+  ['GOLDCROWN', 'Goldkrone ✦', 'kopf', true], ['SIMPLECROWN', 'Schlichte Goldkrone ✦', 'kopf', true],
+  ['JOINTCROWN', 'Joint-Krone ✦', 'kopf', true],
   ['ORANGECAN', 'Orangen-Dose (legendär) ✦', 'begleiter', true], ['BLACKCAN', 'Schwarze Energydose ✦', 'begleiter', true], ['LIMECAN', 'Limetten-Dose (legendär) ✦', 'begleiter', true],
   ['NEONVAPE', 'Neon-Vape ✦', 'mund', true], ['JOINTXXL', 'XXL-Joint ✦', 'mund', true], ['GOLDJOINT', 'Joint mit Goldpapier ✦', 'mund', true],
   ['GOLDRINGCIGAR', 'Zigarre mit Goldring ✦', 'mund', true], ['CIGARXXL', 'Zigarre XXL ✦', 'mund', true], ['DIAMONDCIG', 'Diamant-Zigarette ✦', 'mund', true],
@@ -859,10 +859,10 @@ const TASKS = [
 ];
 const TASK_REWARD = 5;
 const SETS = [
-  ['Gamer', ['CONTROLLER', 'HEADPHONES', 'SNAPBACK']],
-  ['Wilder Westen', ['COWBOY', 'CACTUS', 'BANDANA']],
-  ['Haustiere', ['CAT', 'DINO', 'CAPY']],
-  ['Winter', ['SCARF', 'SNOWGLOBE', 'FROST']],
+  ['Raucherecke', ['CIGARETTE', 'ASHTRAY', 'ZIPPO']],
+  ['Shisha-Lounge', ['SHISHA', 'HOSE', 'BUBBLETEA']],
+  ['Haustiere', ['CAT', 'CAPY', 'MINITEDDY']],
+  ['Winter', ['SCARF', 'FROST', 'SNOWAROUND']],
   ['Gold ✦', ['GOLDCROWN', 'GOLDCHAIN', 'GOLDBARS']],
 ];
 const SET_REWARD = 20;
@@ -1361,10 +1361,9 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Kronkorken ◉: für Tagesaufgaben, fertige Sets und jeden 7. Tag am Stück – damit fehlende Teile unter Zubehör kaufen',
-  'Sammelalbum: fehlende Teile werden als Schatten mit Preis gezeigt',
-  'Neuer Platz am Hals: Schal, Fliege, Medaille, Goldkette ✦',
-  'Koala und Tasse mit Licht und Schatten; Adventskalender entfernt',
+  '30 Teile nach deiner Auswahl entfernt (z. B. Mützen, Hantel, Stuhl, Kopfhörer, Cowboyhut, Heiligenschein)',
+  'Alle Teile mit Licht und Schatten; Funkel-Effekte (Goldstaub, Glitzer, Kristalle …) leuchten weich',
+  'Sets neu: Raucherecke, Shisha-Lounge, Haustiere, Winter, Gold',
 ];
 function settingsState() {
   const z = settings.zaehler;
