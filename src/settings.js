@@ -178,16 +178,6 @@ function actionInput(placeholder, label, key, btn) {
 }
 
 
-function rewardCard() {
-  const b = state.belohnung;
-  const rows = b.aufgaben.map((a) => el('div', { class: 'task' + (a.done ? ' done' : '') },
-    el('span', {}, a.done ? `✓ ${a.label}` : a.label),
-    el('span', { class: 'muted' }, a.done ? '+5 ◉' : `${a.n} / ${a.goal}`),
-    el('i', { style: `width:${Math.round((a.n / a.goal) * 100)}%` })));
-  return el('div', { class: 'card col' },
-    txt(`${b.kronkorken} Kronkorken ◉`, `Serie: ${b.serie} ${b.serie === 1 ? 'Tag' : 'Tage'} am Stück · jeder 7. Tag gibt ein goldenes Päckchen. Kronkorken gibt es für Aufgaben, Sets und die Serie; damit kaufst du fehlende Teile unter Zubehör.`),
-    el('div', { class: 'tasks' }, ...rows));
-}
 const PAGES = {
   start() {
     const fig = state.figures.find((f) => f.id === state.figur);
@@ -200,7 +190,6 @@ const PAGES = {
         txt(`Neu in Version ${state.version}`, null),
         el('ul', { class: 'muted', style: 'margin:4px 0 8px 18px;padding:0' }, ...state.neu.map((n) => el('li', {}, n))),
         el('button', { type: 'button', class: 'btn', onclick: () => set('gesehenVersion', true) }, 'Gelesen')) : null,
-      state.belohnung ? rewardCard() : null,
       el('div', { class: 'card hero' }, prev, el('div', {}, el('b', {}, state.name || (fig ? fig.name.replace(/ \(.*\)$/, '') : 'Claude Desktop Buddy')), el('span', { class: 'muted' }, state.mood ? `Laune: ${state.mood}` : 'Laune ist aus'))),
       el('h2', {}, 'Schnell'),
       el('div', { class: 'quick' },
@@ -258,9 +247,7 @@ const PAGES = {
     drawFigure(prev, state.figur, state.slots, 6);
     const owned = state.items.filter((i) => i.owned).length;
     const out = [el('h1', {}, 'Zubehör'), el('div', { class: 'card col' }, el('div', { class: 'preview' }, prev),
-      el('small', { class: 'muted' }, `${owned} von ${state.items.length} gesammelt · neue Teile gibt es im täglichen Geschenk (✦ = selten) oder für Kronkorken (${(state.belohnung && state.belohnung.kronkorken) || 0} ◉)`))];
-    if (state.belohnung) out.push(el('h2', {}, 'Sets'), el('div', { class: 'card col' }, ...state.belohnung.sets.map((st) => el('div', { class: 'task' + (st.done ? ' done' : '') },
-      el('span', {}, `${st.done ? '✓ ' : ''}${st.name}: ${st.teile.join(', ')}`), el('span', { class: 'muted' }, st.done ? '+20 ◉' : `${st.n} / ${st.of}`), el('i', { style: `width:${Math.round((st.n / st.of) * 100)}%` })))));
+      el('small', { class: 'muted' }, `${owned} von ${state.items.length} gesammelt · neue Teile gibt es im täglichen Geschenk (✦ = selten, goldenes Päckchen)`))];
     for (const slot of Object.keys(SLOT_NAMES)) {
       const all = state.items.filter((i) => i.slot === slot);
       const mine = all.filter((i) => i.owned);
@@ -271,12 +258,11 @@ const PAGES = {
         drawItem(c, it.key, slot);
         tiles.append(el('button', { type: 'button', class: 'tile', 'aria-pressed': String(state.slots[slot] === it.key), onclick: () => set(`slot:${slot}`, it.key) }, c, el('small', {}, it.name)));
       }
-      const caps = (state.belohnung && state.belohnung.kronkorken) || 0;
       for (const it of all.filter((i) => !i.owned)) {
+        // Album: fehlende Teile als Schatten
         const c = el('canvas', { 'aria-hidden': 'true', class: 'shadow' });
         drawItem(c, it.key, slot);
-        const can = caps >= it.price;
-        tiles.append(el('button', { type: 'button', class: 'tile missing', title: can ? `Für ${it.price} Kronkorken kaufen` : `Fehlt noch · ${it.price} Kronkorken`, 'aria-label': `${it.name}, fehlt, ${it.price} Kronkorken`, disabled: can ? null : 'disabled', onclick: () => { if (can) set('kaufen', it.key); } }, c, el('small', {}, `${it.name} · ${it.price} ◉`)));
+        tiles.append(el('div', { class: 'tile missing', title: 'Fehlt noch – kommt vielleicht im täglichen Geschenk', 'aria-label': `${it.name}, fehlt noch` }, c, el('small', {}, it.name)));
       }
       out.push(el('h2', {}, `${SLOT_NAMES[slot]} · ${mine.length} von ${all.length}`));
       out.push(el('div', { class: 'card col' }, el('small', { class: 'muted' }, SLOT_HINT[slot]), tiles));

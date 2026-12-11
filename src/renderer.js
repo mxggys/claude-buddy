@@ -3543,7 +3543,7 @@ function ring() {
 // und schnappt ihn mit einem kleinen Hüpfer. Dann drei Bissen (der Snack wird kleiner, Krümel fliegen),
 // zum Schluss zufrieden mit Herzen.
 // Lieblingsessen je Figur (kommt öfter und freut sie besonders)
-const FAVORITE_FOOD = { claude: 'PIZZA', kuschel: 'PANCAKES', mokka: 'CROISSANT', orangi: 'BURGER', monsti: 'POPCORN' };
+const FAVORITE_FOOD = { claude: 'PIZZA', kuschel: 'PANCAKES', igel: 'APPLE', mokka: 'CROISSANT', orangi: 'BURGER', monsti: 'POPCORN' };
 const FOODS = ['DOENER', 'PIZZA', 'BURGER', 'FRIES', 'TACO', 'PRETZEL', 'PASTA', 'DONUT', 'ICECREAM', 'CROISSANT', 'PANCAKES', 'CHOCOLATE', 'MUFFIN', 'MELON', 'BANANA', 'POPCORN', 'APPLE', 'COOKIE'];
 const FOOD_COLOR = {
   APPLE: '#e2463d', COOKIE: '#c9954f',

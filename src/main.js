@@ -91,10 +91,6 @@ const DEFAULT_SETTINGS = {
   zubehoerBegleiter: null, // Kissen, Skateboard, Teddy
   zubehoerHand: null, // etwas in der linken Hand (Geldbeutel)
   zubehoerHals: null, // Schal, Fliege, Kette
-  kronkorken: 0, // Belohnungs-Währung: Aufgaben, Serie, Sets; damit Teile kaufen
-  serie: { tage: 0, tag: '' }, // Geschenk an Tagen hintereinander geöffnet
-  aufgabenTag: '', aufgabenErledigt: [], // Tagesaufgaben
-  setsErledigt: [], // fertige Sets (Bonus schon bekommen)
   geschenkTag: '', // an welchem Tag das letzte Geschenk geöffnet wurde
   mikrofon: false,
   tastatur: true,
@@ -822,12 +818,7 @@ function goldenToday() {
 }
 function openGift(sender) {
   if (settings.geschenkTag === dayKey()) return;
-  // Serie: an jedem 7. Tag am Stück ein goldenes Päckchen und 10 Kronkorken
-  const yesterday = dayKey(new Date(Date.now() - 86400000));
-  settings.serie = { tage: settings.serie && settings.serie.tag === yesterday ? settings.serie.tage + 1 : 1, tag: dayKey() };
-  const bonus = settings.serie.tage % 7 === 0;
-  if (bonus) addCaps(10, 'Serie');
-  const golden = goldenToday() || bonus;
+  const golden = goldenToday();
   settings.geschenkTag = dayKey();
   settings.geschenkAnzahl++;
   let missing = (golden ? GOLDEN : NORMAL).filter(([k]) => !settings.sammlung.includes(k));
@@ -839,9 +830,7 @@ function openGift(sender) {
     settings.sammlung.push(item);
     settings[SLOTS[it[2]]] = item; // gleich anziehen
   }
-  if (!item) addCaps(15, 'alles gesammelt');
   saveSettings();
-  checkRewards();
   log('geschenk', item || 'alles gesammelt');
   sender.send('command', { type: 'gift', item, name: item ? accessoryName(item) : null, golden, slot: item ? itemOf(item)[2] : null });
   changeMood(10);
@@ -850,53 +839,6 @@ function openGift(sender) {
 }
 
 
-// ---------- Belohnungen: Kronkorken, Serie, Tagesaufgaben, Sets, Laden ----------
-const PRICE = (it) => (it[3] ? 100 : 30);
-const TASKS = [
-  ['tasten', '1000 Tasten tippen', 1000, () => (settings.zaehler.tag === dayKey() ? settings.zaehler.heute : 0)],
-  ['streicheln', '3× streicheln', 3, () => dayStats().gestreichelt || 0],
-  ['geschenk', 'Geschenk öffnen', 1, () => (settings.geschenkTag === dayKey() ? 1 : 0)],
-];
-const TASK_REWARD = 5;
-const SETS = [
-  ['Raucherecke', ['CIGARETTE', 'ASHTRAY', 'ZIPPO']],
-  ['Shisha-Lounge', ['SHISHA', 'HOSE', 'BUBBLETEA']],
-  ['Haustiere', ['CAT', 'CAPY', 'MINITEDDY']],
-  ['Winter', ['SCARF', 'FROST', 'SNOWAROUND']],
-  ['Gold ✦', ['GOLDCROWN', 'GOLDCHAIN', 'GOLDBARS']],
-];
-const SET_REWARD = 20;
-function addCaps(n, why) { settings.kronkorken = (settings.kronkorken || 0) + n; log('kronkorken', `+${n}`, why); }
-function checkRewards() {
-  let changed = false;
-  if (settings.aufgabenTag !== dayKey()) { settings.aufgabenTag = dayKey(); settings.aufgabenErledigt = []; changed = true; }
-  for (const [id, , goal, val] of TASKS) {
-    if (!settings.aufgabenErledigt.includes(id) && val() >= goal) { settings.aufgabenErledigt.push(id); addCaps(TASK_REWARD, `Aufgabe ${id}`); changed = true; }
-  }
-  for (const [name, keys] of SETS) {
-    if (!settings.setsErledigt.includes(name) && keys.every((k) => settings.sammlung.includes(k))) { settings.setsErledigt.push(name); addCaps(SET_REWARD, `Set ${name}`); changed = true; }
-  }
-  if (changed) { saveSettings(); sendSettings(); }
-}
-function rewardState() {
-  return {
-    kronkorken: settings.kronkorken || 0,
-    serie: settings.serie && (settings.serie.tag === dayKey() || settings.serie.tag === dayKey(new Date(Date.now() - 86400000))) ? settings.serie.tage : 0,
-    aufgaben: TASKS.map(([id, label, goal, val]) => ({ id, label, goal, n: Math.min(goal, val()), done: settings.aufgabenTag === dayKey() && settings.aufgabenErledigt.includes(id) })),
-    sets: SETS.map(([name, keys]) => ({ name, n: keys.filter((k) => settings.sammlung.includes(k)).length, of: keys.length, done: settings.setsErledigt.includes(name), teile: keys.map(accessoryName) })),
-  };
-}
-function buyItem(key) {
-  const it = itemOf(key);
-  if (!it || settings.sammlung.includes(key) || (settings.kronkorken || 0) < PRICE(it)) return 'Nicht genug Kronkorken';
-  settings.kronkorken -= PRICE(it);
-  settings.sammlung.push(key);
-  settings[SLOTS[it[2]]] = key;
-  log('gekauft', key);
-  checkRewards();
-  saveSettings(); sendSettings(); buildMenu();
-  return null;
-}
 function accessoryMenu() {
   const owned = ITEMS.filter(([k]) => settings.sammlung.includes(k));
   const items = [];
@@ -1361,9 +1303,8 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Alle Teile schärfer und runder: beim Vergrößern werden schräge Kanten geglättet statt nur verdoppelt (Scale2x/3x)',
-  'Alle Teile mit Licht und Schatten; Effekte (Funkeln, Flammen, Rauchringe, Konfetti) leuchten weich',
-  '30 Teile nach deiner Auswahl entfernt; Sets neu: Raucherecke, Shisha-Lounge, Haustiere, Winter, Gold',
+  'Neue Figur: Stachel, der Igel (Farbvarianten färben die Stacheln)',
+  'Kronkorken, Laden, Tagesaufgaben, Sets und Serie entfernt; fehlende Teile zeigt das Album weiter als Schatten',
 ];
 function settingsState() {
   const z = settings.zaehler;
@@ -1374,8 +1315,7 @@ function settingsState() {
     groesse: settings.groesse, farbe: settings.farbe, farbe2: settings.farbe2,
     neu: settings.gesehenVersion === app.getVersion() ? [] : CHANGELOG,
     slots: Object.fromEntries(Object.entries(SLOTS).map(([slot, key]) => [slot, settings[key] || null])),
-    items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]), price: PRICE(it) })),
-    belohnung: rewardState(),
+    items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]) })),
     figures: ORDER.map((id) => ({ id, name: CHARACTERS[id].name })),
     colors: COLORS.map(([key, label]) => ({ key, label })),
     toggles: Object.fromEntries(BOOL_KEYS.map((k) => [k, Boolean(settings[k])])),
@@ -1410,7 +1350,6 @@ async function setFromSettings(key, value) {
     settings[key] = String(value || '').trim().slice(0, 24);
     saveSettings(); sendSettings(); sendAll('command', { type: 'name' }); buildMenu();
   } else if (key === 'groesse') setSize(Number(value) || 1);
-  else if (key === 'kaufen') return buyItem(String(value));
   else if (key === 'gesehenVersion') { settings.gesehenVersion = app.getVersion(); saveSettings(); }
   else if (key === 'farbe' || key === 'farbe2') { if (COLORS.some(([k]) => k === value)) setColor(value, key === 'farbe2'); }
   else if (key.startsWith('slot:')) {
@@ -1512,8 +1451,6 @@ if (!app.requestSingleInstanceLock()) {
     markOldBadges();
     decayMood();
     setInterval(decayMood, 10 * 60 * 1000);
-    setInterval(checkRewards, 60 * 1000); // Tagesaufgaben (z. B. 1000 Tasten) laufend prüfen
-    checkRewards();
     moveOldAutostart();
     // Mikrofon nur für die eigene Figur freigeben (nur messen, nie speichern)
     session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));
@@ -1588,7 +1525,7 @@ if (!app.requestSingleInstanceLock()) {
     const other = isSecond(e.sender) ? win : win2;
     if (other && !other.isDestroyed()) other.webContents.send('friend', state);
   });
-  ipcMain.on('stat', (_e, key) => { countStat(String(key)); checkRewards(); });
+  ipcMain.on('stat', (_e, key) => countStat(String(key)));
   ipcMain.on('gift-open', (e) => { if (!isSecond(e.sender)) openGift(e.sender); });
   ipcMain.on('ball-state', (_e, on) => { ballOn = Boolean(on); buildMenu(); });
   ipcMain.on('mood', (_e, delta) => { if (typeof delta === 'number' && Number.isFinite(delta)) changeMood(Math.max(-20, Math.min(20, delta))); });

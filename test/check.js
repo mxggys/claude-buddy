@@ -12,7 +12,7 @@ const COLORS = ['blau', 'gruen', 'lila', 'rosa', 'gold', 'mitternacht'];
 const ids = Object.keys(S.CHARACTERS);
 
 test('Figurenliste enthält genau die sichtbaren Figuren', () => {
-  assert.deepStrictEqual(S.ORDER, ['claude', 'kuschel', 'mokka', 'orangi', 'monsti']);
+  assert.deepStrictEqual(S.ORDER, ['claude', 'kuschel', 'igel', 'mokka', 'orangi', 'monsti']);
 });
 
 for (const id of ids) {

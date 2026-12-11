@@ -7,6 +7,10 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.57
+- Neue Figur: Stachel (Igel) mit Stacheln rundherum, Licht und Schatten; Farbvarianten färben nur die Stacheln. Lieblingsessen: Apfel.
+- Kronkorken-System entfernt (Kronkorken, Laden, Tagesaufgaben, Sets, Serie). Das Album unter Zubehör zeigt fehlende Teile weiter als Schatten.
+
 ## Version 1.56
 - Zubehör wird beim Hochrechnen mit Scale2x/Scale3x vergrößert: schräge Kanten und Rundungen glatt statt treppig (alle 58 Teile aus „besser machen“).
 - Leuchtschein der Effekte additiv (heller, weicher), jetzt auch für Flammen, Rauchringe und Konfetti.

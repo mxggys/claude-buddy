@@ -696,6 +696,43 @@
       anchors: { hat: [12, 6], glasses: [7, 10] },
       mug: ['V', 'Z'], // Eukalyptus-grün
     },
+    igel: {
+      shade: true, // Licht und Schatten
+      name: 'Stachel (Igel)',
+      palette: { W: '#d9b48a', w: '#c49a6c', v: '#a07a50', h: '#ecd2ae', S: '#5a3e2b', s: '#7d5a3e', B: '#f3e2c6', G: '#1d1410', X: '#2b1d14', x: '#6b4a33', E: '#16100c', e: '#16100c', P: '#f2a7a0', m: '#3a2418', t: '#f07a6a' },
+      colorKeys: ['S', 's'], // Farbvarianten färben die Stacheln, das Gesicht bleibt hell
+      display: 3.75, // Anzeige-Maßstab: so hoch wie die anderen Figuren
+      eyes: { xs: [9, 14], y: 13, w: 2, h: 2 },
+      pattern: ['HE', 'EE'],
+      cheeks: [8, 16],
+      mouth: [11, 18],
+      arms: [6, 16, 17, 2, 2],
+      feet: [[8, 3], [13, 3]],
+      footKey: 'v',
+      shape(g, o) {
+        const spikes = (x, y) => ((x + 2 * y) % 5 === 0 ? 's' : 'S');
+        ellipse(g, 12, 12 + o.hy, 10, 8.5, spikes);
+        // Stachelspitzen oben und an den Seiten
+        for (let x = 3; x <= 21; x += 2) {
+          let top = 0; while (top < g.length && g[top][x] !== 'S' && g[top][x] !== 's') top++;
+          if (top > 0 && top < g.length) g[top - 1][x] = 'S';
+          if (top > 1 && top < g.length && x % 4 === 1) g[top - 2][x] = 'S';
+        }
+        for (let y = 5; y < 17; y += 2) {
+          // seitliche Stacheln
+          const row = g[y]; if (!row) continue;
+          const l = row.findIndex((c) => c === 'S' || c === 's'); const r = row.length - 1 - [...row].reverse().findIndex((c) => c === 'S' || c === 's');
+          if (l > 0) row[l - 1] = 'S';
+          if (r < row.length - 1 && r >= 0) row[r + 1] = 'S';
+        }
+        ellipse(g, 12, 19 + o.by, 5, 2.6, body);
+        ellipse(g, 12, 15 + o.hy, 6.5, 5.2, body);
+        ellipse(g, 12, 19.5 + o.by, 3.2, 1.6, () => 'B');
+      },
+      face(g, o) { ellipse(g, 12, 17 + o.hy, 1.3, 1, () => 'G'); },
+      anchors: { hat: [12, 3], glasses: [8, 12] },
+      mug: ['B', 'S'],
+    },
     mokka: {
       shade: true, // Licht und Schatten
       name: 'Mokka (Kaffeetasse)',
