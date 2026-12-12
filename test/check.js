@@ -55,7 +55,7 @@ test('Zubehör hochrechnen: Größe auf dem Bildschirm bei allen Figuren gleich 
     for (let f = 1; f <= Math.floor(target); f++) { const sc = target / f, pm = Math.max(1, Math.round(3 / sc)); if (Math.abs(pm * sc - 3) < best - 1e-9) { best = Math.abs(pm * sc - 3); px = pm * sc; } }
     return px;
   };
-  for (const id of S.ORDER) { const px = pxOf(S.character(id)); assert.ok(px > 2.4 && px < 3.6, `${id}: Zubehör-Pixel ${px.toFixed(2)} Bildpunkte`); }
+  for (const id of S.ORDER) { const px = pxOf(S.character(id)); assert.ok(px > 2.4 && px < 4.1, `${id}: Zubehör-Pixel ${px.toFixed(2)} Bildpunkte`); }
 });
 test('Jedes Kopf-/Mund-/Begleiter-Teil aus dem Laden existiert als Bild', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');

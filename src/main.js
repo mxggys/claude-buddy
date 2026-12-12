@@ -1303,7 +1303,7 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Neue Figur: Stachel, der Igel (Farbvarianten färben die Stacheln)',
+  'Igel neu und fein gezeichnet nach Vorlage: Stacheln in 3 Tönen nach hinten gekämmt, Kopf mit Verlauf, Lächeln, Bäckchen, Pfötchen mit Zehen',
   'Kronkorken, Laden, Tagesaufgaben, Sets und Serie entfernt; fehlende Teile zeigt das Album weiter als Schatten',
 ];
 function settingsState() {

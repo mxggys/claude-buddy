@@ -7,6 +7,10 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.57.1
+- Igel neu und fein gezeichnet nach Vorlage (44 × 42 Raster): Stacheln in 3 Tönen mit Schichten und Spitzen nach hinten, Kopf mit Verlauf,
+  Schnauze mit Schatten, Nase mit Glanz, Lächeln, Bäckchen, Bauch mit Schatten, Pfötchen mit Zehen.
+
 ## Version 1.57
 - Neue Figur: Stachel (Igel) mit Stacheln rundherum, Licht und Schatten; Farbvarianten färben nur die Stacheln. Lieblingsessen: Apfel.
 - Kronkorken-System entfernt (Kronkorken, Laden, Tagesaufgaben, Sets, Serie). Das Album unter Zubehör zeigt fehlende Teile weiter als Schatten.
