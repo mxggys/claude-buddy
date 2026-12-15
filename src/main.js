@@ -1303,8 +1303,11 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Igel neu und fein gezeichnet nach Vorlage: Stacheln in 3 Tönen nach hinten gekämmt, Kopf mit Verlauf, Lächeln, Bäckchen, Pfötchen mit Zehen',
-  'Kronkorken, Laden, Tagesaufgaben, Sets und Serie entfernt; fehlende Teile zeigt das Album weiter als Schatten',
+  'Zubehör feiner schattiert: Glanzkante, Schattenkante und Verlauf auf Bildpunkt-Ebene, Glanzpunkte an Ecken',
+  'Einstellungen zeichnen Figur und Zubehör so fein wie die App (vorher grobe Klötze)',
+  'Album-Kacheln zeigen das Teil selbst groß statt einer winzigen Figur',
+  'Schal passt sich der Körperbreite an (bei Mini-Claude kein „Bonbon“ mehr)',
+  'Einstellungen aufgeräumt: Schalter ohne Ein/Aus-Text, kompakte Neuigkeiten, ruhigere Karten und Kacheln',
 ];
 function settingsState() {
   const z = settings.zaehler;

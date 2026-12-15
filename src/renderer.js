@@ -151,6 +151,7 @@ function crispSprite(scale) {
 // Aktuelle Figur und davon abhängige Werte
 let CHAR, PALETTE, FRAMES, EYE, ANCHORS, WIDTH, HEIGHT, SCALE, DW, DH;
 const PROP_PAL_OF = new Map(); // Bild-Zeilen eines Teils → seine eigene Farbtabelle
+const scarfCache = new Map(); // Schal je Figur auf Körperbreite
 const PROP_ROWS = new WeakSet(); // alle Zubehör-Bilder (bekommen Licht und Schatten)
 // Zubehör (Zigarette, Hut, Essen, Begleiter …) soll auf dem Bildschirm bei jeder Figur gleich groß sein.
 // Fein aufgelöste Figuren (z. B. die Dosen, 1 Pixel = 1 Bildpunkt) bekommen das Zubehör deshalb hochgerechnet:
@@ -169,43 +170,7 @@ function upscale(rows) {
   if (!byPm[PM]) byPm[PM] = smoothScale(rows, PM);
   return byPm[PM];
 }
-// Pixel-Kunst sauber vergrößern (Scale2x / Scale3x): schräge Kanten und Rundungen werden geglättet statt nur verdoppelt
-function smoothScale(rows, n) {
-  const h = rows.length, w = Math.max(...rows.map((r) => r.length));
-  const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : (rows[y][x] || '.'));
-  if (n === 2 || n === 4) {
-    let out = [];
-    for (let y = 0; y < h; y++) {
-      let a = '', b = '';
-      for (let x = 0; x < w; x++) {
-        const E = at(x, y), B = at(x, y - 1), D = at(x - 1, y), F = at(x + 1, y), H = at(x, y + 1);
-        if (B !== H && D !== F) {
-          a += (D === B ? D : E) + (B === F ? F : E);
-          b += (D === H ? D : E) + (H === F ? F : E);
-        } else { a += E + E; b += E + E; }
-      }
-      out.push(a, b);
-    }
-    return n === 4 ? smoothScale(out, 2) : out;
-  }
-  if (n === 3) {
-    const out = [];
-    for (let y = 0; y < h; y++) {
-      const r = ['', '', ''];
-      for (let x = 0; x < w; x++) {
-        const A = at(x - 1, y - 1), B = at(x, y - 1), C = at(x + 1, y - 1), D = at(x - 1, y), E = at(x, y), F = at(x + 1, y), G = at(x - 1, y + 1), H = at(x, y + 1), I = at(x + 1, y + 1);
-        if (B !== H && D !== F) {
-          r[0] += (D === B ? D : E) + ((D === B && E !== C) || (B === F && E !== A) ? B : E) + (B === F ? F : E);
-          r[1] += ((D === B && E !== G) || (D === H && E !== A) ? D : E) + E + ((B === F && E !== I) || (H === F && E !== C) ? F : E);
-          r[2] += (D === H ? D : E) + ((D === H && E !== I) || (H === F && E !== G) ? H : E) + (H === F ? F : E);
-        } else { r[0] += E + E + E; r[1] += E + E + E; r[2] += E + E + E; }
-      }
-      out.push(...r);
-    }
-    return out;
-  }
-  return rows.flatMap((r) => Array(n).fill([...r].map((ch) => ch.repeat(n)).join('')));
-}
+const smoothScale = DuckSprites.smoothScale;
 const cigCache = {};
 function cigRows(n) {
   const key = PM + ':' + n;
@@ -214,24 +179,7 @@ function cigRows(n) {
 // Alle Figuren auf eine gemeinsame Auflösung bringen (ca. 1 Pixel = 1 Bildpunkt bei 100 %): grobe Figuren werden
 // ganzzahlig hochgerechnet. So sind alle Figuren bei jeder Größe ähnlich groß und gleich scharf, und das Zubehör
 // (PM-fach hochgerechnet) ist überall gleich groß.
-function normalizeCharacter(c) {
-  const target = c.display || c.scale;
-  if (c.scale < 1.5) return { ...c, scale: target };
-  let F = 1, best = Infinity;
-  for (let f = 1; f <= Math.floor(target); f++) {
-    const sc = target / f, pm = Math.max(1, Math.round(3 / sc)), err = Math.abs(pm * sc - 3);
-    if (err < best - 1e-9) { best = err; F = f; }
-  }
-  const upF = (rows) => rows.flatMap((r) => Array(F).fill([...r].map((ch) => ch.repeat(F)).join('')));
-  const frames = {};
-  for (const [k, f] of Object.entries(c.frames)) { const u = upF(f); if (f.eyeDy) u.eyeDy = f.eyeDy * F; frames[k] = u; }
-  const anchors = Object.fromEntries(Object.entries(c.anchors).map(([k, v]) => [k, Array.isArray(v) ? v.map((n) => n * F) : v]));
-  return {
-    ...c, frames, anchors, width: c.width * F, height: c.height * F, scale: target / F, fineFactor: F,
-    props: { ...c.props, GLASSES: upF(c.props.GLASSES) },
-    eye: { positions: c.eye.positions.map(([x, y]) => [x * F, y * F]), pattern: upF(c.eye.pattern) },
-  };
-}
+const normalizeCharacter = DuckSprites.normalize;
 function applyCharacter(id) {
   CHAR = DuckSprites.character(id);
   const base = CHAR;
@@ -256,7 +204,7 @@ function applyCharacter(id) {
   for (const rows of Object.values(CHAR.props)) if (Array.isArray(rows) && rows !== CHAR.props.GLASSES) PROP_ROWS.add(rows);
   PROP_PAL_OF.clear();
   for (const [name, pal] of Object.entries(CHAR.propPals || {})) if (CHAR.props[name]) PROP_PAL_OF.set(CHAR.props[name], pal);
-  frameCache.clear();
+  frameCache.clear(); scarfCache.clear();
   ({ palette: PALETTE, frames: FRAMES, eye: EYE, anchors: ANCHORS, width: WIDTH, height: HEIGHT } = CHAR);
   if (!CHAR.variants && !CHAR.sorte) PALETTE = recolor(PALETTE, CHAR.colorKeys || CHAR.ownColors || [], CONFIG.farbe, CHAR.variantTweaks);
   // Fein aufgelöste Figuren haben viele eigene Farbtöne; die sollen Zubehör nicht umfärben
@@ -586,33 +534,21 @@ function lookOffset(t, flip) {
 // Malt ein Pixel-Raster auf die Figuren-Leinwand (col/row in Raster-Pixeln), gespiegelt wenn nötig.
 // Zubehör mit Tiefe: Kante oben/links heller, unten/rechts dunkler (wie bei den Figuren)
 
-const shadeCache = new WeakMap();
-const toneCache = new Map();
-function shadeOf(rows) {
-  let m = shadeCache.get(rows);
-  if (m) return m;
-  const d = PM;
-  const empty = (x, y) => { const ch = rows[y] && rows[y][x]; return !ch || ch === '.'; };
-  const dark = (ch) => ch === 'X' || ch === 'x';
-  m = rows.map((line, y) => [...line].map((ch, x) => {
-    if (ch === '.' || dark(ch)) return 0;
-    if (empty(x, y - d) || empty(x - d, y) || dark(rows[y - d] && rows[y - d][x]) || dark(rows[y] && rows[y][x - d])) return 1;
-    if (empty(x, y + d) || empty(x + d, y) || dark(rows[y + d] && rows[y + d][x]) || dark(rows[y] && rows[y][x + d])) return -1;
-    return 0;
-  }));
-  shadeCache.set(rows, m);
-  return m;
-}
-function tone(color, f) {
-  const key = color + f;
-  let c = toneCache.get(key);
-  if (!c) {
-    const n = parseInt(color.slice(1, 7), 16);
-    const mix = (v) => Math.round(f > 0 ? v + (255 - v) * 0.22 : v * 0.8);
-    c = `rgb(${mix(n >> 16 & 255)}, ${mix(n >> 8 & 255)}, ${mix(n & 255)})`;
-    toneCache.set(key, c);
+const shadeOf = DuckSprites.shadeMap;
+const tone = DuckSprites.tone;
+// Schal so breit wie der Körper an dieser Stelle (plus etwas Überstand)
+function fittedScarf(y) {
+  const base = CHAR.props.SCARF, line = FRAMES.idle[Math.min(FRAMES.idle.length - 1, y + PM)] || '';
+  const first = line.search(/[^.]/), last = line.length - 1 - [...line].reverse().join('').search(/[^.]/);
+  const w = first < 0 ? 0 : last - first + 1 + 2 * PM;
+  const key = CHAR.id + ':' + PM + ':' + w;
+  let rows = scarfCache.get(key);
+  if (!rows) {
+    rows = DuckSprites.fitWidth(base, w, PM);
+    if (rows !== base) { PROP_ROWS.add(rows); if (PROP_PAL_OF.has(base)) PROP_PAL_OF.set(rows, PROP_PAL_OF.get(base)); }
+    scarfCache.set(key, rows);
   }
-  return c;
+  return rows;
 }
 function paint(rows, col, row, flip, map = null, pal = null) {
   if (!pal && CHAR.propPals) pal = PROP_PAL_OF.get(rows) || null; // Teile nach Bildern bringen ihre eigenen Farben mit
@@ -625,7 +561,7 @@ function paint(rows, col, row, flip, map = null, pal = null) {
       if (!color) continue;
       const sc = col + c;
       const f = shade ? shade[r][c] : 0;
-      sctx.fillStyle = f && color[0] === '#' ? tone(color, f) : color;
+      sctx.fillStyle = f ? tone(color, f) : color;
       sctx.fillRect(PAD + (flip ? WIDTH - 1 - sc : sc), PAD + row + r, 1, 1);
     }
   }
@@ -718,9 +654,9 @@ function paintFigure(t) {
   // Mund-Zubehör (nicht beim Essen und Reden)
   // Hals-Teil: mittig unter den Augen (passt sich der Augengröße an)
   if (halsItem && CHAR.props[halsItem]) {
-    const rows = CHAR.props[halsItem];
     const eh = EYE.pattern.length;
     const y = Math.max(...EYE.positions.map(([, ey]) => ey)) + eh + Math.round(eh * 0.7) + offY;
+    const rows = halsItem === 'SCARF' ? fittedScarf(Math.max(0, y - offY)) : CHAR.props[halsItem];
     paint(rows, Math.round(WIDTH / 2 - rows[0].length / 2), y, flip);
   }
   drawMouthItem(t, offY, flip);

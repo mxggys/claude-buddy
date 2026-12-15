@@ -7,6 +7,13 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.58
+- Zubehör feiner schattiert: Glanzkante, Schattenkante und Verlauf auf Bildpunkt-Ebene, Glanzpunkte an Ecken.
+- Einstellungen zeichnen Figur und Zubehör so fein wie die App (vorher grobe Klötze).
+- Album-Kacheln zeigen das Teil selbst groß statt einer winzigen Figur.
+- Schal passt sich der Körperbreite an (bei Mini-Claude kein „Bonbon“ mehr).
+- Einstellungen aufgeräumt: Schalter ohne Ein/Aus-Text, kompakte Neuigkeiten, ruhigere Karten und Kacheln.
+
 ## Version 1.57.1
 - Igel neu und fein gezeichnet nach Vorlage (44 × 42 Raster): Stacheln in 3 Tönen mit Schichten und Spitzen nach hinten, Kopf mit Verlauf,
   Schnauze mit Schatten, Nase mit Glanz, Lächeln, Bäckchen, Bauch mit Schatten, Pfötchen mit Zehen.

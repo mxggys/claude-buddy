@@ -1348,7 +1348,114 @@
     return out;
   }
 
-  const api = { CHARACTERS, ORDER, SHARED, character, recolor, VARIANTS, cigarette, KEYBOARD, WING, HEART, WEATHER_ICONS };
+
+  // ---------- Zubehör-Qualität (von App und Einstellungen gemeinsam benutzt) ----------
+  // Pixel-Kunst sauber vergrößern (Scale2x / Scale3x): schräge Kanten und Rundungen werden geglättet statt nur verdoppelt
+  function smoothScale(rows, n) {
+    if (n <= 1) return rows;
+    const h = rows.length, w = Math.max(...rows.map((r) => r.length));
+    const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : (rows[y][x] || '.'));
+    if (n === 2 || n === 4) {
+      const out = [];
+      for (let y = 0; y < h; y++) {
+        let a = '', b = '';
+        for (let x = 0; x < w; x++) {
+          const E = at(x, y), B = at(x, y - 1), D = at(x - 1, y), F = at(x + 1, y), H = at(x, y + 1);
+          if (B !== H && D !== F) {
+            a += (D === B ? D : E) + (B === F ? F : E);
+            b += (D === H ? D : E) + (H === F ? F : E);
+          } else { a += E + E; b += E + E; }
+        }
+        out.push(a, b);
+      }
+      return n === 4 ? smoothScale(out, 2) : out;
+    }
+    if (n === 3) {
+      const out = [];
+      for (let y = 0; y < h; y++) {
+        const r = ['', '', ''];
+        for (let x = 0; x < w; x++) {
+          const A = at(x - 1, y - 1), B = at(x, y - 1), C = at(x + 1, y - 1), D = at(x - 1, y), E = at(x, y), F = at(x + 1, y), G = at(x - 1, y + 1), H = at(x, y + 1), I = at(x + 1, y + 1);
+          if (B !== H && D !== F) {
+            r[0] += (D === B ? D : E) + ((D === B && E !== C) || (B === F && E !== A) ? B : E) + (B === F ? F : E);
+            r[1] += ((D === B && E !== G) || (D === H && E !== A) ? D : E) + E + ((B === F && E !== I) || (H === F && E !== C) ? F : E);
+            r[2] += (D === H ? D : E) + ((D === H && E !== I) || (H === F && E !== G) ? H : E) + (H === F ? F : E);
+          } else { r[0] += E + E + E; r[1] += E + E + E; r[2] += E + E + E; }
+        }
+        out.push(...r);
+      }
+      return out;
+    }
+    return rows.flatMap((r) => Array(n).fill([...r].map((ch) => ch.repeat(n)).join('')));
+  }
+  // Licht und Tiefe auf Bildpunkt-Ebene: feine Glanzkante oben/links, Schattenkante unten/rechts,
+  // sanfter Verlauf von oben nach unten und ein Glanzpunkt in oberen linken Ecken. Wert je Bildpunkt -1.6 … +1.6.
+  const shadeCache = new WeakMap();
+  function shadeMap(rows) {
+    let m = shadeCache.get(rows);
+    if (m) return m;
+    const h = rows.length;
+    const ch = (x, y) => (y < 0 || y >= h ? '.' : (rows[y][x] || '.'));
+    const edge = (c) => c === '.' || c === 'X' || c === 'x';
+    // Länge der senkrechten Farbstrecke je Bildpunkt (für den Verlauf)
+    m = rows.map((line, y) => [...line].map((c, x) => {
+      if (edge(c)) return 0;
+      const up1 = edge(ch(x, y - 1)), left1 = edge(ch(x - 1, y)), dn1 = edge(ch(x, y + 1)), right1 = edge(ch(x + 1, y));
+      if ((up1 && left1) && !dn1 && !right1) return 1.6;
+      if (up1 || left1) return dn1 || right1 ? 0.3 : 1;
+      if (dn1 || right1) return -1;
+      if (edge(ch(x, y - 2)) || edge(ch(x - 2, y))) return 0.45;
+      if (edge(ch(x, y + 2)) || edge(ch(x + 2, y))) return -0.45;
+      // Verlauf innerhalb der Fläche: oben etwas heller, unten etwas dunkler
+      let a = 0, b = 0;
+      while (a < 12 && !edge(ch(x, y - a - 1))) a++;
+      while (b < 12 && !edge(ch(x, y + b + 1))) b++;
+      return a + b > 3 ? 0.45 - 0.9 * (a / (a + b)) : 0;
+    }));
+    shadeCache.set(rows, m);
+    return m;
+  }
+  const litCache = new Map();
+  function litTone(color, f) {
+    if (!f || color[0] !== '#') return color;
+    f = Math.round(f * 20) / 20;
+    const key = color + f;
+    let c = litCache.get(key);
+    if (!c) {
+      const n = parseInt(color.slice(1, 7), 16);
+      const mix = (v) => Math.round(f > 0 ? Math.min(255, v + (255 - v) * 0.34 * f) : v * (1 + 0.28 * f));
+      c = `rgb(${mix(n >> 16 & 255)}, ${mix(n >> 8 & 255)}, ${mix(n & 255)})`;
+      litCache.set(key, c);
+    }
+    return c;
+  }
+  // Schal auf Körperbreite bringen: Musterstück (Spalten s … s+4*pm) einfügen, Schalende bleibt rechts
+  function fitWidth(rows, w, pm) {
+    const add = Math.round((w - rows[0].length) / (4 * pm)) * 4 * pm;
+    if (add <= 0) return rows;
+    return rows.map((r) => { const piece = r.slice(pm, 5 * pm); let ins = ''; while (ins.length < add) ins += piece; return r.slice(0, pm) + ins.slice(0, add) + r.slice(pm); });
+  }
+
+  function normalize(c) {
+    const target = c.display || c.scale;
+    if (c.scale < 1.5) return { ...c, scale: target };
+    let F = 1, best = Infinity;
+    for (let f = 1; f <= Math.floor(target); f++) {
+      const sc = target / f, pm = Math.max(1, Math.round(3 / sc)), err = Math.abs(pm * sc - 3);
+      if (err < best - 1e-9) { best = err; F = f; }
+    }
+    const upF = (rows) => rows.flatMap((r) => Array(F).fill([...r].map((ch) => ch.repeat(F)).join('')));
+    const frames = {};
+    for (const [k, f] of Object.entries(c.frames)) { const u = upF(f); if (f.eyeDy) u.eyeDy = f.eyeDy * F; frames[k] = u; }
+    const anchors = Object.fromEntries(Object.entries(c.anchors).map(([k, v]) => [k, Array.isArray(v) ? v.map((n) => n * F) : v]));
+    return {
+      ...c, frames, anchors, width: c.width * F, height: c.height * F, scale: target / F, fineFactor: F,
+      props: { ...c.props, GLASSES: upF(c.props.GLASSES) },
+      eye: { positions: c.eye.positions.map(([x, y]) => [x * F, y * F]), pattern: upF(c.eye.pattern) },
+    };
+  }
+
+  const api = { normalize, smoothScale, shadeMap, tone: litTone, fitWidth, CHARACTERS, ORDER, SHARED, character, recolor, VARIANTS, cigarette, KEYBOARD, WING, HEART, WEATHER_ICONS };
   if (typeof module !== 'undefined') module.exports = api;
   else root.DuckSprites = api;
 })(this);

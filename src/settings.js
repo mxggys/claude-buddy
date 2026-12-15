@@ -79,10 +79,10 @@ function drawFigure(canvas, id, equip, px) {
   const sorte = klein || (C.variants && C.variants[state.farbe]);
   if (sorte) C = S.character(sorte);
   // Anzeige-Maßstab wie in der App: alle Figuren ähnlich groß, Zubehör überall gleich groß
-  const target = C.display || C.scale;
-  const pm = target < 1.5 ? Math.max(1, Math.round(3 / target)) : 1;
-  const up = (rows) => (pm === 1 || !Array.isArray(rows) || typeof rows[0] !== 'string') ? rows
-    : rows.flatMap((r) => Array(pm).fill([...r].map((ch) => ch.repeat(pm)).join('')));
+  // wie in der App: grobe Figuren fein hochrechnen, Zubehör geglättet vergrößern und schattieren
+  C = S.normalize(C);
+  const pm = Math.max(1, Math.round(3 / C.scale));
+  const up = (rows) => (pm === 1 || !Array.isArray(rows) || typeof rows[0] !== 'string') ? rows : S.smoothScale(rows, pm);
   const P = {};
   for (const [k, rows] of Object.entries(C.props)) P[k] = k === 'GLASSES' ? rows : up(rows);
   // Farbe wie in der App (Dosen haben dafür eigene Sorten)
@@ -95,21 +95,21 @@ function drawFigure(canvas, id, equip, px) {
   const work = document.createElement('canvas');
   work.width = GW; work.height = GH;
   const cx = work.getContext('2d');
-  const k = px * target / 3; // Mini-Claude (scale 3) behält seine Größe, alle anderen im selben Verhältnis wie in der App
+  const k = px * C.scale / 3; // Mini-Claude (scale 3) behält seine Größe, alle anderen im selben Verhältnis wie in der App
   canvas.width = Math.round(GW * k); canvas.height = Math.round(GH * k);
   const palOf = new Map(Object.entries(C.propPals || {}).map(([n, p]) => [P[n], p]));
-  const paintWith = (base) => (rows, col, row, map) => { const rowsPal = palOf.get(rows); return rows && rows.forEach((line, r) => {
+  const paintWith = (base, lit) => (rows, col, row, map) => { const rowsPal = palOf.get(rows); const shade = lit && rows && rows.length > 2 ? S.shadeMap(rows) : null; return rows && rows.forEach((line, r) => {
     for (let c = 0; c < line.length; c++) {
       let ch = line[c];
       if (map && map[ch]) ch = map[ch];
       const color = (C.propPals && rowsPal && rowsPal[ch] && ch !== 'X' && ch !== 'x') ? rowsPal[ch] : base[ch];
       if (!color) continue;
-      cx.fillStyle = color;
+      cx.fillStyle = shade ? S.tone(color, shade[r][c]) : color;
       cx.fillRect(OX + col + c, OY + row + r, 1, 1);
     }
   }); };
   const paintFig = paintWith(PAL);
-  const paint = paintWith(PROPPAL);
+  const paint = paintWith(PROPPAL, true);
   const finish = () => {
     const out = canvas.getContext('2d');
     out.imageSmoothingEnabled = k < 1;
@@ -142,7 +142,10 @@ function drawFigure(canvas, id, equip, px) {
   else if (e.mund === 'TOOTHPICK' || e.mund === 'GOLDPICK') paint(P[e.mund], A.mouth[0], A.mouth[1] - 1);
   else if (e.mund === 'HOSE') { paint(['jj'], A.mouth[0], A.mouth[1] - 1); for (let i = 0; i <= 20; i++) { const k = i / 20; paint(['k'], Math.round(A.mouth[0] + 2 + (W + 4 - A.mouth[0] - 2) * k), Math.round(A.mouth[1] - 1 + (H - A.mouth[1]) * k + Math.sin(k * Math.PI) * 4), null); } }
   if (e.hals && P[e.hals]) {
-    const ehh = C.eye.pattern.length, rows = P[e.hals];
+    const ehh = C.eye.pattern.length, y0 = Math.max(...C.eye.positions.map(([, ey]) => ey)) + ehh + Math.round(ehh * 0.7);
+    const line = C.frames.idle[Math.min(C.frames.idle.length - 1, y0 + pm)] || '', l0 = line.search(/[^.]/), l1 = line.length - 1 - [...line].reverse().join('').search(/[^.]/);
+    const rows = e.hals === 'SCARF' && l0 >= 0 ? S.fitWidth(P.SCARF, l1 - l0 + 1 + 2 * pm, pm) : P[e.hals];
+    if (rows !== P[e.hals]) palOf.set(rows, palOf.get(P[e.hals]));
     paint(rows, Math.round(W / 2 - rows[0].length / 2), Math.max(...C.eye.positions.map(([, ey]) => ey)) + ehh + Math.round(ehh * 0.7));
   }
   if (e.hand === 'WALLET') { const mug = MUG; paint(P.WALLET, mug[0] + 2, mug[1] + 3); }
@@ -154,7 +157,25 @@ function drawFigure(canvas, id, equip, px) {
   finish();
 }
 // ein einzelnes Teil als kleines Bild (für die Kacheln)
+// Teile mit eigenem Bild werden groß und fein gezeichnet, Effekte an der Figur gezeigt
+const ITEM_ART = { VAPE: 'VAPE', NEONVAPE: 'VAPE' };
 function drawItem(canvas, key, slot) {
+  const C = S && S.character('claude');
+  const rows = C && slot !== 'effekt' && C.props[ITEM_ART[key] || key];
+  if (Array.isArray(rows) && typeof rows[0] === 'string') {
+    const big = S.smoothScale(rows, 3), pal = (C.propPals && C.propPals[ITEM_ART[key] || key]) || null;
+    const base = { ...S.SHARED, ...C.palette }, shade = S.shadeMap(big);
+    const w = Math.max(...big.map((r) => r.length)), h = big.length, pad = 3;
+    canvas.width = w + pad * 2; canvas.height = h + pad * 2;
+    const cx = canvas.getContext('2d');
+    big.forEach((line, r) => { for (let c = 0; c < line.length; c++) {
+      const ch = line[c], color = (pal && pal[ch] && ch !== 'X' && ch !== 'x') ? pal[ch] : base[ch];
+      if (!color) continue;
+      cx.fillStyle = S.tone(color, shade[r][c]); cx.fillRect(pad + c, pad + r, 1, 1);
+    } });
+    canvas.classList.add('art');
+    return;
+  }
   const fig = state.figur;
   const equip = { [slot]: key };
   drawFigure(canvas, fig, slot === 'effekt' ? { effekt: key } : equip, 2);
@@ -187,9 +208,9 @@ const PAGES = {
     return [
       el('h1', {}, 'Start'),
       (state.neu && state.neu.length) ? el('div', { class: 'card col' },
-        txt(`Neu in Version ${state.version}`, null),
-        el('ul', { class: 'muted', style: 'margin:4px 0 8px 18px;padding:0' }, ...state.neu.map((n) => el('li', {}, n))),
-        el('button', { type: 'button', class: 'btn', onclick: () => set('gesehenVersion', true) }, 'Gelesen')) : null,
+        el('div', { class: 'row', style: 'justify-content:space-between' }, el('b', { style: 'font-weight:600' }, `Neu in Version ${state.version}`),
+          el('button', { type: 'button', class: 'btn', onclick: () => set('gesehenVersion', true) }, 'Gelesen')),
+        el('ul', { class: 'muted news' }, ...state.neu.map((n) => el('li', {}, n)))) : null,
       el('div', { class: 'card hero' }, prev, el('div', {}, el('b', {}, state.name || (fig ? fig.name.replace(/ \(.*\)$/, '') : 'Claude Desktop Buddy')), el('span', { class: 'muted' }, state.mood ? `Laune: ${state.mood}` : 'Laune ist aus'))),
       el('h2', {}, 'Schnell'),
       el('div', { class: 'quick' },
