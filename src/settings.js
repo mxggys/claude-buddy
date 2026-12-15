@@ -84,13 +84,14 @@ function drawFigure(canvas, id, equip, px) {
   const pm = Math.max(1, Math.round(3 / C.scale));
   const up = (rows) => (pm === 1 || !Array.isArray(rows) || typeof rows[0] !== 'string') ? rows : S.smoothScale(rows, pm);
   const P = {};
-  for (const [k, rows] of Object.entries(C.props)) P[k] = k === 'GLASSES' ? rows : up(rows);
+  for (const [k, rows] of Object.entries(C.props)) P[k] = k === 'GLASSES' ? rows : ((S.HIRES[k] && S.HIRES[k][pm]) || up(rows));
   // Farbe wie in der App (Dosen haben dafür eigene Sorten)
   const PAL = (!sorte && !C.variants && S.recolor) ? S.recolor(C.palette, C.colorKeys || C.ownColors || [], state.farbe, C.variantTweaks) : C.palette;
   const W = C.width, H = C.height, A = C.anchors;
   const MUG = A.mug ? [A.mug[0] < 0 ? A.mug[0] * pm : A.mug[0], A.mug[1]] : [-9 * pm, 11];
   const PROPPAL = pm > 1 && S.SHARED ? { ...S.SHARED, E: PAL.E, e: PAL.e, H: PAL.H, P: PAL.P, m: PAL.m, t: PAL.t } : PAL;
-  const OX = 12 * pm, OY = 10 * pm, GW = W + 24 * pm, GH = H + 13 * pm;
+  // links Platz für Getränk/Becher in der Hand, damit nichts abgeschnitten wird
+  const OX = equip && equip.hand ? Math.max(12 * pm, 2 - MUG[0]) : 12 * pm, OY = 10 * pm, GW = W + OX + 12 * pm, GH = H + 13 * pm;
   // erst 1 Zelle = 1 Bildpunkt malen, dann auf die Kachelgröße bringen
   const work = document.createElement('canvas');
   work.width = GW; work.height = GH;
@@ -98,6 +99,7 @@ function drawFigure(canvas, id, equip, px) {
   const k = px * C.scale / 3; // Mini-Claude (scale 3) behält seine Größe, alle anderen im selben Verhältnis wie in der App
   canvas.width = Math.round(GW * k); canvas.height = Math.round(GH * k);
   const palOf = new Map(Object.entries(C.propPals || {}).map(([n, p]) => [P[n], p]));
+  for (const [n, h] of Object.entries(S.HIRES)) if (P[n] && P[n] === h[pm]) palOf.set(P[n], h.pal);
   const paintWith = (base, lit) => (rows, col, row, map) => { const rowsPal = palOf.get(rows); const shade = lit && rows && rows.length > 2 ? S.shadeMap(rows) : null; return rows && rows.forEach((line, r) => {
     for (let c = 0; c < line.length; c++) {
       let ch = line[c];
@@ -163,7 +165,8 @@ function drawItem(canvas, key, slot) {
   const C = S && S.character('claude');
   const rows = C && slot !== 'effekt' && C.props[ITEM_ART[key] || key];
   if (Array.isArray(rows) && typeof rows[0] === 'string') {
-    const big = S.smoothScale(rows, 3), pal = (C.propPals && C.propPals[ITEM_ART[key] || key]) || null;
+    const hi = S.HIRES[ITEM_ART[key] || key];
+    const big = hi ? hi[3] : S.smoothScale(rows, 3), pal = hi ? hi.pal : ((C.propPals && C.propPals[ITEM_ART[key] || key]) || null);
     const base = { ...S.SHARED, ...C.palette }, shade = S.shadeMap(big);
     const w = Math.max(...big.map((r) => r.length)), h = big.length, pad = 3;
     canvas.width = w + pad * 2; canvas.height = h + pad * 2;

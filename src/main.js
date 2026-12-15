@@ -1303,11 +1303,8 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Zubehör feiner schattiert: Glanzkante, Schattenkante und Verlauf auf Bildpunkt-Ebene, Glanzpunkte an Ecken',
-  'Einstellungen zeichnen Figur und Zubehör so fein wie die App (vorher grobe Klötze)',
-  'Album-Kacheln zeigen das Teil selbst groß statt einer winzigen Figur',
-  'Schal passt sich der Körperbreite an (bei Mini-Claude kein „Bonbon“ mehr)',
-  'Einstellungen aufgeräumt: Schalter ohne Ein/Aus-Text, kompakte Neuigkeiten, ruhigere Karten und Kacheln',
+  'Krone, Goldkrone, schlichte Goldkrone, Goldkette, Capybara, Katze, Drink, Bubble-Tea, Mini-Teddy und beide Geschenk-Päckchen neu und fein gezeichnet (3-mal so viele Bildpunkte, eigene Farben, Glanzlichter)',
+  'Album zeigt die neuen Teile in voller Auflösung; Getränk in der Vorschau wird nicht mehr abgeschnitten',
 ];
 function settingsState() {
   const z = settings.zaehler;

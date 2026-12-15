@@ -7,6 +7,10 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.59
+- Krone, Goldkrone, schlichte Goldkrone, Goldkette, Capybara, Katze, Drink, Bubble-Tea, Mini-Teddy und beide Geschenk-Päckchen neu und fein gezeichnet (3-mal so viele Bildpunkte, eigene Farben, Glanzlichter).
+- Album zeigt die neuen Teile in voller Auflösung; Getränk in der Vorschau wird nicht mehr abgeschnitten.
+
 ## Version 1.58
 - Zubehör feiner schattiert: Glanzkante, Schattenkante und Verlauf auf Bildpunkt-Ebene, Glanzpunkte an Ecken.
 - Einstellungen zeichnen Figur und Zubehör so fein wie die App (vorher grobe Klötze).

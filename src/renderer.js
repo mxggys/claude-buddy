@@ -180,6 +180,8 @@ function cigRows(n) {
 // ganzzahlig hochgerechnet. So sind alle Figuren bei jeder Größe ähnlich groß und gleich scharf, und das Zubehör
 // (PM-fach hochgerechnet) ist überall gleich groß.
 const normalizeCharacter = DuckSprites.normalize;
+// fein gezeichnete Fassung eines Teils für die aktuelle Zubehör-Größe (falls vorhanden)
+const hiresOf = (name) => { const h = DuckSprites.HIRES[name]; return (h && h[PM]) || null; };
 function applyCharacter(id) {
   CHAR = DuckSprites.character(id);
   const base = CHAR;
@@ -198,12 +200,13 @@ function applyCharacter(id) {
   PAD = 16 * PM;
   if (PM > 1) {
     const props = {};
-    for (const [name, rows] of Object.entries(CHAR.props)) props[name] = name === 'GLASSES' ? rows : upscale(rows);
+    for (const [name, rows] of Object.entries(CHAR.props)) props[name] = name === 'GLASSES' ? rows : (hiresOf(name) || upscale(rows));
     CHAR.props = props;
   }
   for (const rows of Object.values(CHAR.props)) if (Array.isArray(rows) && rows !== CHAR.props.GLASSES) PROP_ROWS.add(rows);
   PROP_PAL_OF.clear();
   for (const [name, pal] of Object.entries(CHAR.propPals || {})) if (CHAR.props[name]) PROP_PAL_OF.set(CHAR.props[name], pal);
+  for (const name of Object.keys(DuckSprites.HIRES)) if (CHAR.props[name] && CHAR.props[name] === hiresOf(name)) PROP_PAL_OF.set(CHAR.props[name], DuckSprites.HIRES[name].pal);
   frameCache.clear(); scarfCache.clear();
   ({ palette: PALETTE, frames: FRAMES, eye: EYE, anchors: ANCHORS, width: WIDTH, height: HEIGHT } = CHAR);
   if (!CHAR.variants && !CHAR.sorte) PALETTE = recolor(PALETTE, CHAR.colorKeys || CHAR.ownColors || [], CONFIG.farbe, CHAR.variantTweaks);
@@ -2507,7 +2510,7 @@ function drawActionProps(t, frame, flip) {
   const mug = ANCHORS.mug || [-9, Math.round(HEIGHT * 0.45)];
   if (handItem === 'DRINK' && duck.state !== 'sleep') {
     const sip = doing('drink') && frame === FRAMES.sip;
-    paint(CHAR.props.DRINK, mug[0] + PM, mug[1] + PM - (sip ? 4 * PM : 0), flip, Math.floor(t / 500) % 6 === 0 ? { C: 'a' } : null);
+    paint(CHAR.props.DRINK, mug[0] + PM, mug[1] + PM - (sip ? 4 * PM : 0), flip, !hiresOf('DRINK') && Math.floor(t / 500) % 6 === 0 ? { C: 'a' } : null);
   }
   if (doing('phone')) {
     paint(CHAR.props.PHONE, mug[0] + 3 * PM, mug[1] + PM, flip, Math.floor(t / 300) % 3 ? null : { c: 'a' });
