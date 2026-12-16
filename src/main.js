@@ -1303,9 +1303,9 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  '33 weitere Teile fein neu gezeichnet: Zigarren, Zigarillo, Slim, Diamant-Zigarette, Selbstgedrehte, Joints, Pfeifen, Vapes, Zahnstocher, Nasenspray, Kamin, Kühlschrank, Weihnachtsbaum, Aschenbecher, Shisha, Bong, Energydose, Snus-Dose, Kippenschachtel, Sturmfeuerzeug, Goldbarren',
-  'Glut, LED und Öffnen (Kühlschrank, Snus, Schachtel, Feuerzeug) funktionieren wie vorher',
-  'Vorschau in den Einstellungen schneidet Begleiter und Mund-Teile nicht mehr ab',
+  'Orangen-Dose ✦, Limetten-Dose ✦ und schwarze Energydose ✦ fein neu gezeichnet (Silberrand, Lasche, Glanzstreifen, Frucht bzw. grüner Blitz)',
+  'Bett neu: Holzpfosten, Matratze, kariertes Laken und Füße, steht jetzt hinter der Figur; Kissen und Decke beim Schlafen ebenfalls neu',
+  'Bett auch in der Vorschau der Einstellungen sichtbar',
 ];
 function settingsState() {
   const z = settings.zaehler;

@@ -7,6 +7,11 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.61
+- Orangen-Dose ✦, Limetten-Dose ✦ und schwarze Energydose ✦ fein neu gezeichnet (Silberrand, Lasche, Glanzstreifen, Frucht bzw. grüner Blitz).
+- Bett neu: Holzpfosten, Matratze, kariertes Laken und Füße, steht jetzt hinter der Figur; Kissen und Decke beim Schlafen ebenfalls neu.
+- Bett auch in der Vorschau der Einstellungen sichtbar.
+
 ## Version 1.60
 - 33 weitere Teile fein neu gezeichnet: Zigarren, Zigarillo, Slim, Diamant-Zigarette, Selbstgedrehte, Joints, Pfeifen, Vapes, Zahnstocher, Nasenspray, Kamin, Kühlschrank, Weihnachtsbaum, Aschenbecher, Shisha, Bong, Energydose, Snus-Dose, Kippenschachtel, Sturmfeuerzeug, Goldbarren.
 - Glut, LED und Öffnen (Kühlschrank, Snus, Schachtel, Feuerzeug) funktionieren wie vorher.

@@ -2428,15 +2428,45 @@ function drawSideBuddy(t, frame, flip) {
 // Stuhl, Bett, Sitzsack, Hängematte und Schneekugel passen sich der Breite der Figur an
 const sizedCache = new Map();
 function sized(kind, w) {
-  const k = kind + w;
+  const k = kind + w + ':' + PM;
   if (sizedCache.has(k)) return sizedCache.get(k);
   const line = (ch, n) => ch.repeat(Math.max(0, n));
   let rows;
   if (kind === 'chairBack') rows = [line('u', w + 4), 'u' + line('U', w + 2) + 'u', ...Array(12).fill('u' + line('.', w + 2) + 'u')];
   if (kind === 'chairSeat') rows = [line('u', w + 6), line('U', w + 6), ...Array(4).fill('.u' + line('.', w + 2) + 'u.')];
-  if (kind === 'bed') rows = [line('S', w + 14), line('u', w + 14), 'u' + line('.', w + 12) + 'u'];
-  if (kind === 'pillow') rows = ['.aaaaa.', 'aaaaana', '.nnnnn.'];
-  if (kind === 'blanket') rows = [line('S', w + 2), [...line('S', w + 2)].map((c, i) => (i % 4 === 1 ? 'a' : 'S')).join(''), line('S', w + 2), line('T', w + 2)];
+  const p = PM;
+  if (kind === 'bed') {
+    // Holzbett: Pfosten links und rechts, Matratze mit Laken, Rahmen, Füße
+    const W2 = w + 10 * p, post = 2 * p;
+    const H2 = 7 * p;
+    rows = Array.from({ length: H2 }, (_, y) => [...line('.', W2)].map((_, x) => {
+      const isPost = x < post || x >= W2 - post;
+      if (y < 5 * p && isPost) return x === 0 || x === W2 - post ? 'U' : 'u';
+      if (y < p) return y === 0 ? 'a' : 'a';
+      if (y < 2 * p) return 'n';
+      if (y < 4 * p) return y === 4 * p - 1 ? 'T' : ((x + y) % (4 * p) < p ? 'T' : 'S');
+      if (y < 5 * p) return y === 4 * p ? 'U' : 'u';
+      return (x >= p && x < 3 * p) || (x >= W2 - 3 * p && x < W2 - p) ? 'u' : '.';
+    }).join(''));
+  }
+  if (kind === 'pillow') {
+    const W2 = 9 * p, H2 = 3 * p;
+    rows = Array.from({ length: H2 }, (_, y) => [...line('.', W2)].map((_, x) => {
+      const nx = (x + 0.5) / W2 * 2 - 1, ny = (y + 0.5) / H2 * 2 - 1;
+      if (nx * nx * nx * nx + ny * ny > 1) return '.';
+      return ny > 0.35 || nx > 0.6 ? 'n' : 'a';
+    }).join(''));
+  }
+  if (kind === 'blanket') {
+    // Decke mit umgeschlagenem Rand und Karomuster
+    const W2 = w + 2 * p;
+    rows = Array.from({ length: 6 * p }, (_, y) => [...line('.', W2)].map((_, x) => {
+      if (y < p) return 'a';
+      if (y < p + Math.max(1, p >> 1)) return 'n';
+      if (y >= 6 * p - Math.max(1, p >> 1)) return 'T';
+      return (Math.floor(x / (3 * p)) + Math.floor((y - p) / (2 * p))) % 2 ? 'T' : 'S';
+    }).join(''));
+  }
   if (kind === 'beanbag') rows = ['....' + line('b', w - 2) + '....', '..' + line('b', w + 2) + '..', '.' + line('b', w + 4) + '.', line('b', w + 6), 'z' + line('b', w + 4) + 'z', 'zz' + line('b', w + 2) + 'zz', '.' + line('z', w + 4) + '.'];
   if (kind === 'hammock') {
     const W2 = w + 8;
@@ -2448,6 +2478,7 @@ function sized(kind, w) {
   }
   if (kind === 'globeBase') rows = ['..' + line('u', w + 6) + '..', '.u' + line('U', w + 6) + 'u.', line('u', w + 10)];
   rows = smallOutline(rows);
+  if (kind === 'bed' || kind === 'pillow' || kind === 'blanket') PROP_ROWS.add(rows); // Licht und Schatten wie beim Zubehör
   sizedCache.set(k, rows);
   return rows;
 }
@@ -2467,9 +2498,10 @@ function drawBehindFigure(t, frame, flip) {
   if (buddyItem === 'BEANBAG') { const r = sized('beanbag', WIDTH); paint(r, center(r), HEIGHT - r.length + 3, flip); }
   if (buddyItem === 'HAMMOCK') { const r = sized('hammock', WIDTH); paint(r, center(r), HEIGHT - 6, flip); }
   if (buddyItem === 'BED') {
-    const r = sized('bed', WIDTH);
-    paint(r, center(r), HEIGHT - 1, flip);
-    if (duck.state === 'sleep') paint(sized('pillow', 0), center(r) + 1, HEIGHT - 4, flip);
+    // Bett steht hinter den Beinen, Unterkante auf Höhe der Füße
+    const r = sized('bed', WIDTH), top = HEIGHT + 1 - r.length;
+    paint(r, center(r), top, flip);
+    if (duck.state === 'sleep') { const pl = sized('pillow', 0); paint(pl, center(r) + 2 * PM, top - pl.length + 2 * PM, flip); }
   }
 }
 function drawUnderFigure(t, frame, flip) {

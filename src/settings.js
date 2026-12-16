@@ -125,6 +125,8 @@ function drawFigure(canvas, id, equip, px) {
   };
   const e = equip || {};
   const frame = e.mund === 'GRILLZ' ? C.frames.happy : C.frames.idle;
+  // Bett steht hinter der Figur (wie in der App)
+  if (e.begleiter === 'BED' && P.BED) paint(P.BED, Math.round(W / 2 - P.BED[0].length / 2), H + 1 - P.BED.length);
   paintFig(frame, 0, 0, e.effekt === 'GOLDOUTLINE' ? { X: 'i', x: 'I' } : null);
   if (frame.some((r) => r.includes('E'))) for (const [c, r] of C.eye.positions) paintFig(C.eye.pattern, c, r);
   if (e.kopf === 'SPIEGELBRILLE') {
