@@ -91,7 +91,7 @@ function drawFigure(canvas, id, equip, px) {
   const MUG = A.mug ? [A.mug[0] < 0 ? A.mug[0] * pm : A.mug[0], A.mug[1]] : [-9 * pm, 11];
   const PROPPAL = pm > 1 && S.SHARED ? { ...S.SHARED, E: PAL.E, e: PAL.e, H: PAL.H, P: PAL.P, m: PAL.m, t: PAL.t } : PAL;
   // links Platz für Getränk/Becher in der Hand, damit nichts abgeschnitten wird
-  const OX = equip && equip.hand ? Math.max(12 * pm, 2 - MUG[0]) : 12 * pm, OY = 10 * pm, GW = W + OX + 12 * pm, GH = H + 13 * pm;
+  const OX = equip && equip.hand ? Math.max(12 * pm, 2 - MUG[0]) : 12 * pm, OY = 10 * pm, GW = W + OX + (equip && (equip.begleiter || equip.mund) ? 28 * pm : 12 * pm), GH = H + 13 * pm;
   // erst 1 Zelle = 1 Bildpunkt malen, dann auf die Kachelgröße bringen
   const work = document.createElement('canvas');
   work.width = GW; work.height = GH;

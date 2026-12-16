@@ -1303,8 +1303,9 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Krone, Goldkrone, schlichte Goldkrone, Goldkette, Capybara, Katze, Drink, Bubble-Tea, Mini-Teddy und beide Geschenk-Päckchen neu und fein gezeichnet (3-mal so viele Bildpunkte, eigene Farben, Glanzlichter)',
-  'Album zeigt die neuen Teile in voller Auflösung; Getränk in der Vorschau wird nicht mehr abgeschnitten',
+  '33 weitere Teile fein neu gezeichnet: Zigarren, Zigarillo, Slim, Diamant-Zigarette, Selbstgedrehte, Joints, Pfeifen, Vapes, Zahnstocher, Nasenspray, Kamin, Kühlschrank, Weihnachtsbaum, Aschenbecher, Shisha, Bong, Energydose, Snus-Dose, Kippenschachtel, Sturmfeuerzeug, Goldbarren',
+  'Glut, LED und Öffnen (Kühlschrank, Snus, Schachtel, Feuerzeug) funktionieren wie vorher',
+  'Vorschau in den Einstellungen schneidet Begleiter und Mund-Teile nicht mehr ab',
 ];
 function settingsState() {
   const z = settings.zaehler;
