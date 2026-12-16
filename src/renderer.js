@@ -174,7 +174,7 @@ const smoothScale = DuckSprites.smoothScale;
 const cigCache = {};
 function cigRows(n) {
   const key = PM + ':' + n;
-  return cigCache[key] || (cigCache[key] = upscale(DuckSprites.cigarette(n)));
+  return cigCache[key] || (cigCache[key] = hiresOf('CIG' + Math.max(1, Math.min(9, Math.round(n)))) || upscale(DuckSprites.cigarette(n)));
 }
 // Alle Figuren auf eine gemeinsame Auflösung bringen (ca. 1 Pixel = 1 Bildpunkt bei 100 %): grobe Figuren werden
 // ganzzahlig hochgerechnet. So sind alle Figuren bei jeder Größe ähnlich groß und gleich scharf, und das Zubehör
@@ -206,7 +206,8 @@ function applyCharacter(id) {
   for (const rows of Object.values(CHAR.props)) if (Array.isArray(rows) && rows !== CHAR.props.GLASSES) PROP_ROWS.add(rows);
   PROP_PAL_OF.clear();
   for (const [name, pal] of Object.entries(CHAR.propPals || {})) if (CHAR.props[name]) PROP_PAL_OF.set(CHAR.props[name], pal);
-  for (const name of Object.keys(DuckSprites.HIRES)) if (CHAR.props[name] && CHAR.props[name] === hiresOf(name)) PROP_PAL_OF.set(CHAR.props[name], DuckSprites.HIRES[name].pal);
+  // fein gezeichnete Teile (auch Zigaretten-Längen, die nicht in props stehen) bringen ihre Farben mit
+  for (const h of Object.values(DuckSprites.HIRES)) if (h[PM]) { PROP_PAL_OF.set(h[PM], h.pal); PROP_ROWS.add(h[PM]); }
   frameCache.clear(); scarfCache.clear();
   ({ palette: PALETTE, frames: FRAMES, eye: EYE, anchors: ANCHORS, width: WIDTH, height: HEIGHT } = CHAR);
   if (!CHAR.variants && !CHAR.sorte) PALETTE = recolor(PALETTE, CHAR.colorKeys || CHAR.ownColors || [], CONFIG.farbe, CHAR.variantTweaks);
@@ -2716,11 +2717,15 @@ function drawMouthExtras(t, frame, offY, flip) {
     paint(upscale(lit(['jj'])), mx, my - PM + offY, flip);
     const ex = WIDTH + 4 * PM;
     const ey = HEIGHT;
-    for (let i = 0; i <= 26; i++) {
-      const k = i / 26;
+    // durchgehender Schlauch mit Glanzlinie und Ringen (ein Punkt je Bildpunkt statt Lücken)
+    const n = Math.ceil(Math.hypot(ex - mx, ey - my) * 1.3);
+    const tube = upscale(lit(['k'])), shine = lit(['j']), ring = upscale(lit(['n']));
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
       const x = Math.round(mx + 2 * PM + (ex - mx - 2 * PM) * k);
       const y = Math.round(my - PM + offY + (ey - my) * k + Math.sin(k * Math.PI) * 4 * PM);
-      paint(upscale(lit(['k'])), x, y, flip);
+      paint(i % Math.max(8, 5 * PM) === 0 && i > 0 ? ring : tube, x, y, flip);
+      if (PM > 1) paint(shine, x, y, flip);
     }
   }
 }

@@ -1303,9 +1303,10 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Orangen-Dose ✦, Limetten-Dose ✦ und schwarze Energydose ✦ fein neu gezeichnet (Silberrand, Lasche, Glanzstreifen, Frucht bzw. grüner Blitz)',
-  'Bett neu: Holzpfosten, Matratze, kariertes Laken und Füße, steht jetzt hinter der Figur; Kissen und Decke beim Schlafen ebenfalls neu',
-  'Bett auch in der Vorschau der Einstellungen sichtbar',
+  'Zigarette in allen 9 Längen fein neu gezeichnet (Korkfilter mit Sprenkeln, Papier, Asche, Glut), brennt weiter sichtbar ab',
+  'Joint-Krone ✦, Grillz und Schal (gestrickt, mit Fransen, passt sich weiter der Körperbreite an) neu gezeichnet',
+  'Shisha-Schlauch durchgehend statt gepunktet, mit Glanzlinie und Ringen',
+  'Damit sind alle Teile mit eigenem Bild neu und fein gezeichnet',
 ];
 function settingsState() {
   const z = settings.zaehler;

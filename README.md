@@ -7,6 +7,12 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.62
+- Zigarette in allen 9 Längen fein neu gezeichnet (Korkfilter mit Sprenkeln, Papier, Asche, Glut), brennt weiter sichtbar ab.
+- Joint-Krone ✦, Grillz und Schal (gestrickt, mit Fransen, passt sich weiter der Körperbreite an) neu gezeichnet.
+- Shisha-Schlauch durchgehend statt gepunktet, mit Glanzlinie und Ringen.
+- Damit sind alle Teile mit eigenem Bild neu und fein gezeichnet.
+
 ## Version 1.61
 - Orangen-Dose ✦, Limetten-Dose ✦ und schwarze Energydose ✦ fein neu gezeichnet (Silberrand, Lasche, Glanzstreifen, Frucht bzw. grüner Blitz).
 - Bett neu: Holzpfosten, Matratze, kariertes Laken und Füße, steht jetzt hinter der Figur; Kissen und Decke beim Schlafen ebenfalls neu.
