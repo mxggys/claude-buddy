@@ -1303,10 +1303,7 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Zigarette in allen 9 Längen fein neu gezeichnet (Korkfilter mit Sprenkeln, Papier, Asche, Glut), brennt weiter sichtbar ab',
-  'Joint-Krone ✦, Grillz und Schal (gestrickt, mit Fransen, passt sich weiter der Körperbreite an) neu gezeichnet',
-  'Shisha-Schlauch durchgehend statt gepunktet, mit Glanzlinie und Ringen',
-  'Damit sind alle Teile mit eigenem Bild neu und fein gezeichnet',
+  'Shisha-Schlauch ruhiger: gleichmäßiger dunkler Schlauch mit einer durchgehenden Glanzlinie, ohne Streifen und Ringe',
 ];
 function settingsState() {
   const z = settings.zaehler;

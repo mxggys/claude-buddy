@@ -7,6 +7,9 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.62.1
+- Shisha-Schlauch ruhiger: gleichmäßiger dunkler Schlauch mit einer durchgehenden Glanzlinie, ohne Streifen und Ringe.
+
 ## Version 1.62
 - Zigarette in allen 9 Längen fein neu gezeichnet (Korkfilter mit Sprenkeln, Papier, Asche, Glut), brennt weiter sichtbar ab.
 - Joint-Krone ✦, Grillz und Schal (gestrickt, mit Fransen, passt sich weiter der Körperbreite an) neu gezeichnet.

@@ -2717,16 +2717,16 @@ function drawMouthExtras(t, frame, offY, flip) {
     paint(upscale(lit(['jj'])), mx, my - PM + offY, flip);
     const ex = WIDTH + 4 * PM;
     const ey = HEIGHT;
-    // durchgehender Schlauch mit Glanzlinie und Ringen (ein Punkt je Bildpunkt statt Lücken)
+    // durchgehender Schlauch: erst der ganze Schlauch, dann darauf eine ruhige, durchgehende Glanzlinie
     const n = Math.ceil(Math.hypot(ex - mx, ey - my) * 1.3);
-    const tube = upscale(lit(['k'])), shine = lit(['j']), ring = upscale(lit(['n']));
+    const tube = upscale(lit(['k'])), shine = lit(['j']);
+    const pts = [];
     for (let i = 0; i <= n; i++) {
       const k = i / n;
-      const x = Math.round(mx + 2 * PM + (ex - mx - 2 * PM) * k);
-      const y = Math.round(my - PM + offY + (ey - my) * k + Math.sin(k * Math.PI) * 4 * PM);
-      paint(i % Math.max(8, 5 * PM) === 0 && i > 0 ? ring : tube, x, y, flip);
-      if (PM > 1) paint(shine, x, y, flip);
+      pts.push([Math.round(mx + 2 * PM + (ex - mx - 2 * PM) * k), Math.round(my - PM + offY + (ey - my) * k + Math.sin(k * Math.PI) * 4 * PM)]);
     }
+    for (const [x, y] of pts) paint(tube, x, y, flip);
+    if (PM > 1) for (const [x, y] of pts) paint(shine, x + (PM >> 1), y, flip);
   }
 }
 function drawMouthItem(t, offY, flip) {
