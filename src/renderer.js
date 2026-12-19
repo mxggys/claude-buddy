@@ -2350,25 +2350,41 @@ const SIDE_BUDDIES = new Set(['CAPY', 'BLACKCAN', 'XMASTREE', 'ORANGECAN', 'LIME
 let zippoOpenUntil = 0;
 let nextBuddyUse = 0;
 const actionSince = (t) => t - (duck.actionUntil - ACTIONS[duck.action].ms);
+// Schlauch (Shisha): durchgehend dunkel mit ruhiger Glanzlinie, hängt zwischen a und b durch
+function drawHose([ax, ay], [bx, by], sag, flip) {
+  const n = Math.ceil(Math.hypot(bx - ax, by - ay) * 1.3) || 1;
+  const tube = upscale(lit(['k'])), shine = lit(['j']);
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    pts.push([Math.round(ax + (bx - ax) * k), Math.round(ay + (by - ay) * k + Math.sin(k * Math.PI) * sag)]);
+  }
+  for (const [x, y] of pts) paint(tube, x, y, flip);
+  if (PM > 1) for (const [x, y] of pts) paint(shine, x + (PM >> 1), y, flip);
+}
+// weicher Bodenschatten unter einem Begleiter (col = linke Kante, w = Breite in Bildpunkten)
+function groundShadow(col, w, flip) {
+  const cx = PAD + (flip ? WIDTH - col - w / 2 : col + w / 2), cy = PAD + HEIGHT + 0.5;
+  sctx.save();
+  sctx.fillStyle = 'rgba(20, 24, 40, 0.16)';
+  sctx.beginPath(); sctx.ellipse(cx, cy, w * 0.5, Math.max(1.5, PM), 0, 0, Math.PI * 2); sctx.fill();
+  sctx.restore();
+}
 function drawSideBuddy(t, frame, flip) {
-  const at = (rows, map = null) => paint(rows, WIDTH + 1, HEIGHT - rows.length + 1, flip, map);
+  const at = (rows, map = null) => { groundShadow(WIDTH + 1, rows[0].length, flip); paint(rows, WIDTH + 1, HEIGHT - rows.length + 1, flip, map); };
   const doing = (a) => duck.action === a && acting(t);
   if (buddyItem === 'SHISHA') {
     const rows = CHAR.props.SHISHA;
     const top = HEIGHT - rows.length + 1;
     const pulling = doing('shisha') && actionSince(t) > 250 && actionSince(t) < 1600;
+    groundShadow(WIDTH + 1, rows[0].length, flip);
     paint(rows, WIDTH + 1, top, flip, pulling || Math.floor(t / 800) % 4 === 0 ? { 7: '8' } : null);
     // Schlauch: vom Anschluss zum Mund (beim Ziehen) oder lose durchhängend
     const sx = WIDTH + 8 * PM;
     const sy = top + 6 * PM;
     const [ex, ey] = pulling ? ANCHORS.mouth : [WIDTH - 1, HEIGHT - 2];
     const sag = pulling ? 3 : 6;
-    for (let i = 0; i <= 24; i++) {
-      const k = i / 24;
-      const x = Math.round(sx + (ex - sx) * k);
-      const y = Math.round(sy + (ey - sy) * k + Math.sin(k * Math.PI) * sag);
-      paint(upscale(lit(['k'])), x, y, flip);
-    }
+    drawHose([sx, sy], [ex, ey], sag, flip);
   }
   if (buddyItem === 'BONG' && !doing('bong')) at(CHAR.props.BONG);
   if (buddyItem === 'BUBBLETEA' && !doing('boba')) at(CHAR.props.BUBBLETEA);
@@ -2461,7 +2477,12 @@ function sized(kind, w) {
   if (kind === 'blanket') {
     // Decke mit umgeschlagenem Rand und Karomuster
     const W2 = w + 2 * p;
-    rows = Array.from({ length: 6 * p }, (_, y) => [...line('.', W2)].map((_, x) => {
+    const H2 = 6 * p, r = p + 1;
+    rows = Array.from({ length: H2 }, (_, y) => [...line('.', W2)].map((_, x) => {
+      // runde Ecken oben, gewellter Saum unten
+      const dx = Math.max(0, r - x - 0.5, x + 0.5 - (W2 - r)), dy = Math.max(0, r - y - 0.5);
+      if (dx * dx + dy * dy > r * r) return '.';
+      if (y >= H2 - p && Math.floor(x / (2 * p)) % 2 && y >= H2 - Math.max(1, p >> 1)) return '.';
       if (y < p) return 'a';
       if (y < p + Math.max(1, p >> 1)) return 'n';
       if (y >= 6 * p - Math.max(1, p >> 1)) return 'T';
@@ -2718,15 +2739,7 @@ function drawMouthExtras(t, frame, offY, flip) {
     const ex = WIDTH + 4 * PM;
     const ey = HEIGHT;
     // durchgehender Schlauch: erst der ganze Schlauch, dann darauf eine ruhige, durchgehende Glanzlinie
-    const n = Math.ceil(Math.hypot(ex - mx, ey - my) * 1.3);
-    const tube = upscale(lit(['k'])), shine = lit(['j']);
-    const pts = [];
-    for (let i = 0; i <= n; i++) {
-      const k = i / n;
-      pts.push([Math.round(mx + 2 * PM + (ex - mx - 2 * PM) * k), Math.round(my - PM + offY + (ey - my) * k + Math.sin(k * Math.PI) * 4 * PM)]);
-    }
-    for (const [x, y] of pts) paint(tube, x, y, flip);
-    if (PM > 1) for (const [x, y] of pts) paint(shine, x + (PM >> 1), y, flip);
+    drawHose([mx + 2 * PM, my - PM + offY], [ex, ey - PM + offY], 4 * PM, flip);
   }
 }
 function drawMouthItem(t, offY, flip) {

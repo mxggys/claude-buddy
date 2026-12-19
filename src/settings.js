@@ -273,6 +273,8 @@ const PAGES = {
     drawFigure(prev, state.figur, state.slots, 6);
     const owned = state.items.filter((i) => i.owned).length;
     const out = [el('h1', {}, 'Zubehör'), el('div', { class: 'card col' }, el('div', { class: 'preview' }, prev),
+      el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(state.items.length), 'aria-valuenow': String(owned) },
+        el('i', { style: `width:${Math.round(owned / Math.max(1, state.items.length) * 100)}%` })),
       el('small', { class: 'muted' }, `${owned} von ${state.items.length} gesammelt · neue Teile gibt es im täglichen Geschenk (✦ = selten, goldenes Päckchen)`))];
     for (const slot of Object.keys(SLOT_NAMES)) {
       const all = state.items.filter((i) => i.slot === slot);
@@ -282,13 +284,15 @@ const PAGES = {
       for (const it of mine) {
         const c = el('canvas', { 'aria-hidden': 'true' });
         drawItem(c, it.key, slot);
-        tiles.append(el('button', { type: 'button', class: 'tile', 'aria-pressed': String(state.slots[slot] === it.key), onclick: () => set(`slot:${slot}`, it.key) }, c, el('small', {}, it.name)));
+        const isNew = it.key === state.neuestes;
+        tiles.append(el('button', { type: 'button', class: `tile${it.golden ? ' gold' : ''}`, 'aria-pressed': String(state.slots[slot] === it.key), onclick: () => set(`slot:${slot}`, it.key) },
+          isNew ? el('span', { class: 'badge' }, 'Neu') : null, c, el('small', {}, it.name)));
       }
       for (const it of all.filter((i) => !i.owned)) {
         // Album: fehlende Teile als Schatten
         const c = el('canvas', { 'aria-hidden': 'true', class: 'shadow' });
         drawItem(c, it.key, slot);
-        tiles.append(el('div', { class: 'tile missing', title: 'Fehlt noch – kommt vielleicht im täglichen Geschenk', 'aria-label': `${it.name}, fehlt noch` }, c, el('small', {}, it.name)));
+        tiles.append(el('div', { class: `tile missing${it.golden ? ' gold' : ''}`, title: 'Fehlt noch – kommt vielleicht im täglichen Geschenk', 'aria-label': `${it.name}, fehlt noch` }, c, el('small', {}, it.name)));
       }
       out.push(el('h2', {}, `${SLOT_NAMES[slot]} · ${mine.length} von ${all.length}`));
       out.push(el('div', { class: 'card col' }, el('small', { class: 'muted' }, SLOT_HINT[slot]), tiles));

@@ -153,7 +153,8 @@ for (cy, hw) in ((7.6, 3.9), (5.2, 3.0), (3.0, 2.0)):
     a.poly([(4.5, cy-2.8), (4.5-hw, cy+1.6), (4.5-hw+1.2, cy+1.6)], 'C')
     a.rect(4.5-hw, cy+1.2, 4.5+hw, cy+1.6, 'B')
 a.rect(3.8, 9.2, 5.2, 10.4, 'D'); a.rect(3.0, 10.2, 6.0, 11.3, 'J')
-for (x, y, c) in ((3.4, 4.4, 'F'), (5.6, 6.0, 'G'), (3.0, 7.8, 'E'), (6.2, 8.4, 'F'), (4.6, 7.0, 'H')): a.ell(x, y, .42, .42, c)
+# Lichterkette mit den gemeinsamen Zeichen d, b, i: die App lässt sie abwechselnd blinken
+for (x, y, c) in ((3.4, 4.4, 'd'), (5.6, 6.0, 'b'), (3.0, 7.8, 'i'), (6.2, 8.4, 'd'), (4.6, 7.0, 'b')): a.ell(x, y, .42, .42, c)
 a.poly([(4.5, .2), (5.2, 1.3), (4.5, 2.2), (3.8, 1.3)], 'E'); a.ell(4.4, 1.0, .2, .2, 'H')
 I['XMASTREE'] = a
 
@@ -220,9 +221,10 @@ def zippo(open_):
     return a
 I['ZIPPO'] = zippo(False); I['ZIPPO_OPEN'] = zippo(True)
 
-a = Art(11, 7, {'A': '#f2c14e', 'B': '#fff0a0', 'C': '#c98a22', 'D': '#8a5a10'})
+# Goldbarren: Gold mit den gemeinsamen Zeichen i/I, damit das Funkeln der App (i → I) wirkt
+a = Art(11, 7, {'C': '#c98a22', 'D': '#8a5a10'})
 def bar(x0, y0, x1, y1):
-    a.poly([(x0+.6, y0), (x1-.6, y0), (x1, y1), (x0, y1)], 'A'); a.rect(x0+.6, y0, x1-.6, y0+.35, 'B'); a.rect(x0, y1-.4, x1, y1, 'C'); a.line(x0+1.5, y0+.8, x1-1.5, y0+.8, .2, 'D')
+    a.poly([(x0+.6, y0), (x1-.6, y0), (x1, y1), (x0, y1)], 'i'); a.rect(x0+.6, y0, x1-.6, y0+.35, 'I'); a.rect(x0, y1-.4, x1, y1, 'C'); a.line(x0+1.5, y0+.8, x1-1.5, y0+.8, .2, 'D')
 bar(.7, 3.6, 5.7, 6.3); bar(5.3, 3.6, 10.3, 6.3); bar(3.0, .8, 8.0, 3.5)
 I['GOLDBARS'] = a
 

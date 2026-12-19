@@ -72,7 +72,20 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 /* Kachel-Raster für Figuren und Zubehör */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .tile { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; text-align: center; }
+.tile { position: relative; transition: transform .12s ease, box-shadow .12s ease; }
 .tile:hover { background: var(--card-hover); }
+button.tile:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, .08); }
+button.tile:active { transform: translateY(0); box-shadow: none; }
+/* seltene Teile: goldener Rahmen mit leichtem Schimmer */
+.tile.gold { border-color: #e2b33c; background: linear-gradient(160deg, rgba(242, 193, 78, .14), transparent 55%), var(--card); }
+.tile.gold[aria-pressed="true"] { border-color: #c9962a; }
+.tile.missing.gold { border-style: dashed; }
+/* getragenes Teil: Häkchen oben rechts */
+.tile[aria-pressed="true"]:not(.none)::after { content: "✓"; position: absolute; top: 4px; right: 6px; font-size: 11px; font-weight: 700; color: var(--accent); }
+.badge { position: absolute; top: 4px; left: 5px; font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 8px; background: #e8463c; color: #fff; }
+.progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
+.progress i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #f2c14e, #e89a40); }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } button.tile:hover { transform: none; } }
 .tile[aria-pressed="true"] { border: 2px solid var(--accent); padding: 9px 5px 7px; }
 .tile canvas { width: 72px; height: 52px; image-rendering: pixelated; object-fit: contain; }
 .tile canvas.art { width: 64px; height: 48px; }

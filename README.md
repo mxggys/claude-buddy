@@ -7,6 +7,14 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.63
+- Weihnachtsbaum: Lichterkette blinkt wieder; Goldbarren funkeln wieder (seit dem Neuzeichnen kaputt).
+- Capybara: keine doppelte Orange mehr auf dem Kopf.
+- Schlauch der Mini-Shisha ruhig und durchgehend wie der Mund-Schlauch.
+- Begleiter stehen mit weichem Bodenschatten neben der Figur.
+- Decke beim Schlafen mit runden Ecken und gewelltem Saum.
+- Album: seltene Teile mit goldenem Rahmen, Fortschrittsbalken, „Neu“ am zuletzt bekommenen Teil, Häkchen am getragenen Teil, Kacheln heben sich beim Überfahren leicht an.
+
 ## Version 1.62.1
 - Shisha-Schlauch ruhiger: gleichmäßiger dunkler Schlauch mit einer durchgehenden Glanzlinie, ohne Streifen und Ringe.
 

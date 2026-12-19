@@ -55,8 +55,7 @@ for x in (4.4, 6.8, 9.6, 11.8): a.rect(x, 8.2, x+1.2, 10.0, 'B')  # Beine
 a.ell(3.2, 4.3, .42, .42, 'F'); a.ell(3.05, 4.15, .13, .13, 'G')  # Auge
 a.ell(1.2, 4.8, .35, .3, 'A')                 # Nase
 a.line(1.3, 6.0, 2.6, 6.2, .25, 'B')          # Maul
-a.ell(4.4, 1.6, .9, .7, 'H'); a.ell(4.2, 1.4, .3, .25, 'G'); a.ell(4.4, 1.6, .25, .25, 'J')  # Orange
-a.line(4.6, 1.0, 5.2, .5, .35, 'K')
+# (die Orange auf dem Kopf setzt die App ab und zu selbst drauf)
 I['CAPY'] = a
 
 # Katze (sitzend, orange getigert)

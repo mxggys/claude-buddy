@@ -1303,7 +1303,12 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Shisha-Schlauch ruhiger: gleichmäßiger dunkler Schlauch mit einer durchgehenden Glanzlinie, ohne Streifen und Ringe',
+  'Weihnachtsbaum: Lichterkette blinkt wieder; Goldbarren funkeln wieder (seit dem Neuzeichnen kaputt)',
+  'Capybara: keine doppelte Orange mehr auf dem Kopf',
+  'Schlauch der Mini-Shisha ruhig und durchgehend wie der Mund-Schlauch',
+  'Begleiter stehen mit weichem Bodenschatten neben der Figur',
+  'Decke beim Schlafen mit runden Ecken und gewelltem Saum',
+  'Album: seltene Teile mit goldenem Rahmen, Fortschrittsbalken, „Neu“ am zuletzt bekommenen Teil, Häkchen am getragenen Teil, Kacheln heben sich beim Überfahren leicht an',
 ];
 function settingsState() {
   const z = settings.zaehler;
@@ -1315,6 +1320,7 @@ function settingsState() {
     neu: settings.gesehenVersion === app.getVersion() ? [] : CHANGELOG,
     slots: Object.fromEntries(Object.entries(SLOTS).map(([slot, key]) => [slot, settings[key] || null])),
     items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]) })),
+    neuestes: settings.sammlung[settings.sammlung.length - 1] || null, // zuletzt bekommenes Teil (fürs „Neu“ im Album)
     figures: ORDER.map((id) => ({ id, name: CHARACTERS[id].name })),
     colors: COLORS.map(([key, label]) => ({ key, label })),
     toggles: Object.fromEntries(BOOL_KEYS.map((k) => [k, Boolean(settings[k])])),
