@@ -3,10 +3,10 @@
 import json, os, sys, importlib
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
 d = {}
-for m in ('items', 'items2', 'items3', 'items4', 'items5'):
+for m in ('items', 'items2', 'items3', 'items4', 'items5', 'items6'):
     for k, art in importlib.import_module(m).I.items():
         d[k] = {'pal': art.pal, '2': art.render(2), '3': art.render(3)}
-        if m == 'items5': d[k]['1'] = art.render(1)  # neue Teile: auch das grobe Grundbild (1-fach) kommt von hier
+        if m in ('items5', 'items6'): d[k]['1'] = art.render(1)  # neue Teile: auch das grobe Grundbild (1-fach) kommt von hier
 d['CIGARETTE'] = d['CIG9']
 p = os.path.join(here, '..', 'src', 'sprites.js'); s = open(p).read()
 a = s.index('  const HIRES = '); b = s.index('\n  const api = { HIRES,')

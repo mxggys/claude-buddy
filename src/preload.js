@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('duckApp', {
   onPower: (cb) => ipcRenderer.on('power', (_e, battery) => cb(battery)),
   onWeather: (cb) => ipcRenderer.on('weather', (_e, w) => cb(w)),
   onClaude: (cb) => ipcRenderer.on('claude', (_e, active) => cb(active)),
-  onApp: (cb) => ipcRenderer.on('app', (_e, cat) => cb(cat)),
+  onApp: (cb) => ipcRenderer.on('app', (_e, cat, full) => cb(cat, full)),
   onAppSwitch: (cb) => ipcRenderer.on('app-switch', () => cb()),
   onSummary: (cb) => ipcRenderer.on('summary', (_e, text) => cb(text)),
   onCursor: (cb) => ipcRenderer.on('cursor', (_e, pos) => cb(pos)),

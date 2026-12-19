@@ -122,6 +122,12 @@ nav .quit { margin-top: auto; }
 .tile.missing canvas.shadow { filter: grayscale(1) brightness(.55); opacity: .55; }
 .tile.missing { opacity: .9; }
 .tile.missing:disabled { cursor: default; opacity: .6; }
+.bars { display: grid; grid-template-columns: minmax(70px, auto) 1fr auto; gap: 6px 12px; align-items: center; margin-top: 8px; font-size: 13px; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.big { font: 600 18px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .bar { background: #3a3a3a; } }
 </style>
 </head>
 <body>

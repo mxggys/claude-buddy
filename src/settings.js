@@ -163,7 +163,18 @@ function drawFigure(canvas, id, equip, px) {
 // ein einzelnes Teil als kleines Bild (für die Kacheln)
 // Teile mit eigenem Bild werden groß und fein gezeichnet, Effekte an der Figur gezeigt
 const ITEM_ART = { VAPE: 'VAPE', NEONVAPE: 'VAPE' };
-function drawItem(canvas, key, slot) {
+// wie in der App: Gold-Variante = alle Farben nach Helligkeit in Gold
+function goldify(hex) {
+  const n = parseInt(String(hex).slice(1, 7), 16);
+  if (Number.isNaN(n)) return hex;
+  const l = ((n >> 16 & 255) * 0.3 + (n >> 8 & 255) * 0.59 + (n & 255) * 0.11) / 255;
+  const stops = [[0, [106, 74, 12]], [0.5, [216, 160, 48]], [1, [255, 242, 176]]];
+  const v = Math.min(1, 0.22 + l * 0.9);
+  const [a, b] = v < 0.5 ? [stops[0], stops[1]] : [stops[1], stops[2]];
+  const k = (v - a[0]) / (b[0] - a[0]);
+  return '#' + a[1].map((c, i) => Math.round(c + (b[1][i] - c) * k).toString(16).padStart(2, '0')).join('');
+}
+function drawItem(canvas, key, slot, gold = false) {
   const C = S && S.character('claude');
   const rows = C && slot !== 'effekt' && C.props[ITEM_ART[key] || key];
   if (Array.isArray(rows) && typeof rows[0] === 'string') {
@@ -174,8 +185,10 @@ function drawItem(canvas, key, slot) {
     canvas.width = w + pad * 2; canvas.height = h + pad * 2;
     const cx = canvas.getContext('2d');
     big.forEach((line, r) => { for (let c = 0; c < line.length; c++) {
-      const ch = line[c], color = (pal && pal[ch] && ch !== 'X' && ch !== 'x') ? pal[ch] : base[ch];
+      const ch = line[c];
+      let color = (pal && pal[ch] && ch !== 'X' && ch !== 'x') ? pal[ch] : base[ch];
       if (!color) continue;
+      if (gold && ch !== 'X' && ch !== 'x') color = goldify(color);
       cx.fillStyle = S.tone(color, shade[r][c]); cx.fillRect(pad + c, pad + r, 1, 1);
     } });
     canvas.classList.add('art');
@@ -204,6 +217,19 @@ function actionInput(placeholder, label, key, btn) {
 }
 
 
+// Tagesbilanz als Balken
+function todayCard(h, title = 'Heute am PC') {
+  if (!h || h.min < 1) return card(title, 'Noch nichts gezählt. Zählt nur, wenn du da bist.', null);
+  const max = Math.max(1, ...h.cats.map((c) => c.min));
+  const rows = h.cats.slice(0, 6).flatMap((c) => [
+    el('span', {}, c.name),
+    el('div', { class: 'bar', role: 'img', 'aria-label': `${c.name}: ${c.text}` }, el('i', { style: `width:${Math.max(3, Math.round(c.min / max * 100))}%` })),
+    el('span', { class: 'muted num' }, c.text),
+  ]);
+  return el('div', { class: 'card col' },
+    el('div', { class: 'row', style: 'justify-content:space-between' }, el('b', { style: 'font-weight:600' }, title), el('b', { class: 'big' }, h.text)),
+    rows.length ? el('div', { class: 'bars' }, ...rows) : el('small', { class: 'muted' }, 'Noch keine Programme erkannt (Code, Musik, Videos …).'));
+}
 const PAGES = {
   start() {
     const fig = state.figures.find((f) => f.id === state.figur);
@@ -216,12 +242,19 @@ const PAGES = {
         el('div', { class: 'row', style: 'justify-content:space-between' }, el('b', { style: 'font-weight:600' }, `Neu in Version ${state.version}`),
           el('button', { type: 'button', class: 'btn', onclick: () => set('gesehenVersion', true) }, 'Gelesen')),
         el('ul', { class: 'muted news' }, ...state.neu.map((n) => el('li', {}, n)))) : null,
+      state.updateDone ? el('div', { class: 'card' }, txt(state.updateDone, 'Alles neu: siehe „Neu in Version“.')) : null,
+      state.updateReady ? el('div', { class: 'card warn' }, txt('Neue Version ist bereit', state.update), el('button', { type: 'button', class: 'btn primary', onclick: () => api.action('update-install') }, 'Neu starten und installieren')) : null,
       el('div', { class: 'card hero' }, prev, el('div', {}, el('b', {}, state.name || (fig ? fig.name.replace(/ \(.*\)$/, '') : 'Claude Desktop Buddy')), el('span', { class: 'muted' }, state.mood ? `Laune: ${state.mood}` : 'Laune ist aus'))),
       el('h2', {}, 'Schnell'),
       el('div', { class: 'quick' },
         quick('feed', 'Füttern', 'Ein Snack, je Figur ihr Lieblingsessen.', () => api.action('feed')),
         quick('ball', state.ballOn ? 'Ball wegräumen' : 'Ball zum Spielen', state.ballOn ? 'Der Ball liegt gerade draußen.' : 'Kicken, werfen, jonglieren.', () => api.action('ball'), state.ballOn),
         quick('dnd', state.dndUntil ? 'Nicht stören aufheben' : 'Nicht stören', state.dndUntil ? `Ruhig bis ${state.dndUntil}.` : 'Eine Stunde Ruhe.', () => api.action('dnd'), Boolean(state.dndUntil))),
+      el('h2', {}, 'Fokus'),
+      el('div', { class: 'group' },
+        card('Fokus-Timer', state.fokus ? `${state.fokus.phase === 'arbeit' ? 'Fokus' : 'Pause'} bis ${state.fokus.bis} · Runde ${state.fokus.runde}` : '25 Minuten konzentriert, dann 5 Minuten Pause. Die Figur sitzt still daneben und freut sich am Ende.',
+          el('button', { type: 'button', class: state.fokus ? 'btn' : 'btn primary', onclick: () => api.action('fokus') }, state.fokus ? 'Beenden' : 'Starten')),
+        todayCard(state.heute)),
       el('h2', {}, 'Spielen'),
       el('div', { class: 'group' },
         el('div', { class: 'card col' },
@@ -275,7 +308,7 @@ const PAGES = {
     const out = [el('h1', {}, 'Zubehör'), el('div', { class: 'card col' }, el('div', { class: 'preview' }, prev),
       el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(state.items.length), 'aria-valuenow': String(owned) },
         el('i', { style: `width:${Math.round(owned / Math.max(1, state.items.length) * 100)}%` })),
-      el('small', { class: 'muted' }, `${owned} von ${state.items.length} gesammelt · neue Teile gibt es im täglichen Geschenk (✦ = selten, goldenes Päckchen)`))];
+      el('small', { class: 'muted' }, `${owned} von ${state.items.length} gesammelt${state.items.some((i) => i.gold) ? ` · ${state.items.filter((i) => i.gold).length} in Gold` : ''} · neue Teile gibt es im täglichen Geschenk (✦ = selten, goldenes Päckchen; ganz selten kommt ein Teil in Gold)`))];
     for (const slot of Object.keys(SLOT_NAMES)) {
       const all = state.items.filter((i) => i.slot === slot);
       const mine = all.filter((i) => i.owned);
@@ -283,10 +316,10 @@ const PAGES = {
         el('button', { type: 'button', class: 'tile none', 'aria-pressed': String(!state.slots[slot]), onclick: () => set(`slot:${slot}`, null) }, el('small', {}, 'Nichts')));
       for (const it of mine) {
         const c = el('canvas', { 'aria-hidden': 'true' });
-        drawItem(c, it.key, slot);
+        drawItem(c, it.key, slot, it.gold);
         const isNew = it.key === state.neuestes;
-        tiles.append(el('button', { type: 'button', class: `tile${it.golden ? ' gold' : ''}`, 'aria-pressed': String(state.slots[slot] === it.key), onclick: () => set(`slot:${slot}`, it.key) },
-          isNew ? el('span', { class: 'badge' }, 'Neu') : null, c, el('small', {}, it.name)));
+        tiles.append(el('button', { type: 'button', class: `tile${it.golden || it.gold ? ' gold' : ''}`, 'aria-pressed': String(state.slots[slot] === it.key), onclick: () => set(`slot:${slot}`, it.key), title: it.gold ? 'Seltene Gold-Variante' : null },
+          isNew ? el('span', { class: 'badge' }, 'Neu') : null, c, el('small', {}, it.gold ? `${it.name} · Gold` : it.name)));
       }
       for (const it of all.filter((i) => !i.owned)) {
         // Album: fehlende Teile als Schatten
@@ -322,6 +355,11 @@ const PAGES = {
         switchCard('Zeit am PC', 'Streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“. Nachts Schlafmütze. Ab 20 Uhr eine kurze Tagesbilanz.', t.pcZeit, 'pcZeit'),
         switchCard('Tagesbilanz auch als Meldung', 'Zeigt die Tagesbilanz zusätzlich als Windows-Meldung.', t.bilanzMeldung, 'bilanzMeldung'),
         switchCard('Maus', 'Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.', t.mausReaktionen, 'mausReaktionen')),
+      el('h2', {}, 'Ruhig und aufgeräumt'),
+      el('div', { class: 'group' },
+        switchCard('Symbole statt Text', 'Zeigt nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase mit Text.', t.symbole, 'symbole'),
+        switchCard('Bitte nicht stören – automatisch', 'In Meetings und bei Spielen oder Videos im Vollbild ganz still: keine Aktionen, keine Blasen.', t.autoRuhe, 'autoRuhe'),
+        switchCard('Ans Trinken erinnern', 'Hebt alle 1–2 Stunden still ein Glas Wasser.', t.trinken, 'trinken')),
     ];
   },
   rauchen() {
@@ -362,6 +400,8 @@ const PAGES = {
     const fmt = (n) => Number(n || 0).toLocaleString('de-DE');
     return [
       el('h1', {}, 'Statistik'),
+      todayCard(state.heute, 'Tagesbilanz'),
+      el('h2', {}, 'Tasten'),
       el('div', { class: 'stats' }, box(fmt(st.heute), 'Tasten heute'), box(fmt(st.gesamt), 'Tasten gesamt'), box(fmt(st.rekord), 'Rekord an einem Tag'), box(st.zeit, 'Zusammen verbracht')),
       el('h2', {}, 'Spielzeit'),
       el('div', { class: 'stats' }, ...st.spiel.map((s) => box(fmt(s.n), s.label))),
@@ -373,7 +413,8 @@ const PAGES = {
       el('h1', {}, 'System & Updates'),
       ...(state.warning ? [el('div', { class: 'card warn' }, txt(state.warning), el('button', { type: 'button', class: 'btn primary', onclick: () => api.action('token') }, 'Beheben'))] : []),
       el('div', { class: 'group' },
-        card(`Claude Desktop Buddy ${state.version}`, state.update,
+        state.updateDone ? card(state.updateDone, null, null) : null,
+        card(`Claude Desktop Buddy ${state.version}`, `${state.update}${state.updateChecked ? ` · zuletzt geprüft um ${state.updateChecked}` : ''}`,
           el('div', { class: 'row' },
             state.updateReady ? el('button', { type: 'button', class: 'btn primary', onclick: () => api.action('update-install') }, 'Neu starten und installieren') : null,
             el('button', { type: 'button', class: 'btn', onclick: () => api.action('update-check') }, 'Nach Updates suchen'))),
@@ -386,11 +427,17 @@ const PAGES = {
       el('h2', {}, 'Hilfe'),
       el('div', { class: 'group' },
         card('Figur zurückholen', 'Auch per Doppelklick aufs Symbol in der Taskleiste.', el('button', { type: 'button', class: 'btn', onclick: () => api.action('reset') }, 'Zurückholen')),
+        reportCard(),
         card('Fehler-Log', null, el('button', { type: 'button', class: 'btn', onclick: () => api.action('log') }, 'Öffnen'))),
     ];
   },
 };
 
+function reportCard() {
+  const note = el('small', { class: 'muted', 'aria-live': 'polite' }, 'Kopiert Version, System und das Ende des Fehler-Logs. Ohne Schlüssel, Fenstertitel oder Ort.');
+  const btn = el('button', { type: 'button', class: 'btn', onclick: () => { api.action('report'); note.textContent = 'Kopiert ✓ – einfach in den Chat einfügen und mir schicken.'; btn.textContent = 'Kopiert ✓'; } }, 'Kopieren');
+  return el('div', { class: 'card' }, el('div', { class: 'txt' }, el('b', {}, 'Fehlerbericht'), note), btn);
+}
 function render() {
   if (!state) return;
   document.querySelectorAll('nav [data-page]').forEach((b) => {
@@ -402,7 +449,7 @@ function render() {
   drawFigure(document.getElementById('meFig'), state.figur, state.slots, 1);
   const main = document.getElementById('main');
   const scroll = main.scrollTop;
-  main.replaceChildren(...PAGES[page]());
+  main.replaceChildren(...PAGES[page]().filter(Boolean)); // leere Stellen (null) nicht als Text zeigen
   main.scrollTop = scroll;
 }
 document.querySelectorAll('nav [data-page]').forEach((b) => b.addEventListener('click', () => {

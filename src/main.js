@@ -1,5 +1,5 @@
 const {
-  app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, nativeImage, session, safeStorage, powerMonitor, nativeTheme,
+  app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, nativeImage, session, safeStorage, powerMonitor, nativeTheme, clipboard,
 } = require('electron');
 const fs = require('fs');
 const os = require('os');
@@ -69,6 +69,11 @@ const DEFAULT_SETTINGS = {
   pcZeit: true, // reagiert auf die Zeit am PC (strecken, gähnen, „Pause?“, nachts Schlafmütze, Tagesbilanz)
   mausReaktionen: true, // erschrickt bei schnell vorbeifliegender Maus, freut sich, wenn sie auf ihr ruht
   bilanzMeldung: false, // Tagesbilanz zusätzlich als Windows-Meldung
+  symbole: true, // Symbole (☕, 🌙 …) statt Sprechblasen mit Text
+  autoRuhe: true, // in Meetings und im Vollbild von selbst ganz still
+  trinken: true, // alle 1–2 Stunden hebt sie still ein Glas Wasser
+  goldTeile: [], // seltene Gold-Varianten schon gesammelter Teile
+  letzteVersion: '', // zuletzt gestartete Version (zeigt „Update hat geklappt“)
   appZeit: { tag: '', pc: 0, cats: {} }, // Sekunden am PC und je Art (für die Tagesbilanz), nur heute
   bilanzTag: '', // an welchem Tag die Tagesbilanz schon gezeigt wurde
   zweiteFigur: null, // zweite Figur daneben (Name der Figur) oder aus
@@ -160,6 +165,7 @@ function loadSettings() {
     abzeichen: { ...saved.abzeichen },
     spielAbzeichen: { ...saved.spielAbzeichen },
     sammlung: Array.isArray(saved.sammlung) ? [...saved.sammlung] : [],
+    goldTeile: Array.isArray(saved.goldTeile) ? saved.goldTeile.filter((k) => typeof k === 'string') : [],
     laufzeitHeute: { ...DEFAULT_SETTINGS.laufzeitHeute, ...saved.laufzeitHeute },
     tage: { ...saved.tage },
     appZeit: { ...DEFAULT_SETTINGS.appZeit, ...saved.appZeit, cats: { ...(saved.appZeit && saved.appZeit.cats) } },
@@ -296,6 +302,7 @@ function createWindow(second = false) {
     sendPower();
     if (weather) w.webContents.send('weather', weather);
     w.webContents.send('claude', claudeActive);
+    if (fokus) w.webContents.send('command', { type: 'fokus', phase: fokus.phase, until: fokus.until, runde: fokus.runde });
   });
   w.on('closed', () => { wideWindows.delete(w); if (second) win2 = null; });
 }
@@ -364,10 +371,10 @@ function updateFullscreen(fullscreen) {
 }
 
 // Was gerade vorne läuft (Code, Video, Musik …) → Figur reagiert; Zeit je Art für die Tagesbilanz
-let appCat = null, appTitle = '', appTick = 0, appZeitDirty = false;
+let appCat = null, appFull = false, appTitle = '', appTick = 0, appZeitDirty = false;
 function updateApp(title, fullscreen) {
   const cat = apps.classify(title, fullscreen);
-  if (cat !== appCat) { appCat = cat; sendAll('app', cat); }
+  if (cat !== appCat || Boolean(fullscreen) !== appFull) { appCat = cat; appFull = Boolean(fullscreen); sendAll('app', cat, appFull); }
   if (title !== appTitle) { appTitle = title; sendAll('app-switch'); } // Fensterwechsel (für „Wo warst du gerade?“)
   // Zeit zählen: nur wenn jemand da ist (weniger als 5 Minuten ohne Maus/Tastatur)
   const now = Date.now(), dt = appTick ? Math.min(30, (now - appTick) / 1000) : 0;
@@ -649,6 +656,10 @@ const petSettings = () => ({
   appReaktionen: settings.appReaktionen !== false,
   pcZeit: settings.pcZeit !== false,
   mausReaktionen: settings.mausReaktionen !== false,
+  symbole: settings.symbole !== false,
+  autoRuhe: settings.autoRuhe !== false,
+  trinken: settings.trinken !== false,
+  goldTeile: settings.goldTeile,
   geschenk: settings.geschenkTag !== dayKey(),
   geschenkGold: settings.geschenkTag !== dayKey() && goldenToday(),
   name: settings.name,
@@ -829,6 +840,10 @@ const ITEMS = [
   ['WIZARD', 'Zauberhut', 'kopf'], ['FLOWERCROWN', 'Blumenkranz', 'kopf'], ['TIARA', 'Diadem ✦', 'kopf', true],
   ['PEARLS', 'Perlenkette', 'hals'], ['LEI', 'Blumenkette', 'hals'],
   ['PENGUIN', 'Mini-Pinguin', 'begleiter'], ['FROG', 'Mini-Frosch', 'begleiter'], ['FISHBOWL', 'Goldfisch im Glas', 'begleiter'], ['RUBBERDUCK', 'Quietscheente', 'begleiter'],
+  // neu in 1.67
+  ['FLYCAP', 'Pilzhut', 'kopf'], ['CHEFHAT', 'Kochmütze', 'kopf'], ['ANTLERS', 'Rentiergeweih', 'kopf'],
+  ['BELLCOLLAR', 'Glöckchen-Halsband', 'hals'],
+  ['OWL', 'Mini-Eule ✦', 'begleiter', true], ['SNAIL', 'Schnecke', 'begleiter'], ['MINISNOWMAN', 'Mini-Schneemann', 'begleiter'],
   // Effekte
   ['GOLDDUST', 'Goldstaub', 'effekt'], ['GLITTER', 'Glitzer-Funkeln', 'effekt'], ['SNOWAROUND', 'Schneeflocken', 'effekt'], ['BREATH', 'Warmer Atem', 'effekt'],
   ['COZYGLOW', 'Kuschel-Schimmer', 'effekt'], ['STARCIRCLE', 'Sternenkreis', 'effekt'], ['BOKEH', 'Lichtkugeln', 'effekt'], ['FROSTFLOOR', 'Frost-Glitzer', 'effekt'],
@@ -860,6 +875,7 @@ function migrateAccessories() {
   if (old && old[2] !== 'kopf') { settings[SLOTS[old[2]]] = old[0]; settings.zubehoer = null; }
 }
 // heute golden? jedes 10. Geschenk sicher, sonst etwa jeder neunte Tag
+const GOLD_CHANCE = 0.06; // etwa jedes 16. Geschenk
 function goldenToday() {
   const day = Math.floor(new Date(`${dayKey()}T12:00`).getTime() / 86400000);
   const missingGold = GOLDEN.some(([k]) => !settings.sammlung.includes(k));
@@ -873,6 +889,21 @@ function openGift(sender) {
   let missing = (golden ? GOLDEN : NORMAL).filter(([k]) => !settings.sammlung.includes(k));
   if (!missing.length) missing = ITEMS.filter(([k]) => !settings.sammlung.includes(k));
   let item = null;
+  // ganz selten (oder wenn schon alles da ist): ein gesammeltes Teil in Gold
+  const goldable = ITEMS.filter(([k, , slot]) => slot !== 'effekt' && k !== 'BED' && settings.sammlung.includes(k) && !settings.goldTeile.includes(k));
+  if (goldable.length && (!missing.length || Math.random() < GOLD_CHANCE)) {
+    const it = goldable[Math.floor(Math.random() * goldable.length)];
+    item = it[0];
+    settings.goldTeile.push(item);
+    settings[SLOTS[it[2]]] = item;
+    saveSettings();
+    log('geschenk gold', item);
+    sender.send('command', { type: 'gift', item, name: `Gold-${accessoryName(item)}`, golden: true, slot: it[2], goldVariant: true });
+    changeMood(12);
+    sendSettings();
+    buildMenu();
+    return;
+  }
   if (missing.length) {
     const it = missing[Math.floor(Math.random() * missing.length)];
     item = it[0];
@@ -1215,6 +1246,35 @@ function timerMenu() {
   ];
 }
 
+// ---------- Fokus-Timer (Pomodoro): 25 Minuten Fokus, 5 Minuten Pause, nach 4 Runden 15 Minuten ----------
+const FOKUS = { arbeit: 25, pause: 5, langePause: 15 };
+let fokus = null; // { phase, until, runde, handle }
+function fokusSend(event) {
+  sendAll('command', fokus ? { type: 'fokus', phase: fokus.phase, until: fokus.until, runde: fokus.runde, event } : { type: 'fokus', phase: null, event });
+}
+function fokusPhase(phase, runde, event) {
+  if (fokus) clearTimeout(fokus.handle);
+  const min = phase === 'arbeit' ? FOKUS.arbeit : runde % 4 === 0 ? FOKUS.langePause : FOKUS.pause;
+  fokus = { phase, runde, until: Date.now() + min * 60000 };
+  fokus.handle = setTimeout(fokusNext, min * 60000);
+  fokusSend(event);
+  buildMenu();
+}
+function fokusNext() {
+  if (!fokus) return;
+  const done = fokus.phase === 'arbeit';
+  const balloon = done ? `Runde ${fokus.runde} geschafft – ${fokus.runde % 4 === 0 ? FOKUS.langePause : FOKUS.pause} Minuten Pause.` : 'Pause vorbei – weiter geht’s.';
+  if (tray && process.platform === 'win32') tray.displayBalloon({ title: 'Fokus-Timer', content: balloon, iconType: 'info' });
+  log('fokus', balloon);
+  if (done) fokusPhase('pause', fokus.runde, 'done');
+  else fokusPhase('arbeit', fokus.runde + 1, 'resume');
+}
+function fokusToggle() {
+  if (fokus) { clearTimeout(fokus.handle); fokus = null; fokusSend('stop'); buildMenu(); return; }
+  fokusPhase('arbeit', 1, 'start');
+}
+const fokusLabel = () => (fokus ? `${fokus.phase === 'arbeit' ? 'Fokus' : 'Pause'} bis ${clock(fokus.until)} · Runde ${fokus.runde}` : '');
+
 // ---------- Menü am Taskleisten-Symbol (Links- und Rechtsklick, auch Rechtsklick auf die Figur) ----------
 let updateStatus = { text: 'Noch nicht geprüft', ready: false, token: null };
 
@@ -1288,6 +1348,7 @@ function buildMenu() {
     { type: 'separator' },
     { label: 'Füttern', click: () => sendAll('command', { type: 'feed' }) },
     { label: ballOn ? 'Ball wegräumen' : 'Ball zum Spielen', click: () => win && win.webContents.send('command', { type: 'ball' }) },
+    { label: fokus ? `${fokusLabel()} – beenden` : 'Fokus-Timer (25 Min.)', click: fokusToggle },
     {
       label: timers.length ? `Erinnerung (nächste um ${clock(timers[0].at)})` : 'Erinnerung / Wecker',
       submenu: timerMenu(),
@@ -1297,6 +1358,7 @@ function buildMenu() {
       click: () => setDnd(dnd ? 0 : 60),
     },
     { type: 'separator' },
+    { label: 'Tagesbilanz ansehen', click: () => openSettings('statistik') },
     { label: 'Einstellungen …', click: openSettings },
     ...(updateStatus.ready ? [{ label: 'Neue Version installieren', click: () => updater.installNow() }] : []),
     { type: 'separator' },
@@ -1352,12 +1414,25 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Ruhiger: neuer Schalter „Wie lebhaft“ (Ruhig, Normal, Lebhaft), Standard ist Ruhig – macht nur ab und zu etwas Kleines (umschauen, zwinkern, gähnen), keine Tänze, Sprünge oder Glühbirne',
-  'Nachdenk-Punkte nur noch kurz, wenn Claude nach vorne kommt, statt die ganze Zeit',
-  'Viel weniger Rechenzeit: fertig gemalte Teile werden zwischengespeichert statt jedes Bild Punkt für Punkt neu gemalt (gemessen rund 60 % weniger)',
-  'Tray-Menü wurde seit 1.65 alle 3 Sekunden neu gebaut – behoben; Tagesbilanz-Minuten werden nur alle 5 Minuten gespeichert',
-  'Bei kleinen Aktionen und beim Tippen 30 statt 60 Bilder pro Sekunde',
+  'Symbole statt Text: statt Sprechblasen zeigt die Figur nur ein kleines Zeichen (☕, 🌙, 💾 …) – abschaltbar unter Verhalten',
+  'Feiner: ruhigeres Atmen, natürlicheres Blinzeln, die Augen wandern sanft zur Maus und schauen sonst geradeaus',
+  'Bitte nicht stören automatisch: in Meetings und im Vollbild ganz still',
+  'Fokus-Timer (25 + 5 Minuten): auf der Startseite oder im Tray-Menü; kleiner Ring zeigt die Zeit, am Ende freut sie sich',
+  'Trinken-Erinnerung: alle 1–2 Stunden hebt sie still ein Glas Wasser',
+  'Tagesbilanz als Karte mit Balken (Start, Statistik, Tray-Menü „Tagesbilanz ansehen“)',
+  '7 neue Teile: Pilzhut, Kochmütze, Rentiergeweih, Glöckchen-Halsband, Mini-Eule ✦, Schnecke, Mini-Schneemann',
+  'Ganz selten bringt das Geschenk ein schon gesammeltes Teil in Gold',
+  'Update-Status: zeigt, wann zuletzt geprüft wurde und dass ein Update geklappt hat',
+  'Fehlerbericht per Klick (System & Updates): kopiert alles Nötige, einfach einfügen und schicken',
 ];
+// Tagesbilanz als Balken: Minuten am PC und je Art (die größten zuerst)
+function todayBars() {
+  const z = settings.appZeit.tag === dayKey() ? settings.appZeit : { pc: 0, cats: {} };
+  const cats = Object.entries(z.cats || {}).filter(([, sec]) => sec >= 60).sort((a, b) => b[1] - a[1])
+    .map(([c, sec]) => ({ key: c, name: apps.NAMES[c] || c, min: Math.round(sec / 60), text: apps.fmtMin(sec / 60) }));
+  return { min: Math.round((z.pc || 0) / 60), text: apps.fmtMin((z.pc || 0) / 60), cats };
+}
+let updateDone = ''; // „Update auf 1.67.0 hat geklappt“ – einmal nach dem ersten Start einer neuen Version
 function settingsState() {
   const z = settings.zaehler;
   const owned = new Set(settings.sammlung);
@@ -1367,7 +1442,7 @@ function settingsState() {
     groesse: settings.groesse, farbe: settings.farbe, farbe2: settings.farbe2,
     neu: settings.gesehenVersion === app.getVersion() ? [] : CHANGELOG,
     slots: Object.fromEntries(Object.entries(SLOTS).map(([slot, key]) => [slot, settings[key] || null])),
-    items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]) })),
+    items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]), gold: settings.goldTeile.includes(it[0]) })),
     neuestes: settings.sammlung[settings.sammlung.length - 1] || null, // zuletzt bekommenes Teil (fürs „Neu“ im Album)
     figures: ORDER.map((id) => ({ id, name: CHARACTERS[id].name })),
     colors: COLORS.map(([key, label]) => ({ key, label })),
@@ -1384,6 +1459,9 @@ function settingsState() {
       spiel: Object.entries(PLAY_STATS).map(([k, st]) => ({ label: st.label, n: settings.spielzeit[k] || 0 })),
     },
     version: app.getVersion(), update: updateStatus.text, updateReady: Boolean(updateStatus.ready), hasToken: Boolean(getToken()),
+    updateChecked: updateStatus.checkedAt ? clock(updateStatus.checkedAt) : '', updateBusy: Boolean(updateStatus.busy), updateDone,
+    fokus: fokus ? { phase: fokus.phase, bis: clock(fokus.until), runde: fokus.runde, until: fokus.until } : null,
+    heute: todayBars(),
     warning: tokenWarning() || '',
     mood: settings.launeAn ? `${moodWord(settings.laune)} (${Math.round(settings.laune)} %)` : '',
     ballOn,
@@ -1395,7 +1473,7 @@ function settingsState() {
 function pushSettingsState() {
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('cfg:state', settingsState());
 }
-const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild', 'appReaktionen', 'pcZeit', 'mausReaktionen', 'bilanzMeldung'];
+const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild', 'appReaktionen', 'pcZeit', 'mausReaktionen', 'bilanzMeldung', 'symbole', 'autoRuhe', 'trinken'];
 const EXTRA_BOOLS = ['weihnachten', 'silvester', 'ostern', 'halloween', 'winterschnee', 'geburtstag', 'wetter', 'temperatur'];
 async function setFromSettings(key, value) {
   if (key === 'figur') setFigur(String(value));
@@ -1467,6 +1545,22 @@ async function setFromSettings(key, value) {
   return null;
 }
 let schnickLast = '';
+// Fehlerbericht: Version, System, wichtige Einstellungen und das Ende des Fehler-Logs in die Zwischenablage
+// (keine Schlüssel, keine Fenstertitel, kein Ort)
+function copyReport() {
+  let tail = '';
+  try { tail = fs.readFileSync(logPath(), 'utf8').split('\n').slice(-80).join('\n'); } catch { tail = '(kein Log)'; }
+  tail = tail.replace(/(Bearer |token[=: ]+)[A-Za-z0-9_\-.]+/gi, '$1***');
+  const os = require('os');
+  const text = [
+    `Claude Desktop Buddy ${app.getVersion()} · Electron ${process.versions.electron} · ${process.platform} ${os.release()} · ${app.isPackaged ? 'installiert' : 'Entwicklung'}`,
+    `Figur ${settings.figur} · Größe ${settings.groesse} · Energiesparen ${settings.energiesparen} · lebhaft ${settings.lebhaft} · Update: ${updateStatus.text}`,
+    `Speicher ${Math.round(process.memoryUsage().rss / 1048576)} MB · läuft seit ${Math.round(process.uptime() / 60)} min`,
+    '', '--- Fehler-Log (Ende) ---', tail,
+  ].join('\n');
+  clipboard.writeText(text);
+  log('fehlerbericht kopiert');
+}
 function settingsAction(name) {
   if (name === 'hoop' && win) win.webContents.send('command', { type: 'hoop' });
   if (name === 'feed') sendAll('command', { type: 'feed' });
@@ -1482,6 +1576,8 @@ function settingsAction(name) {
   if (name === 'preview-extras') sendAll('command', 'preview-extras');
   if (name === 'weather') refreshWeather();
   if (name === 'recap') showRecap();
+  if (name === 'fokus') fokusToggle();
+  if (name === 'report') copyReport();
 }
 function setupSettingsIpc() {
   const fromSettings = (e) => settingsWin && !settingsWin.isDestroyed() && e.sender === settingsWin.webContents;
@@ -1530,6 +1626,9 @@ if (!app.requestSingleInstanceLock()) {
       log,
       onStatus: (st) => { updateStatus = st; buildMenu(); },
     });
+    // nach einem Update einmal zeigen, dass es geklappt hat
+    if (settings.letzteVersion && settings.letzteVersion !== app.getVersion()) updateDone = `Update von ${settings.letzteVersion} auf ${app.getVersion()} hat geklappt ✓`;
+    if (settings.letzteVersion !== app.getVersion()) { settings.letzteVersion = app.getVersion(); saveSettings(); }
     log('start', `version ${app.getVersion()}`, `electron ${process.versions.electron}`, process.platform, require('os').release());
 
     // Selbsttest: DUCK_SELFTEST=<datei.png> speichert nach 3 s ein Bild des Fensters und beendet

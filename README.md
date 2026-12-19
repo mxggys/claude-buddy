@@ -7,6 +7,18 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.67
+- Symbole statt Text: statt Sprechblasen zeigt die Figur nur ein kleines Zeichen (☕, 🌙, 💾 …), abschaltbar unter Verhalten.
+- Feiner: ruhigeres Atmen, natürlicheres Blinzeln, die Augen wandern sanft zur Maus und schauen sonst geradeaus.
+- Bitte nicht stören automatisch: in Meetings und im Vollbild ganz still.
+- Fokus-Timer (25 + 5 Minuten, nach 4 Runden 15): Startseite oder Tray-Menü; kleiner Ring zeigt die Zeit.
+- Trinken-Erinnerung: alle 1–2 Stunden hebt sie still ein Glas Wasser.
+- Tagesbilanz als Karte mit Balken (Start, Statistik, Tray-Menü).
+- 7 neue Teile: Pilzhut, Kochmütze, Rentiergeweih, Glöckchen-Halsband, Mini-Eule ✦, Schnecke, Mini-Schneemann.
+- Ganz selten bringt das Geschenk ein schon gesammeltes Teil in Gold.
+- Update-Status mit „zuletzt geprüft“ und „Update hat geklappt“.
+- Fehlerbericht per Klick (System & Updates).
+
 ## Version 1.66
 - Ruhiger: neuer Schalter „Wie lebhaft“ (Ruhig, Normal, Lebhaft), Standard ist Ruhig – macht nur ab und zu etwas Kleines (umschauen, zwinkern, gähnen), keine Tänze, Sprünge oder Glühbirne.
 - Nachdenk-Punkte nur noch kurz, wenn Claude nach vorne kommt, statt die ganze Zeit.

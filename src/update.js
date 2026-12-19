@@ -30,8 +30,9 @@ function setupUpdater({ getToken, onStatus, log }) {
   let autoUpdater = null;
   let status = { text: 'Noch nicht geprüft', ready: false, token: null };
   let tokenState = { problem: null };
+  let checkedAt = 0;
   const report = (text, extra = {}) => {
-    status = { text, ready: false, token: tokenState, ...extra };
+    status = { text, ready: false, token: tokenState, checkedAt, busy: /…/.test(text), ...extra };
     onStatus(status);
     log('update', text);
   };
@@ -58,6 +59,7 @@ function setupUpdater({ getToken, onStatus, log }) {
   }
 
   async function check() {
+    checkedAt = Date.now();
     const token = (getToken() || '').trim();
     if (!token) { tokenState = { problem: 'missing' }; return report('Kein Update-Schlüssel eingetragen.'); }
     tokenState = await checkToken(token);
