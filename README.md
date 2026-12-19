@@ -7,6 +7,13 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.65
+- Reagiert aufs Programm im Vordergrund: Brille beim Coden, Lesebrille und Stift im Büro, Popcorn bei Videos, wippt mit Noten bei Musik, Controller beim Spielen („Gewonnen?“ danach), „…“-Blase im Chat, in Meetings leise und winkt nur, winkt Claude zu.
+- Reagiert auf die Zeit am PC: streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“; nach Mitternacht Schlafmütze und „Ab ins Bett!“; ab 20 Uhr eine kurze Tagesbilanz (auf Wunsch auch als Meldung).
+- Maus: erschrickt, wenn sie schnell vorbeisaust, freut sich mit Herz, wenn sie kurz auf ihr ruht; bei sehr häufigem Fensterwechsel „Wo warst du gerade?“.
+- „Commit nicht vergessen!“ nach langem Coden.
+- Alles einzeln abschaltbar unter Verhalten → Reagiert auf dich; das Programm wird nur am Fenstertitel erkannt, gespeichert werden nur die Minuten je Art für die Tagesbilanz von heute.
+
 ## Version 1.64
 - 9 neue Teile: Zauberhut, Blumenkranz, Diadem ✦, Perlenkette, Blumenkette, Mini-Pinguin, Mini-Frosch, Goldfisch im Glas, Quietscheente.
 - Geschenk auspacken: das Teil springt groß aus dem Päckchen, mit Lichtstrahlen, Schein und Funken (golden bei seltenen Teilen); Päckchen wieder in den richtigen Farben.

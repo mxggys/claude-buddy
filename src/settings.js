@@ -315,6 +315,12 @@ const PAGES = {
         switchCard('Mund bewegt sich mit Mikrofon', state.energiesparen === 3 ? 'Im Energiesparmodus Hart aus.' : 'Spricht mit, wenn du redest.', t.mikrofon, 'mikrofon'),
         switchCard('Pausen-Erinnerung', 'Nach 60 Minuten Tippen am Stück.', t.pausen, 'pausen'),
         switchCard('Laune', 'Füttern, Streicheln und Spielen machen fröhlich, Ignorieren traurig.', t.launeAn, 'launeAn')),
+      el('h2', {}, 'Reagiert auf dich'),
+      el('div', { class: 'group' },
+        switchCard('Je nach Programm', 'Brille beim Coden und im Büro, Popcorn bei Videos, wippt bei Musik, Controller beim Spielen, leise in Meetings. Erkennt das Programm nur am Fenstertitel, nichts wird gespeichert.', t.appReaktionen, 'appReaktionen'),
+        switchCard('Zeit am PC', 'Streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“. Nachts Schlafmütze. Ab 20 Uhr eine kurze Tagesbilanz.', t.pcZeit, 'pcZeit'),
+        switchCard('Tagesbilanz auch als Meldung', 'Zeigt die Tagesbilanz zusätzlich als Windows-Meldung.', t.bilanzMeldung, 'bilanzMeldung'),
+        switchCard('Maus', 'Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.', t.mausReaktionen, 'mausReaktionen')),
     ];
   },
   rauchen() {

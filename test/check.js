@@ -138,5 +138,18 @@ test('Fein gezeichnete Teile entpacken zu sauberen Rechtecken in 2- und 3-facher
   }
 });
 
+test('Programme werden am Fenstertitel erkannt, Tagesbilanz stimmt', () => {
+  const A = require('../src/apps.js');
+  const cases = {
+    'main.js - cb - Visual Studio Code': 'code', 'Lofi Mix - YouTube - Google Chrome': 'video', 'Spotify Premium': 'musik',
+    'Discord | #allgemein': 'chat', 'Mappe1 - Excel': 'office', 'Claude': 'claude', 'Neuer Tab - Google Chrome': 'browser',
+    'Microsoft Teams': 'meeting', 'Steam': 'spiel', 'Explorer': null, 'Claude Desktop Buddy – Einstellungen': null,
+  };
+  for (const [title, cat] of Object.entries(cases)) assert.strictEqual(A.classify(title), cat, title);
+  assert.strictEqual(A.classify('Elden Ring', true), 'spiel', 'unbekanntes Vollbild = Spiel');
+  assert.strictEqual(A.summary({ pc: 5 * 3600, cats: { code: 7200, musik: 2400, chat: 60 } }), 'Heute 5 h am PC: 2 h Code, 40 min Musik');
+  assert.strictEqual(A.summary({ pc: 300, cats: {} }), null, 'unter 10 Minuten keine Bilanz');
+});
+
 console.log(`${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

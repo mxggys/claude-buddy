@@ -690,6 +690,7 @@ function paintFigure(t) {
   }
   if (medalUntil > t) paint(CHAR.props.MEDAL, ANCHORS.idea[0], ANCHORS.idea[1] + Math.round(Math.sin(t / 200)), flip);
   if ((extras.ostern !== false && isEaster()) || previewPhase(t) === 'easter') paint(CHAR.props.EGG, -7 * PM, HEIGHT - 6 * PM, flip);
+  drawAppProps(t, flip, frame);
   drawSweat(t, flip);
   daylight(t, flip);
 }
@@ -1145,6 +1146,7 @@ function activeHat(t) {
   if (extras.ostern !== false && isEaster()) return 'EARS';
   if (extras.halloween !== false && isHalloween()) return 'PUMPKIN';
   if (duck.state === 'sleep' && late()) return 'NIGHTCAP'; // nachts mit Schlafmütze
+  if (pcReact && lateNight()) return 'NIGHTCAP'; // nach Mitternacht auch wach mit Schlafmütze
   return null;
 }
 let nextConfetti = 0;
@@ -1508,6 +1510,99 @@ function micMouth() {
   return 0;
 }
 
+// ---------- Reagiert auf Programme und Zeit am PC ----------
+// appCat kommt aus main.js (Fenstertitel → code, video, musik, spiel, chat, meeting, office, browser, claude)
+let appCat = null, appSince = 0, appReact = true, pcReact = true, mouseReact = true;
+const appSwitches = [];
+const appState = { commitAt: 0, stretched: false, yawnAt: 0, pauseAt: 0, bedAt: 0, beat: -1, scratchAt: 0, lookAt: 0 };
+const lateNight = () => hour() < 5; // nach Mitternacht
+const quietNow = () => appReact && appCat === 'meeting'; // in Meetings keine Sprechblasen
+function setApp(cat) {
+  const t = now(), prev = appCat;
+  appCat = cat;
+  if (appReact && duck.state !== 'sleep' && !dnd()) {
+    if (prev === 'spiel' && cat !== 'spiel' && t - appSince > 5 * 60 * 1000) { react('cheer', t); say('Gewonnen? 🏆', 2600); }
+    else if ((cat === 'meeting' || cat === 'claude') && prev !== cat) {
+      startAction(CHAR.front ? 'wave' : 'hop', t); // winkt (in Meetings nur das, ganz leise)
+      if (cat === 'claude') spawn('heart', duck.x + DW * 0.5, duck.y + DH * 0.1);
+    }
+  }
+  appSince = t;
+  kick();
+}
+function onAppSwitch() {
+  const t = now();
+  appSwitches.push(t);
+  while (appSwitches.length && t - appSwitches[0] > 60 * 1000) appSwitches.shift();
+  // sehr oft hin und her gewechselt: kratzt sich am Kopf
+  if (appReact && appSwitches.length >= 10 && t > appState.scratchAt && duck.state !== 'sleep' && !dnd()) {
+    appState.scratchAt = t + 10 * 60 * 1000;
+    startAction('look', t);
+    say('Wo warst du gerade? 🤔', 2400);
+  }
+}
+function updateAppLife(dt, t) {
+  if (dnd() || duck.state === 'sleep' || duck.dragging) return;
+  // Zeiger ruht kurz auf der Figur: freut sich mit einem Herz
+  if (mouseReact && hoverSince && t - hoverSince > 2000 && t > mouseFx.heartAt) {
+    mouseFx.heartAt = t + 30 * 1000;
+    duck.happyUntil = t + 1500;
+    spawn('heart', duck.x + DW * 0.5, duck.y + DH * 0.1);
+  }
+  const busy = duck.action && acting(t);
+  if (appReact) {
+    if (appCat === 'code' && t - appSince > 45 * 60 * 1000 && t > appState.commitAt) { appState.commitAt = t + 40 * 60 * 1000; say('Commit nicht vergessen! 💾', 3000); }
+    if (appCat === 'musik') {
+      const beat = Math.floor(t / 520); // wippt im Takt
+      if (beat !== appState.beat) { appState.beat = beat; if (!busy && duck.onGround) squash(1.05, 0.95, 170); }
+    }
+    if ((appCat === 'browser' || appCat === 'video') && !busy && t > appState.lookAt) { appState.lookAt = t + rand(40000, 90000); startAction('look', t); }
+  }
+  if (pcReact && work.start) {
+    const on = t - work.start; // so lange wird schon am Stück gearbeitet (neue Phase nach 5 min ohne Tippen)
+    if (on < 60 * 1000) appState.stretched = false;
+    if (on > 60 * 60 * 1000 && !appState.stretched && !busy) { appState.stretched = true; startAction('stretch', t); }
+    if (on > 2 * 3600 * 1000 && t > appState.yawnAt && !busy) { appState.yawnAt = t + 12 * 60 * 1000; startAction('yawn', t); }
+    if (on > 3 * 3600 * 1000 && t > appState.pauseAt) { appState.pauseAt = t + 15 * 60 * 1000; say('Pause? ☕', 4000); }
+  }
+  if (pcReact && lateNight() && t > appState.bedAt && t - duck.lastKeyAt < 60 * 1000) { appState.bedAt = t + 30 * 60 * 1000; if (!busy) startAction('yawn', t); say('Ab ins Bett! 🌙', 3500); }
+}
+// Brille über den Augen (dunkel beim Coden, goldene Lesebrille im Büro)
+function drawSpecs(flip, eyeDy, rim) {
+  const ew = EYE.pattern[0].length, eh = EYE.pattern.length;
+  const xs = EYE.positions.map(([x]) => x), y0 = EYE.positions[0][1] + eyeDy - 1;
+  const put = (x, y, c) => { sctx.fillStyle = c; sctx.fillRect(PAD + (flip ? WIDTH - 1 - x : x), PAD + y, 1, 1); };
+  const th = Math.max(1, Math.round(PM / 2)), gap = Math.max(1, Math.round(PM / 2)); // Rahmen mit Abstand zum Auge, damit man ihn sieht
+  const top = y0 + 1 - gap - th, bot = y0 + eh + gap; // oberste / unterste Rahmenzeile
+  for (const ex of xs) {
+    const l = ex - gap - th, r = ex + ew + gap; // linke / rechte Rahmenspalte
+    for (let y = top + th; y < bot + 1; y++) for (let x = l + th; x < r; x++) put(x, y, 'rgba(200, 230, 255, 0.22)'); // Glas
+    for (let x = l; x < r + th; x++) for (let k = 0; k < th; k++) { put(x, top + k, rim); put(x, bot + k, rim); }
+    for (let y = top; y < bot + th; y++) for (let k = 0; k < th; k++) { put(l + k, y, rim); put(r + k, y, rim); }
+    put(l + th, top + th, 'rgba(255, 255, 255, 0.8)'); // Glanz
+  }
+  const a = Math.min(...xs) + ew + gap + th, b = Math.max(...xs) - gap - th - 1;
+  for (let x = a; x <= b; x++) for (let k = 0; k < th; k++) put(x, top + Math.round((bot - top) / 2) + k, rim); // Steg
+}
+function drawAppProps(t, flip, frame) {
+  if (!appReact || duck.state === 'sleep' || hardSave()) return;
+  const offY = frame.eyeDy || 0;
+  if ((appCat === 'code' || appCat === 'office') && accessory !== 'SPIEGELBRILLE' && !sunny()) drawSpecs(flip, offY, appCat === 'code' ? '#22242c' : '#b8862a');
+  const mug = ANCHORS.mug || [-9, Math.round(HEIGHT * 0.45)];
+  if (!handItem && !(duck.action && acting(t))) {
+    if (appCat === 'video' && CHAR.props.POPCORN) paint(CHAR.props.POPCORN, mug[0] + PM, mug[1] + 2 * PM, flip);
+    if (appCat === 'spiel' && CHAR.props.CONTROLLER) paint(CHAR.props.CONTROLLER, mug[0], mug[1] + 3 * PM, flip);
+    if (appCat === 'office') paint(upscale(lit(['....b', '...j.', '..j..', '.j...', 'k....'])), mug[0] + 3 * PM, mug[1] + PM, flip);
+  }
+  if (appCat === 'musik' && ANCHORS.idea) {
+    // zwei Noten steigen auf
+    for (let i = 0; i < 2; i++) {
+      const k = ((t / 2200) + i * 0.5) % 1;
+      paint(upscale(lit(['..kk', '..k.', '..k.', 'kkk.', 'kk..'])), ANCHORS.idea[0] + (i ? 7 : -5) * PM + Math.round(Math.sin(k * 6) * PM), ANCHORS.idea[1] + Math.round((1 - k) * 6 * PM), flip);
+    }
+  }
+  if (appCat === 'chat' && isTyping(t) && ANCHORS.idea) paint(upscale(lit(['.aaaaaaa.', 'aakakakaa', '.aaaaaaa.', '..aa.....'])), ANCHORS.idea[0] - 2 * PM, ANCHORS.idea[1] + 2 * PM, flip);
+}
 // ---------- Tageszeit-Licht ----------
 // morgens leicht golden, abends warm, nachts kühl und etwas dunkler (sanfte Übergänge, tagsüber nichts)
 function daylightTint() {
@@ -1861,6 +1956,7 @@ function update(dt, t) {
   updatePounce(dt, t);
   updateReturnHome(t);
   updatePause(t);
+  updateAppLife(dt, t);
   updateWalk(dt, t);
   updateFun(dt, t);
   if (duck.sliding) { updateSlide(dt, t); return; }
@@ -3212,7 +3308,7 @@ function drawGlow(t) {
 }
 let labelText = '';
 let labelUntil = 0;
-function say(text, ms = 2500) { labelText = text; labelUntil = now() + ms; }
+function say(text, ms = 2500) { if (quietNow() && !/^Heute /.test(text)) return; labelText = text; labelUntil = now() + ms; } // in Meetings still
 function drawNameTag(t) {
   const saying = labelUntil > t;
   const petNameShown = saying ? labelText : petName;
@@ -3821,6 +3917,7 @@ function applyAppSettings(s) {
   sitOnWindows = Boolean(s.aufFenstern);
   walking = Boolean(s.laufen);
   windowJumps = Boolean(s.fensterSpringen) && !SECOND;
+  appReact = s.appReaktionen !== false; pcReact = s.pcZeit !== false; mouseReact = s.mausReaktionen !== false;
   if (SECOND) sitOnWindows = false; // nur die Haupt-Figur setzt sich auf Fenster
   twoPets = Boolean(s.zweiteFigur);
   pauses = s.pausen !== false && !SECOND; // eine Erinnerung reicht
@@ -3924,7 +4021,20 @@ function rubPet(dist) {
   kick();
 }
 
+// Maus: schnell an der Figur vorbeigesaust → erschrickt (höchstens alle 2 Minuten)
+const mouseFx = { at: 0, x: -1, y: -1, startleAt: 0, heartAt: 0 };
+function mouseReactions(x, y) {
+  const t = now();
+  if (mouseReact && mouseFx.x >= 0 && !dnd() && !duck.dragging && duck.state !== 'sleep' && t > mouseFx.startleAt) {
+    const dt = Math.max(1, t - mouseFx.at), dist = Math.hypot(x - mouseFx.x, y - mouseFx.y);
+    const cx = duck.x + DW / 2, cy = duck.y + DH / 2;
+    const near = Math.hypot(x - cx, y - cy) < Math.max(DW, DH) * 1.1 && !overDuck(x, y);
+    if (near && dist / dt > 4 && dist > 60) { mouseFx.startleAt = t + 2 * 60 * 1000; react('startle', t); }
+  }
+  mouseFx.at = t; mouseFx.x = x; mouseFx.y = y;
+}
 function moveCursor(x, y) {
+  mouseReactions(x, y);
   trackCircle(x, y);
   checkTickle(x, y);
   if (rightHeld && !dnd() && overDuck(x, y) && cursor.x >= 0) rubPet(Math.abs(x - cursor.x) + Math.abs(y - cursor.y));
@@ -4261,6 +4371,9 @@ if (bridge) {
   bridge.onPower((battery) => { onBattery = battery; });
   bridge.onWeather((w) => { weather = w; kick(); });
   bridge.onClaude((active) => { claudeActive = active; kick(); });
+  if (bridge.onApp) bridge.onApp(setApp);
+  if (bridge.onAppSwitch) bridge.onAppSwitch(onAppSwitch);
+  if (bridge.onSummary) bridge.onSummary((text) => { if (pcReact) { say(text, 7000); startAction(CHAR.front ? 'wave' : 'hop', now()); } });
   bridge.onCursor(({ x, y }) => moveCursor(x, y));
   bridge.onSettings((s) => {
     setMic(s.mikrofon && energyLevel(s.energiesparen) < 3);
@@ -4314,7 +4427,7 @@ if (bridge) {
     ring, celebrateRecord, onWindowMove, feed, toggleBall, ball, celebrateBadge, downloadDone, onFriend,
     showPause() { work.start = 1; work.nextAt = 0; duck.lastKeyAt = performance.now(); updatePause(performance.now()); },
     setMood(v) { moodValue = v; }, pounceNow() { pounceCooldown = 0; },
-    desktopFile, snow, openGift,
+    desktopFile, snow, openGift, setApp, appSwitch: onAppSwitch, work,
     setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; },
     get giftReady() { return giftReady; }, giftBox, overGift, overDuck, get size() { return { W, H, DW, DH, SCALE, PM, VW, VH }; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },
     startHoop, hoop, playRps,

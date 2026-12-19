@@ -8,6 +8,7 @@ const { startWatching, loadWin32 } = require('./watcher');
 const { CHARACTERS, ORDER } = require('./sprites');
 const { setupUpdater } = require('./update');
 const weatherApi = require('./weather');
+const apps = require('./apps');
 
 // Durchsichtige Fenster werden mit manchen Grafiktreibern unsichtbar oder schwarz.
 // Ohne Grafikbeschleunigung belastet die App außerdem die GPU gar nicht.
@@ -63,6 +64,12 @@ const DEFAULT_SETTINGS = {
   schnick: { du: 0, buddy: 0, gleich: 0 }, // Schere, Stein, Papier: Spielstand
   fensterSpringen: false, // springt ab und zu auf das Fenster, in dem du gerade arbeitest
   pausen: true, // nach 60 Minuten Tippen am Stück an eine Pause erinnern
+  appReaktionen: true, // reagiert auf das Programm im Vordergrund (Code, Videos, Musik, Spiele, Chat, Office, Claude)
+  pcZeit: true, // reagiert auf die Zeit am PC (strecken, gähnen, „Pause?“, nachts Schlafmütze, Tagesbilanz)
+  mausReaktionen: true, // erschrickt bei schnell vorbeifliegender Maus, freut sich, wenn sie auf ihr ruht
+  bilanzMeldung: false, // Tagesbilanz zusätzlich als Windows-Meldung
+  appZeit: { tag: '', pc: 0, cats: {} }, // Sekunden am PC und je Art (für die Tagesbilanz), nur heute
+  bilanzTag: '', // an welchem Tag die Tagesbilanz schon gezeigt wurde
   zweiteFigur: null, // zweite Figur daneben (Name der Figur) oder aus
   home2X: null, // Stammplatz der zweiten Figur
   launeAn: true, // Laune: Füttern, Streicheln, Spielen machen fröhlich, Ignorieren traurig
@@ -154,6 +161,7 @@ function loadSettings() {
     sammlung: Array.isArray(saved.sammlung) ? [...saved.sammlung] : [],
     laufzeitHeute: { ...DEFAULT_SETTINGS.laufzeitHeute, ...saved.laufzeitHeute },
     tage: { ...saved.tage },
+    appZeit: { ...DEFAULT_SETTINGS.appZeit, ...saved.appZeit, cats: { ...(saved.appZeit && saved.appZeit.cats) } },
   };
   if ((settings.version || 1) < 2) settings.mikrofon = false; // war früher standardmäßig an
   for (const key of REMOVED_KEYS) delete settings[key];
@@ -354,6 +362,36 @@ function updateFullscreen(fullscreen) {
   for (const w of pets()) { if (hide) w.hide(); else w.showInactive(); }
 }
 
+// Was gerade vorne läuft (Code, Video, Musik …) → Figur reagiert; Zeit je Art für die Tagesbilanz
+let appCat = null, appTitle = '', appTick = 0;
+function updateApp(title, fullscreen) {
+  const cat = apps.classify(title, fullscreen);
+  if (cat !== appCat) { appCat = cat; sendAll('app', cat); }
+  if (title !== appTitle) { appTitle = title; sendAll('app-switch'); } // Fensterwechsel (für „Wo warst du gerade?“)
+  // Zeit zählen: nur wenn jemand da ist (weniger als 5 Minuten ohne Maus/Tastatur)
+  const now = Date.now(), dt = appTick ? Math.min(30, (now - appTick) / 1000) : 0;
+  appTick = now;
+  let idle = 0;
+  try { idle = powerMonitor.getSystemIdleTime(); } catch { /* egal */ }
+  if (idle < 300 && dt > 0) {
+    const z = settings.appZeit;
+    if (z.tag !== dayKey()) { z.tag = dayKey(); z.pc = 0; z.cats = {}; }
+    z.pc += dt;
+    if (cat) z.cats[cat] = (z.cats[cat] || 0) + dt;
+    counterDirty = true;
+  }
+  // Tagesbilanz ab 20 Uhr, einmal am Tag
+  if (settings.pcZeit !== false && new Date().getHours() >= 20 && settings.bilanzTag !== dayKey()) {
+    const text = apps.summary(settings.appZeit.tag === dayKey() ? settings.appZeit : null);
+    if (text) {
+      settings.bilanzTag = dayKey();
+      saveSettings();
+      sendAll('summary', text);
+      if (settings.bilanzMeldung && tray && process.platform === 'win32') tray.displayBalloon({ title: 'Tagesbilanz', content: text, iconType: 'info' });
+    }
+  }
+}
+
 // Mini-Claude merkt, wenn ein Claude-Fenster vorne ist (Desktop-App oder claude.ai im Browser)
 let claudeActive = false;
 function updateClaude(title) {
@@ -492,6 +530,7 @@ function startWatchers() {
       if (!win) return;
       updateFullscreen(fullscreen);
       updateClaude(title);
+      updateApp(title, fullscreen);
       // „Nicht stören“ ist abgelaufen
       if (settings.nichtStoerenBis && Date.now() > settings.nichtStoerenBis) {
         settings.nichtStoerenBis = 0;
@@ -604,6 +643,9 @@ const petSettings = () => ({
   zubehoerHand: settings.zubehoerHand,
   zubehoerHals: settings.zubehoerHals,
   fangen: settings.fangen,
+  appReaktionen: settings.appReaktionen !== false,
+  pcZeit: settings.pcZeit !== false,
+  mausReaktionen: settings.mausReaktionen !== false,
   geschenk: settings.geschenkTag !== dayKey(),
   geschenkGold: settings.geschenkTag !== dayKey() && goldenToday(),
   name: settings.name,
@@ -1307,13 +1349,11 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  '9 neue Teile: Zauberhut, Blumenkranz, Diadem ✦, Perlenkette, Blumenkette, Mini-Pinguin, Mini-Frosch, Goldfisch im Glas, Quietscheente',
-  'Geschenk auspacken: das Teil springt groß aus dem Päckchen, mit Lichtstrahlen, Schein und Funken (golden bei seltenen Teilen); Päckchen wieder in den richtigen Farben',
-  'Begleiter machen mit: hüpfen beim Jubeln, schlafen mit ein (Katze, Capybara, neue Tiere), Capybara gähnt ab und zu, der Teddy kippt um',
-  'Licht nach Tageszeit: morgens leicht golden, abends warm, nachts kühler; nachts steht eine kleine Lampe am Bett',
-  'Reaktionen aufs Arbeiten: Schweißtropfen bei sehr schnellem Tippen, Freude nach langer Pause („Da bist du ja wieder!“)',
-  'Dunkler Modus der Einstellungen durchgesehen: fehlende Teile gut erkennbar, Goldrahmen und Balken angepasst',
-  'Schnellerer Start: die fein gezeichneten Teile sind gepackt (Datei rund 64 KB kleiner) und werden erst bei Bedarf entpackt',
+  'Reagiert aufs Programm im Vordergrund: Brille beim Coden, Lesebrille und Stift im Büro, Popcorn bei Videos, wippt mit Noten bei Musik, Controller beim Spielen („Gewonnen?“ danach), „…“-Blase im Chat, in Meetings leise und winkt nur, winkt Claude zu',
+  'Reagiert auf die Zeit am PC: streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“; nach Mitternacht Schlafmütze und „Ab ins Bett!“; ab 20 Uhr eine kurze Tagesbilanz (auf Wunsch auch als Meldung)',
+  'Maus: erschrickt, wenn sie schnell vorbeisaust, freut sich mit Herz, wenn sie kurz auf ihr ruht; bei sehr häufigem Fensterwechsel „Wo warst du gerade?“',
+  '„Commit nicht vergessen!“ nach langem Coden',
+  'Alles einzeln abschaltbar unter Verhalten → Reagiert auf dich; das Programm wird nur am Fenstertitel erkannt, gespeichert werden nur die Minuten je Art für die Tagesbilanz von heute',
 ];
 function settingsState() {
   const z = settings.zaehler;
@@ -1351,7 +1391,7 @@ function settingsState() {
 function pushSettingsState() {
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('cfg:state', settingsState());
 }
-const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild'];
+const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild', 'appReaktionen', 'pcZeit', 'mausReaktionen', 'bilanzMeldung'];
 const EXTRA_BOOLS = ['weihnachten', 'silvester', 'ostern', 'halloween', 'winterschnee', 'geburtstag', 'wetter', 'temperatur'];
 async function setFromSettings(key, value) {
   if (key === 'figur') setFigur(String(value));
