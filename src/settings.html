@@ -85,6 +85,13 @@ button.tile:active { transform: translateY(0); box-shadow: none; }
 .badge { position: absolute; top: 4px; left: 5px; font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 8px; background: #e8463c; color: #fff; }
 .progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
 .progress i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #f2c14e, #e89a40); }
+/* dunkler Modus: fehlende Teile hell genug zum Erkennen, Schatten und Gold passend */
+@media (prefers-color-scheme: dark) {
+  .tile.missing canvas.shadow { filter: grayscale(1) brightness(1.5); opacity: .35; }
+  button.tile:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
+  .tile.gold { border-color: #b8902e; background: linear-gradient(160deg, rgba(242, 193, 78, .12), transparent 55%), var(--card); }
+  .progress { background: #3a3a3a; }
+}
 @media (prefers-reduced-motion: reduce) { .tile { transition: none; } button.tile:hover { transform: none; } }
 .tile[aria-pressed="true"] { border: 2px solid var(--accent); padding: 9px 5px 7px; }
 .tile canvas { width: 72px; height: 52px; image-rendering: pixelated; object-fit: contain; }
@@ -115,10 +122,6 @@ nav .quit { margin-top: auto; }
 .tile.missing canvas.shadow { filter: grayscale(1) brightness(.55); opacity: .55; }
 .tile.missing { opacity: .9; }
 .tile.missing:disabled { cursor: default; opacity: .6; }
-.tasks { display: grid; gap: 8px; margin-top: 8px; }
-.task { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: #00000008; overflow: hidden; }
-.task i { position: absolute; left: 0; bottom: 0; height: 3px; background: #2fa35a; }
-.task.done span:first-child { color: #2f7d46; font-weight: 600; }
 </style>
 </head>
 <body>

@@ -780,6 +780,10 @@ const ITEMS = [
   ['CAPY', 'Capybara', 'begleiter'],
   ['ASHTRAY', 'Aschenbecher', 'begleiter'], ['SHISHA', 'Mini-Shisha', 'begleiter'], ['BONG', 'Mini-Bong', 'begleiter'], ['ENERGYCAN', 'Energydose', 'begleiter'],
   ['SNUSCAN', 'Snus-Dose', 'begleiter'], ['CIGPACK', 'Kippenschachtel', 'begleiter'], ['ZIPPO', 'Sturmfeuerzeug', 'begleiter'],
+  // neu in 1.64
+  ['WIZARD', 'Zauberhut', 'kopf'], ['FLOWERCROWN', 'Blumenkranz', 'kopf'], ['TIARA', 'Diadem ✦', 'kopf', true],
+  ['PEARLS', 'Perlenkette', 'hals'], ['LEI', 'Blumenkette', 'hals'],
+  ['PENGUIN', 'Mini-Pinguin', 'begleiter'], ['FROG', 'Mini-Frosch', 'begleiter'], ['FISHBOWL', 'Goldfisch im Glas', 'begleiter'], ['RUBBERDUCK', 'Quietscheente', 'begleiter'],
   // Effekte
   ['GOLDDUST', 'Goldstaub', 'effekt'], ['GLITTER', 'Glitzer-Funkeln', 'effekt'], ['SNOWAROUND', 'Schneeflocken', 'effekt'], ['BREATH', 'Warmer Atem', 'effekt'],
   ['COZYGLOW', 'Kuschel-Schimmer', 'effekt'], ['STARCIRCLE', 'Sternenkreis', 'effekt'], ['BOKEH', 'Lichtkugeln', 'effekt'], ['FROSTFLOOR', 'Frost-Glitzer', 'effekt'],
@@ -1303,7 +1307,13 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Release-Fehler behoben: der Klick-Test öffnete seine Testseite unter Windows mit einer ungültigen Adresse und brach dadurch seit 1.54 jedes Release ab',
+  '9 neue Teile: Zauberhut, Blumenkranz, Diadem ✦, Perlenkette, Blumenkette, Mini-Pinguin, Mini-Frosch, Goldfisch im Glas, Quietscheente',
+  'Geschenk auspacken: das Teil springt groß aus dem Päckchen, mit Lichtstrahlen, Schein und Funken (golden bei seltenen Teilen); Päckchen wieder in den richtigen Farben',
+  'Begleiter machen mit: hüpfen beim Jubeln, schlafen mit ein (Katze, Capybara, neue Tiere), Capybara gähnt ab und zu, der Teddy kippt um',
+  'Licht nach Tageszeit: morgens leicht golden, abends warm, nachts kühler; nachts steht eine kleine Lampe am Bett',
+  'Reaktionen aufs Arbeiten: Schweißtropfen bei sehr schnellem Tippen, Freude nach langer Pause („Da bist du ja wieder!“)',
+  'Dunkler Modus der Einstellungen durchgesehen: fehlende Teile gut erkennbar, Goldrahmen und Balken angepasst',
+  'Schnellerer Start: die fein gezeichneten Teile sind gepackt (Datei rund 64 KB kleiner) und werden erst bei Bedarf entpackt',
 ];
 function settingsState() {
   const z = settings.zaehler;
@@ -1478,6 +1488,7 @@ if (!app.requestSingleInstanceLock()) {
     log('start', `version ${app.getVersion()}`, `electron ${process.versions.electron}`, process.platform, require('os').release());
 
     // Selbsttest: DUCK_SELFTEST=<datei.png> speichert nach 3 s ein Bild des Fensters und beendet
+    if (process.env.DUCK_SELFTEST_DARK) nativeTheme.themeSource = 'dark'; // Selbsttest im dunklen Modus
     if (process.env.DUCK_SELFTEST) {
       setTimeout(async () => {
         const img = await win.webContents.capturePage();

@@ -123,5 +123,20 @@ test('Quelltext: alle Dateien gültig, aufgerufene Funktionen in main.js vorhand
   assert.ok(/const snapSize =/.test(main), 'snapSize fehlt');
 });
 
+test('Fein gezeichnete Teile entpacken zu sauberen Rechtecken in 2- und 3-facher Größe', () => {
+  const claude = S.character('claude');
+  for (const [name, h] of Object.entries(S.HIRES)) {
+    for (const k of [2, 3]) {
+      const rows = h[k];
+      assert.ok(rows.length > 0 && rows.every((r) => r.length === rows[0].length), `${name}@${k}: Zeilen ungleich lang`);
+      const base = claude.props[name];
+      if (Array.isArray(base) && typeof base[0] === 'string') {
+        assert.strictEqual(rows.length, base.length * k, `${name}@${k}: Höhe passt nicht zum Original`);
+        assert.strictEqual(rows[0].length, base[0].length * k, `${name}@${k}: Breite passt nicht zum Original`);
+      }
+    }
+  }
+});
+
 console.log(`${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

@@ -7,6 +7,15 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.64
+- 9 neue Teile: Zauberhut, Blumenkranz, Diadem ✦, Perlenkette, Blumenkette, Mini-Pinguin, Mini-Frosch, Goldfisch im Glas, Quietscheente.
+- Geschenk auspacken: das Teil springt groß aus dem Päckchen, mit Lichtstrahlen, Schein und Funken (golden bei seltenen Teilen); Päckchen wieder in den richtigen Farben.
+- Begleiter machen mit: hüpfen beim Jubeln, schlafen mit ein (Katze, Capybara, neue Tiere), Capybara gähnt ab und zu, der Teddy kippt um.
+- Licht nach Tageszeit: morgens leicht golden, abends warm, nachts kühler; nachts steht eine kleine Lampe am Bett.
+- Reaktionen aufs Arbeiten: Schweißtropfen bei sehr schnellem Tippen, Freude nach langer Pause („Da bist du ja wieder!“).
+- Dunkler Modus der Einstellungen durchgesehen: fehlende Teile gut erkennbar, Goldrahmen und Balken angepasst.
+- Schnellerer Start: die fein gezeichneten Teile sind gepackt (Datei rund 64 KB kleiner) und werden erst bei Bedarf entpackt.
+
 ## Version 1.63.1
 - Release-Fehler behoben: der Klick-Test öffnete seine Testseite unter Windows mit einer ungültigen Adresse und brach dadurch seit 1.54 jedes Release ab.
 

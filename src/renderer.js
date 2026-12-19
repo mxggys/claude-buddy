@@ -690,6 +690,8 @@ function paintFigure(t) {
   }
   if (medalUntil > t) paint(CHAR.props.MEDAL, ANCHORS.idea[0], ANCHORS.idea[1] + Math.round(Math.sin(t / 200)), flip);
   if ((extras.ostern !== false && isEaster()) || previewPhase(t) === 'easter') paint(CHAR.props.EGG, -7 * PM, HEIGHT - 6 * PM, flip);
+  drawSweat(t, flip);
+  daylight(t, flip);
 }
 
 // Fenster so verschieben, dass die Figur unten mittig drin steht
@@ -1506,12 +1508,70 @@ function micMouth() {
   return 0;
 }
 
+// ---------- Tageszeit-Licht ----------
+// morgens leicht golden, abends warm, nachts kühl und etwas dunkler (sanfte Übergänge, tagsüber nichts)
+function daylightTint() {
+  const forced = window.duckConfig && window.duckConfig.hour;
+  const d = new Date();
+  const h = typeof forced === 'number' ? forced : d.getHours() + d.getMinutes() / 60;
+  const ramp = (a, b) => Math.max(0, Math.min(1, (h - a) / (b - a)));
+  const morning = h >= 5.5 && h < 9.5 ? Math.min(ramp(5.5, 7), 1 - ramp(8, 9.5)) : 0;
+  const evening = h >= 16.5 && h < 22 ? Math.min(ramp(16.5, 19), 1 - ramp(20.5, 22)) : 0;
+  const night = h >= 20.5 || h < 6 ? (h >= 20.5 ? ramp(20.5, 22.5) : 1 - ramp(5, 6)) : 0;
+  if (night > 0.01) return { color: `rgba(28, 44, 110, ${0.2 * night})`, night };
+  if (evening > 0.01) return { color: `rgba(255, 128, 48, ${0.13 * evening})`, night: 0 };
+  if (morning > 0.01) return { color: `rgba(255, 214, 140, ${0.09 * morning})`, night: 0 };
+  return null;
+}
+function daylight(t, flip) {
+  if (hardSave()) return;
+  const tint = daylightTint();
+  if (!tint) return;
+  // nachts neben dem Bett: kleine Nachttischlampe
+  const lamp = tint.night > 0.5 && buddyItem === 'BED';
+  const lampCol = -7 * PM;
+  if (lamp) paint(upscale(lit(['.iii.', 'iIIIi', 'iiiii', '..u..', '..u..', '.uuu.'])), lampCol, HEIGHT - 6 * PM + 1, flip);
+  // Tönung nur auf die schon gemalten Bildpunkte (Figur und Zubehör), nicht auf den Hintergrund
+  sctx.save();
+  sctx.globalCompositeOperation = 'source-atop';
+  sctx.fillStyle = tint.color;
+  sctx.fillRect(0, 0, sprite.width, sprite.height);
+  sctx.restore();
+  if (lamp) {
+    const cx = PAD + (flip ? WIDTH - 1 - (lampCol + 2.5 * PM) : lampCol + 2.5 * PM), cy = PAD + HEIGHT - 5 * PM;
+    const R = 8 * PM; // bleibt im Bildrand (PAD = 16 × PM)
+    const g = sctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, `rgba(255, 210, 120, ${0.35 + 0.05 * Math.sin(t / 700)})`);
+    g.addColorStop(1, 'rgba(255, 210, 120, 0)');
+    sctx.save(); sctx.globalCompositeOperation = 'lighter'; sctx.fillStyle = g;
+    sctx.beginPath(); sctx.arc(cx, cy, R, 0, Math.PI * 2); sctx.fill(); sctx.restore();
+  }
+}
+// ---------- Reaktionen aufs Arbeiten ----------
+// sehr schnelles Tippen: Schweißtropfen; nach langer Pause zurück: freut sich
+const sweatKeys = [];
+let sweatUntil = 0, sweatCooldown = 0;
+function workReactions(t, pauseMs) {
+  sweatKeys.push(t);
+  while (sweatKeys.length && t - sweatKeys[0] > 3000) sweatKeys.shift();
+  if (sweatKeys.length >= 24 && t > sweatCooldown) { sweatUntil = t + 2200; sweatCooldown = t + 90 * 1000; } // über 8 Tasten/s
+  if (pauseMs > 20 * 60 * 1000 && pauseMs < 12 * 3600 * 1000 && duck.state !== 'sleep') {
+    react('cheer', t);
+    say('Da bist du ja wieder!', 2200);
+  }
+}
+function drawSweat(t, flip) {
+  if (sweatUntil <= t || !ANCHORS.hat) return;
+  const k = 1 - (sweatUntil - t) / 2200;
+  paint(upscale(lit(['.b.', 'bab', 'bbb', '.b.'])), ANCHORS.hat[0] + 6 * PM, ANCHORS.hat[1] + Math.round(k * 4 * PM), flip);
+}
 // ---------- Tastatur → Figur tippt mit ----------
 function onKey() {
   if (dnd()) return;
   const t = now();
   const wasTyping = isTyping(t);
   if (!work.start || t - duck.lastKeyAt > 5 * 60 * 1000) { work.start = t; work.nextAt = t + 60 * 60 * 1000; } // neue Arbeitsphase
+  workReactions(t, Number.isFinite(duck.lastKeyAt) ? t - duck.lastKeyAt : 0);
   duck.lastKeyAt = t;
   countStackKey();
   duck.wingDown = !duck.wingDown;
@@ -1584,6 +1644,7 @@ function startAction(name, t) {
 // Reaktion mit Effekten starten
 function react(name, t) {
   startAction(name, t);
+  if (name === 'cheer') { buddyHop.start = t; buddyHop.until = t + 650; } // Begleiter hüpft mit
   if (name === 'startle' || name === 'cheer' || name === 'tickle') popTab(t);
   const headX = duck.x + DW * (CHAR.front ? 0.5 : 0.62);
   if (name === 'startle') {
@@ -2346,7 +2407,8 @@ function drawCoffee(t, frame, flip) {
 }
 
 // ---------- Begleiter neben ihr: Shisha, Bong, Energydose, Snus, Kippenschachtel, Sturmfeuerzeug ----------
-const SIDE_BUDDIES = new Set(['CAPY', 'BLACKCAN', 'XMASTREE', 'ORANGECAN', 'LIMECAN', 'ASHTRAY', 'SHISHA', 'BONG', 'ENERGYCAN', 'SNUSCAN', 'CIGPACK', 'ZIPPO', 'BUBBLETEA', 'MINITEDDY', 'BUNNY', 'DUMBBELL', 'FIREPLACE', 'FRIDGE', 'GOLDBARS', 'RADIATOR', 'THERMOS']);
+const NEW_BUDDIES = new Set(['PENGUIN', 'FROG', 'FISHBOWL', 'RUBBERDUCK']); // stehen einfach neben der Figur
+const SIDE_BUDDIES = new Set([...NEW_BUDDIES, 'CAPY', 'BLACKCAN', 'XMASTREE', 'ORANGECAN', 'LIMECAN', 'ASHTRAY', 'SHISHA', 'BONG', 'ENERGYCAN', 'SNUSCAN', 'CIGPACK', 'ZIPPO', 'BUBBLETEA', 'MINITEDDY', 'BUNNY', 'DUMBBELL', 'FIREPLACE', 'FRIDGE', 'GOLDBARS', 'RADIATOR', 'THERMOS']);
 let zippoOpenUntil = 0;
 let nextBuddyUse = 0;
 const actionSince = (t) => t - (duck.actionUntil - ACTIONS[duck.action].ms);
@@ -2370,8 +2432,30 @@ function groundShadow(col, w, flip) {
   sctx.beginPath(); sctx.ellipse(cx, cy, w * 0.5, Math.max(1.5, PM), 0, 0, Math.PI * 2); sctx.fill();
   sctx.restore();
 }
+// Begleiter machen mit: hüpfen, wenn die Figur jubelt (buddyHop.until), schlafen mit ein
+const buddyHop = { start: 0, until: 0 };
+const rotCache = new WeakMap();
+// Bild um 90° drehen (umgefallener Teddy), Farben und Licht bleiben erhalten
+function rotated(rows) {
+  let r = rotCache.get(rows);
+  if (!r) {
+    const h = rows.length, w = rows[0].length;
+    r = Array.from({ length: w }, (_, y) => Array.from({ length: h }, (_, x) => rows[h - 1 - x][y]).join(''));
+    PROP_ROWS.add(r);
+    rotCache.set(rows, r);
+  }
+  if (PROP_PAL_OF.has(rows)) PROP_PAL_OF.set(r, PROP_PAL_OF.get(rows)); // nach Figurwechsel neu verknüpfen
+  return r;
+}
+// kleines „z“ über einem schlafenden Begleiter
+function buddyZ(t, col, top, flip) {
+  const k = (t % 1800) / 1800;
+  paint(upscale(lit(['kkkk', '..k.', '.k..', 'kkkk'])), col + Math.round(k * 3 * PM), top - Math.round(k * 5 * PM) - 3 * PM, flip);
+}
 function drawSideBuddy(t, frame, flip) {
-  const at = (rows, map = null) => { groundShadow(WIDTH + 1, rows[0].length, flip); paint(rows, WIDTH + 1, HEIGHT - rows.length + 1, flip, map); };
+  const hop = buddyHop.until > t ? Math.round(Math.sin(((t - buddyHop.start) / (buddyHop.until - buddyHop.start)) * Math.PI) * 4 * PM) : 0;
+  const at = (rows, map = null) => { groundShadow(WIDTH + 1, rows[0].length, flip); paint(rows, WIDTH + 1, HEIGHT - rows.length + 1 - hop, flip, map); };
+  const asleep = duck.state === 'sleep';
   const doing = (a) => duck.action === a && acting(t);
   if (buddyItem === 'SHISHA') {
     const rows = CHAR.props.SHISHA;
@@ -2397,14 +2481,27 @@ function drawSideBuddy(t, frame, flip) {
   if (buddyItem === 'CAPY') {
     // Capybara chillt; ab und zu mit Orange auf dem Kopf und etwas Dampf
     const rows = CHAR.props.CAPY;
-    at(rows);
-    if (Math.floor(t / 9000) % 3 === 0) {
+    const fine = Boolean(hiresOf('CAPY'));
+    const yawning = !asleep && t % 15000 < 1400; // gähnt ab und zu
+    at(rows, fine && (asleep || yawning) ? { F: 'B', G: 'B' } : null); // Augen zu
+    if (fine && yawning) paint(upscale(lit(['kk', 'kk'])), WIDTH + 1 + PM, HEIGHT - rows.length + 1 + 5 * PM, flip);
+    if (asleep) buddyZ(t, WIDTH + 1 + 5 * PM, HEIGHT - rows.length + 1, flip);
+    else if (Math.floor(t / 9000) % 3 === 0) {
       paint(upscale(lit(['.yy.', 'yQyy', '.yy.'])), WIDTH + 3 * PM, HEIGHT - rows.length - 1 * PM, flip);
       if (Math.floor(t / 600) % 2) paint(upscale(lit(['&'])), WIDTH + 8 * PM, HEIGHT - rows.length - (2 + Math.floor(t / 300) % 3) * PM, flip);
     }
   }
   if (buddyItem === 'THERMOS') at(CHAR.props.THERMOS);
-  if (buddyItem === 'MINITEDDY') at(CHAR.props.MINITEDDY);
+  if (NEW_BUDDIES.has(buddyItem)) {
+    const rows = CHAR.props[buddyItem];
+    // Frosch hüpft ab und zu, Ente wippt, Pinguin watschelt leicht; beim Schlafen der Figur ruhen sie mit
+    const k = (t % 6000) / 6000;
+    const extra = asleep ? 0 : buddyItem === 'FROG' && k < 0.08 ? Math.round(Math.sin(k / 0.08 * Math.PI) * 3 * PM) : buddyItem === 'RUBBERDUCK' ? Math.round((Math.sin(t / 500) + 1) * 0.5 * PM) : 0;
+    groundShadow(WIDTH + 1, rows[0].length, flip);
+    paint(rows, WIDTH + 1 + (buddyItem === 'PENGUIN' && !asleep ? Math.round(Math.sin(t / 700) * PM) : 0), HEIGHT - rows.length + 1 - hop - extra, flip);
+    if (asleep) buddyZ(t, WIDTH + 1 + rows[0].length - 2 * PM, HEIGHT - rows.length + 1, flip);
+  }
+  if (buddyItem === 'MINITEDDY') at(asleep ? rotated(CHAR.props.MINITEDDY) : CHAR.props.MINITEDDY); // Teddy kippt um, wenn die Figur schläft
   if (buddyItem === 'BUNNY') at(CHAR.props.BUNNY);
   if (buddyItem === 'DUMBBELL' && !doing('lift')) at(CHAR.props.DUMBBELL);
   if (buddyItem === 'GOLDBARS') at(CHAR.props.GOLDBARS, Math.floor(t / 400) % 5 === 0 ? { i: 'I' } : null);
@@ -2424,7 +2521,11 @@ function drawSideBuddy(t, frame, flip) {
   if (buddyItem === 'CAT') {
     // Katze rollt sich beim Schlafen der Figur ein (flacher), sonst sitzt sie
     const rows = CHAR.props.CAT;
-    at(duck.state === 'sleep' ? rows.slice(Math.round(rows.length * 0.25)) : rows);
+    if (hiresOf('CAT')) {
+      // fein gezeichnete Katze: schläft mit geschlossenen Augen mit
+      at(rows, asleep ? { H: 'C', G: 'C', A: 'E' } : null);
+      if (asleep) buddyZ(t, WIDTH + 1 + 8 * PM, HEIGHT - rows.length + 1, flip);
+    } else at(asleep ? rows.slice(Math.round(rows.length * 0.25)) : rows);
   }
   if (buddyItem === 'PFANDKISTE') at(CHAR.props.PFANDKISTE);
   if (buddyItem === 'KUEHLBOX') {
@@ -3256,31 +3357,56 @@ function overGift(x, y) {
   const padX = Math.max(4, (28 - g.w) / 2), padY = Math.max(4, (28 - g.h) / 2);
   return x >= g.x - padX && x <= g.x + g.w + padX && y >= g.y - padY && y <= g.y + g.h + padY;
 }
+// Pixel-Bild direkt auf die Hauptleinwand malen – mit den eigenen Farben fein gezeichneter Teile und ihrem Licht
+function drawRowsOnScreen(rows, x, y, px, alpha = 1) {
+  const pal = PROP_PAL_OF.get(rows) || null;
+  const shade = PROP_ROWS.has(rows) ? shadeOf(rows) : null;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  rows.forEach((line, r) => [...line].forEach((ch, c) => {
+    const color = (pal && pal[ch] && ch !== 'X' && ch !== 'x') ? pal[ch] : PROP_PALETTE[ch];
+    if (!color) return;
+    const f = shade ? shade[r][c] : 0;
+    ctx.fillStyle = f ? tone(color, f) : color;
+    ctx.fillRect(Math.round(x + c * px), Math.round(y + r * px), Math.ceil(px), Math.ceil(px));
+  }));
+  ctx.restore();
+}
 function drawGift(t) {
   const g = giftBox();
   if (g && giftGold && Math.random() < 0.08) spawn('star', g.x + rand(0, g.w), g.y + rand(-4, g.h * 0.5)); // goldenes Päckchen funkelt
   if (g) {
     const hop = Math.floor(t / 1600) % 3 === 0 ? Math.round(Math.abs(Math.sin(t / 120)) * 2 * Math.max(0.6, SIZE)) : 0; // wackelt ab und zu
-    giftRows().forEach((line, r) => [...line].forEach((ch, c) => {
-      const color = PROP_PALETTE[ch];
-      if (!color) return;
-      ctx.fillStyle = color;
-      ctx.fillRect(Math.round(g.x + c * g.px), Math.round(g.y + r * g.px - hop), Math.ceil(g.px), Math.ceil(g.px));
-    }));
+    drawRowsOnScreen(giftRows(), g.x, g.y - hop, g.px);
   }
-  // ausgepacktes Zubehör steigt kurz aus dem Päckchen auf
+  // Auspacken: das Teil springt aus dem Päckchen, wird kurz groß, mit Lichtstrahlen dahinter, und schwebt dann weg
   if (reveal && reveal.until > t && CHAR.props[reveal.item]) {
     const rows = CHAR.props[reveal.item];
-    const k = 1 - (reveal.until - t) / 2500;
-    const px = SCALE;
-    const x = reveal.x - (rows[0].length * px) / 2;
-    const y = reveal.y - k * 40 * Math.max(0.6, SIZE);
-    rows.forEach((line, r) => [...line].forEach((ch, c) => {
-      const color = PROP_PALETTE[ch];
-      if (!color) return;
-      ctx.fillStyle = color;
-      ctx.fillRect(Math.round(x + c * px), Math.round(y + r * px), Math.ceil(px), Math.ceil(px));
-    }));
+    const k = 1 - (reveal.until - t) / 2500; // 0 … 1
+    const pop = k < 0.25 ? 1 + 1.7 * Math.sin((k / 0.25) * Math.PI / 2) * (1 - k * 0.4) : 1.45 - Math.min(0.45, (k - 0.25) * 0.9); // federt auf
+    const px = SCALE * Math.max(1, pop);
+    const w = rows[0].length * px, h = rows.length * px;
+    const cx = reveal.x, cy = reveal.y - h / 2 - Math.min(1, k * 1.6) * 34 * Math.max(0.6, SIZE);
+    const fade = k > 0.8 ? (1 - k) / 0.2 : 1;
+    // Lichtstrahlen und Schein (golden bei seltenen Teilen)
+    const R = Math.max(w, h) * 0.95 + 6;
+    ctx.save();
+    ctx.globalAlpha = 0.55 * fade * Math.min(1, k * 5);
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    glow.addColorStop(0, reveal.golden ? 'rgba(255, 214, 90, 0.9)' : 'rgba(255, 255, 255, 0.85)');
+    glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = reveal.golden ? 'rgba(255, 200, 60, 0.5)' : 'rgba(255, 255, 255, 0.45)';
+    for (let i = 0; i < 8; i++) {
+      const a0 = t / 900 + (i * Math.PI) / 4;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, R * 1.25, a0, a0 + 0.16); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    drawRowsOnScreen(rows, cx - w / 2, cy - h / 2, px, fade);
+    // Funken rundherum
+    if (Math.random() < 0.35 * fade) spawn('star', cx + rand(-R, R), cy + rand(-R, R) * 0.8);
   }
 }
 let reveal = null;
@@ -3302,7 +3428,7 @@ function onGift({ item, golden, slot }) {
     NEONVAPE: 'VAPE', CHEW: 'SNUSCAN', CHAIR: 'DUMBBELL', BED: 'MINITEDDY', BEANBAG: 'BUNNY', HAMMOCK: 'MINITEDDY', SNOWGLOBE: 'STAR',
     ...Object.fromEntries(EFFECTS.map((k) => [k, 'STAR'])),
   };
-  if (reveal) reveal.item = PREVIEW[item] || item;
+  if (reveal) { reveal.item = PREVIEW[item] || item; reveal.golden = Boolean(golden); }
   if (golden) {
     glowUntil = now() + 3500;
     for (let i = 0; i < 30; i++) spawn('confetti', duck.x + rand(-DW * 0.5, DW * 1.5), duck.y - rand(0, 60) * Math.max(0.5, SIZE));
