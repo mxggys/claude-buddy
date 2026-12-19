@@ -1,6 +1,7 @@
 // Fehler-Test in echter Darstellung (Chromium): Größen, Fenster, Geschenk anklicken, Figur greifen.
 //   npm run test:app
 const path = require('path');
+const { pathToFileURL } = require('url');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch (e) { console.log('Playwright fehlt – übersprungen.'); process.exit(0); }
 const S = require('../src/sprites.js');
@@ -14,7 +15,7 @@ const SIZES = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.5, 2, 2.5, 3];
     const p = await b.newPage({ viewport: { width: Math.round(300 * k), height: Math.round(200 * k) } }); // wie das App-Fenster
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.clock.install({ time: new Date('2026-06-15T14:00:00') });
-    await p.goto('file://' + path.join(__dirname, 'bilder', 'seite.html'));
+    await p.goto(pathToFileURL(path.join(__dirname, 'bilder', 'seite.html')).href); // auch unter Windows (C:\…) gültig
     await p.clock.runFor(300);
     const tag = `${id} ${Math.round(z * 100)} %${gold ? ' gold' : ''}`;
     const r = await p.evaluate(([id, z, gold]) => {

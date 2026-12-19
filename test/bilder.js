@@ -4,6 +4,7 @@
 // Braucht Playwright mit Chromium (läuft lokal, nicht im Release-Build).
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch (e) { console.log('Playwright fehlt – Bildvergleich übersprungen (npm i -D playwright).'); process.exit(0); }
 const S = require('../src/sprites.js');
@@ -31,7 +32,7 @@ for (const id of ['orangi', 'monsti']) for (const c of COLORS) cases.push({ name
     const p = await b.newPage({ viewport: { width: 320, height: 260 } });
     p.on('pageerror', (e) => errs.push(`${cs.name}: ${e.message}`));
     await p.clock.install({ time: new Date('2026-06-15T14:00:00') }); // feste Uhrzeit: kein Feierabend, kein Feiertag
-    await p.goto('file://' + path.join(DIR, 'seite.html'));
+    await p.goto(pathToFileURL(path.join(DIR, 'seite.html')).href); // auch unter Windows (C:\…) gültig
     await p.clock.runFor(300);
     await p.evaluate(({ id, color, size, code }) => {
       window.__seed = 12345;

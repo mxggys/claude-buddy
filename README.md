@@ -7,6 +7,9 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.63.1
+- Release-Fehler behoben: der Klick-Test öffnete seine Testseite unter Windows mit einer ungültigen Adresse und brach dadurch seit 1.54 jedes Release ab.
+
 ## Version 1.63
 - Weihnachtsbaum: Lichterkette blinkt wieder; Goldbarren funkeln wieder (seit dem Neuzeichnen kaputt).
 - Capybara: keine doppelte Orange mehr auf dem Kopf.

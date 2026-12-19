@@ -1303,12 +1303,7 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Weihnachtsbaum: Lichterkette blinkt wieder; Goldbarren funkeln wieder (seit dem Neuzeichnen kaputt)',
-  'Capybara: keine doppelte Orange mehr auf dem Kopf',
-  'Schlauch der Mini-Shisha ruhig und durchgehend wie der Mund-Schlauch',
-  'Begleiter stehen mit weichem Bodenschatten neben der Figur',
-  'Decke beim Schlafen mit runden Ecken und gewelltem Saum',
-  'Album: seltene Teile mit goldenem Rahmen, Fortschrittsbalken, „Neu“ am zuletzt bekommenen Teil, Häkchen am getragenen Teil, Kacheln heben sich beim Überfahren leicht an',
+  'Release-Fehler behoben: der Klick-Test öffnete seine Testseite unter Windows mit einer ungültigen Adresse und brach dadurch seit 1.54 jedes Release ab',
 ];
 function settingsState() {
   const z = settings.zaehler;
