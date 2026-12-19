@@ -7,6 +7,13 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.66
+- Ruhiger: neuer Schalter „Wie lebhaft“ (Ruhig, Normal, Lebhaft), Standard ist Ruhig – macht nur ab und zu etwas Kleines (umschauen, zwinkern, gähnen), keine Tänze, Sprünge oder Glühbirne.
+- Nachdenk-Punkte nur noch kurz, wenn Claude nach vorne kommt, statt die ganze Zeit.
+- Viel weniger Rechenzeit: fertig gemalte Teile werden zwischengespeichert statt jedes Bild Punkt für Punkt neu gemalt (gemessen rund 60 % weniger).
+- Tray-Menü wurde seit 1.65 alle 3 Sekunden neu gebaut – behoben; Tagesbilanz-Minuten werden nur alle 5 Minuten gespeichert.
+- Bei kleinen Aktionen und beim Tippen 30 statt 60 Bilder pro Sekunde.
+
 ## Version 1.65
 - Reagiert aufs Programm im Vordergrund: Brille beim Coden, Lesebrille und Stift im Büro, Popcorn bei Videos, wippt mit Noten bei Musik, Controller beim Spielen („Gewonnen?“ danach), „…“-Blase im Chat, in Meetings leise und winkt nur, winkt Claude zu.
 - Reagiert auf die Zeit am PC: streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“; nach Mitternacht Schlafmütze und „Ab ins Bett!“; ab 20 Uhr eine kurze Tagesbilanz (auf Wunsch auch als Meldung).

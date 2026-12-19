@@ -31,6 +31,7 @@ const energyLevel = (v) => (v === true ? 2 : Number(v) || 0);
 let energy = energyLevel(CONFIG.energiesparen);
 const hardSave = () => energy >= 3;
 let dndUntil = 0;                 // „Nicht stören“: schläft und reagiert auf nichts
+let claudeSince = -Infinity;      // wann Claude nach vorne kam (Nachdenk-Punkte nur kurz)
 let claudeActive = false;         // Claude-Fenster ist vorne: Mini-Claude denkt mit
 let weather = null;               // { code, temp, isDay } von Open-Meteo
 let extras = CONFIG.extras || {};
@@ -554,8 +555,37 @@ function fittedScarf(y) {
   }
   return rows;
 }
+// Fertig gemalte Teile werden als kleines Bild zwischengespeichert (je Farbtabelle, Umfärbung und Spiegelung):
+// statt jedes Bild hunderte Einzelpunkte zu setzen, wird nur noch ein fertiges Bild kopiert. Spart viel Rechenzeit,
+// seit die Teile fein gezeichnet sind.
+const paintCache = new WeakMap(); // PROP_PALETTE → WeakMap(rows → Map(schlüssel → Bild))
+const palIds = new WeakMap();
+let palNext = 1;
+const palId = (o) => { if (!o) return 0; let id = palIds.get(o); if (!id) { id = palNext++; palIds.set(o, id); } return id; };
 function paint(rows, col, row, flip, map = null, pal = null) {
   if (!pal && CHAR.propPals) pal = PROP_PAL_OF.get(rows) || null; // Teile nach Bildern bringen ihre eigenen Farben mit
+  const w = rows[0] ? rows[0].length : 0;
+  if (w * rows.length >= 48) {
+    let byRows = paintCache.get(PROP_PALETTE);
+    if (!byRows) { byRows = new WeakMap(); paintCache.set(PROP_PALETTE, byRows); }
+    let variants = byRows.get(rows);
+    if (!variants) { variants = new Map(); byRows.set(rows, variants); }
+    const key = `${flip ? 1 : 0}|${palId(pal)}|${map ? JSON.stringify(map) : ""}|${PROP_ROWS.has(rows) ? 1 : 0}`; // Umfärbungen nach Inhalt (werden oft jedes Bild neu angelegt)
+    let img = variants.get(key);
+    if (!img) {
+      if (variants.size > 24) variants.clear(); // ständig neue Umfärbungen: nicht endlos sammeln
+      img = document.createElement('canvas');
+      img.width = Math.max(...rows.map((r) => r.length)); img.height = rows.length;
+      paintRows(img.getContext('2d'), rows, 0, 0, flip ? img.width - 1 : -1, map, pal);
+      variants.set(key, img);
+    }
+    sctx.drawImage(img, PAD + (flip ? WIDTH - col - img.width : col), PAD + row);
+    return;
+  }
+  paintRows(sctx, rows, PAD + col, PAD + row, flip ? PAD + WIDTH - 1 - col : -1, map, pal);
+}
+// malt Punkt für Punkt; mirrorX ≥ 0: gespiegelt (x = mirrorX - Spalte), sonst x = x0 + Spalte
+function paintRows(g, rows, x0, y0, mirrorX, map, pal) {
   const shade = PROP_ROWS.has(rows) ? shadeOf(rows) : null;
   for (let r = 0; r < rows.length; r++) {
     for (let c = 0; c < rows[r].length; c++) {
@@ -563,10 +593,9 @@ function paint(rows, col, row, flip, map = null, pal = null) {
       if (map && map[ch]) ch = map[ch];
       const color = (pal && pal[ch] && ch !== 'X' && ch !== 'x') ? pal[ch] : PROP_PALETTE[ch];
       if (!color) continue;
-      const sc = col + c;
       const f = shade ? shade[r][c] : 0;
-      sctx.fillStyle = f ? tone(color, f) : color;
-      sctx.fillRect(PAD + (flip ? WIDTH - 1 - sc : sc), PAD + row + r, 1, 1);
+      g.fillStyle = f ? tone(color, f) : color;
+      g.fillRect(mirrorX >= 0 ? mirrorX - c : x0 + c, y0 + r, 1, 1);
     }
   }
 }
@@ -771,7 +800,7 @@ function draw(t) {
     ctx.fillRect(duck.x - DW, duck.y - DH, DW * 3, DH * 2.5);
   }
   if (duck.state === 'sleep' || (duck.action === 'nap' && acting(t))) { drawZzz(t); drawSnore(t); }
-  if (claudeActive && CHAR.thinks && duck.state !== 'sleep' && !isTyping(t)) drawThinking(t);
+  if (claudeActive && CHAR.thinks && duck.state !== 'sleep' && !isTyping(t) && (lively === 'lebhaft' || t - claudeSince < 5000)) drawThinking(t); // nur kurz nach dem Wechsel zu Claude
   drawMeal();
   drawTemperature();
   drawPauseSign(t);
@@ -1512,6 +1541,8 @@ function micMouth() {
 
 // ---------- Reagiert auf Programme und Zeit am PC ----------
 // appCat kommt aus main.js (Fenstertitel → code, video, musik, spiel, chat, meeting, office, browser, claude)
+let lively = 'ruhig'; // ruhig | normal | lebhaft
+const CALM_ACTIONS = new Set(['look', 'wink', 'yawn', 'stretch', 'coffee', 'wave', 'blink']); // im ruhigen Modus nur diese
 let appCat = null, appSince = 0, appReact = true, pcReact = true, mouseReact = true;
 const appSwitches = [];
 const appState = { commitAt: 0, stretched: false, yawnAt: 0, pauseAt: 0, bedAt: 0, beat: -1, scratchAt: 0, lookAt: 0 };
@@ -1554,9 +1585,9 @@ function updateAppLife(dt, t) {
     if (appCat === 'code' && t - appSince > 45 * 60 * 1000 && t > appState.commitAt) { appState.commitAt = t + 40 * 60 * 1000; say('Commit nicht vergessen! 💾', 3000); }
     if (appCat === 'musik') {
       const beat = Math.floor(t / 520); // wippt im Takt
-      if (beat !== appState.beat) { appState.beat = beat; if (!busy && duck.onGround) squash(1.05, 0.95, 170); }
+      if (beat !== appState.beat) { appState.beat = beat; if (!busy && duck.onGround && (lively !== 'ruhig' || beat % 2 === 0)) squash(lively === 'ruhig' ? 1.025 : 1.05, lively === 'ruhig' ? 0.975 : 0.95, 170); }
     }
-    if ((appCat === 'browser' || appCat === 'video') && !busy && t > appState.lookAt) { appState.lookAt = t + rand(40000, 90000); startAction('look', t); }
+    if ((appCat === 'browser' || appCat === 'video') && !busy && t > appState.lookAt) { appState.lookAt = t + (lively === 'ruhig' ? rand(150000, 300000) : rand(40000, 90000)); startAction('look', t); }
   }
   if (pcReact && work.start) {
     const on = t - work.start; // so lange wird schon am Stück gearbeitet (neue Phase nach 5 min ohne Tippen)
@@ -1887,12 +1918,12 @@ function pickState(t) {
     return;
   }
   duck.state = 'idle';
-  duck.until = t + rand(3000, 7000);
+  duck.until = t + (lively === 'ruhig' ? rand(9000, 18000) : lively === 'lebhaft' ? rand(2500, 5500) : rand(4000, 8000));
   if (hanging()) return; // hält sich fest: keine Hüpfer oder Tänze
   const list = CHAR.idleActions || DUCK_ACTIONS;
   const r = Math.random();
   // Mini-Claude denkt mit, wenn Claude offen ist
-  if (claudeActive && CHAR.thinks && r < 0.25) startAction(Math.random() < 0.5 ? 'idea' : 'look', t);
+  if (claudeActive && CHAR.thinks && lively !== 'ruhig' && r < (lively === 'lebhaft' ? 0.25 : 0.1)) startAction(lively === 'lebhaft' && Math.random() < 0.5 ? 'idea' : 'look', t);
   // lange nicht beachtet: wird traurig
   else if (m === 'awake' && t - lastAttention > 45 * 60 * 1000 && r < 0.35) startAction('sad', t);
   else if (m === 'tired' && r < 0.45) startAction('yawn', t);
@@ -1903,7 +1934,7 @@ function pickState(t) {
   // abends öfter gähnen
   else if (hour() >= 18 && hour() < 21 && r < 0.18) startAction('yawn', t);
   else if (moodOn && moodValue < 30 && r < 0.3) startAction('sad', t);
-  else if (moodOn && moodValue > 80 && r < 0.12) startAction(CHAR.front ? 'dance' : 'bounce', t);
+  else if (moodOn && moodValue > 80 && lively !== 'ruhig' && r < 0.12) startAction(CHAR.front ? 'dance' : 'bounce', t);
   else if (twoPets && r < 0.62 && r > 0.5 && greetFriend(t)) { /* winkt der anderen Figur */ }
   else if (!hardSave() && maybeJumpToWindow(t, r)) { /* springt aufs Fenster */ }
   else if (!hardSave() && maybeWalk(t, r)) { /* läuft los */ }
@@ -1914,7 +1945,11 @@ function pickState(t) {
     // Eis klirrt: kleines Funkeln am Glas
     setTimeout(() => { const m = gridPoint((ANCHORS.mug || [-9, 10])[0] + 5, (ANCHORS.mug || [-9, 10])[1]); for (let i = 0; i < 3; i++) particles.push({ type: 'glint', x: m.x + rand(-6, 6), y: m.y + rand(-4, 4), vx: 0, vy: 0, life: 1, color: '#e8f8ff' }); }, 900);
   }
-  else if (r < 0.5 && !hardSave()) startAction(list[Math.floor(Math.random() * list.length)], t);
+  else if (r < (lively === 'ruhig' ? 0.3 : lively === 'lebhaft' ? 0.65 : 0.45) && !hardSave()) {
+    // ruhig: nur kleine Sachen (umschauen, zwinkern, gähnen …), keine Tänze, Sprünge oder Glühbirne
+    const pool = lively === 'ruhig' ? list.filter((a) => CALM_ACTIONS.has(a)) : lively === 'normal' ? list.filter((a) => a !== 'idea') : list;
+    if (pool.length) startAction(pool[Math.floor(Math.random() * pool.length)], t);
+  }
 }
 
 function faceCursor(t) {
@@ -3680,7 +3715,9 @@ function targetFps(t) {
     if (t - lastCursorMove < 400) return pointer;
     return duck.state === 'sleep' ? sleep : rest;
   }
-  if (busy) return onBattery ? 30 : 60;
+  // schnelle Bewegung (ziehen, fliegen, laufen, Ball) flüssig mit 60, sonst reichen 30 (Tippen, Wippen, kleine Aktionen)
+  const fast = duck.dragging || duck.sliding || ball.on || !duck.onGround || (duck.walkTo !== null && duck.walkTo !== undefined);
+  if (busy) return onBattery || !fast ? 30 : 60;
   if (t - lastCursorMove < 400) return 30;  // Augen folgen dem Zeiger
   if (duck.state === 'sleep') return 8;
   if (weatherFalling()) return 20;           // Regen/Schnee
@@ -3917,6 +3954,7 @@ function applyAppSettings(s) {
   sitOnWindows = Boolean(s.aufFenstern);
   walking = Boolean(s.laufen);
   windowJumps = Boolean(s.fensterSpringen) && !SECOND;
+  lively = ['ruhig', 'normal', 'lebhaft'].includes(s.lebhaft) ? s.lebhaft : 'ruhig';
   appReact = s.appReaktionen !== false; pcReact = s.pcZeit !== false; mouseReact = s.mausReaktionen !== false;
   if (SECOND) sitOnWindows = false; // nur die Haupt-Figur setzt sich auf Fenster
   twoPets = Boolean(s.zweiteFigur);
@@ -4370,7 +4408,7 @@ if (bridge) {
   bridge.onKey(() => onKey());
   bridge.onPower((battery) => { onBattery = battery; });
   bridge.onWeather((w) => { weather = w; kick(); });
-  bridge.onClaude((active) => { claudeActive = active; kick(); });
+  bridge.onClaude((active) => { if (active && !claudeActive) claudeSince = now(); claudeActive = active; kick(); });
   if (bridge.onApp) bridge.onApp(setApp);
   if (bridge.onAppSwitch) bridge.onAppSwitch(onAppSwitch);
   if (bridge.onSummary) bridge.onSummary((text) => { if (pcReact) { say(text, 7000); startAction(CHAR.front ? 'wave' : 'hop', now()); } });

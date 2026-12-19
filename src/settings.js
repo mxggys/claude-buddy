@@ -304,6 +304,7 @@ const PAGES = {
     return [
       el('h1', {}, 'Verhalten'),
       el('div', { class: 'group' },
+        card('Wie lebhaft', 'Ruhig: macht nur ab und zu etwas Kleines. Lebhaft: tanzt, hüpft und turnt oft.', seg([['ruhig', 'Ruhig'], ['normal', 'Normal'], ['lebhaft', 'Lebhaft']], state.lebhaft || 'ruhig', (v) => set('lebhaft', v))),
         switchCard('Läuft herum', 'Läuft ab und zu ein Stück an der Taskleiste entlang.', t.laufen, 'laufen'),
         switchCard('Fangen spielen', 'Rennt deinem Mauszeiger hinterher und jubelt, wenn sie ihn erwischt.', t.fangen, 'fangen'),
         switchCard('Schwerkraft', 'An: fällt nach unten. Aus: bleibt, wo du sie hinziehst.', t.schwerkraft, 'schwerkraft'),

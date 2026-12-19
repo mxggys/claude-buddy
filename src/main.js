@@ -64,6 +64,7 @@ const DEFAULT_SETTINGS = {
   schnick: { du: 0, buddy: 0, gleich: 0 }, // Schere, Stein, Papier: Spielstand
   fensterSpringen: false, // springt ab und zu auf das Fenster, in dem du gerade arbeitest
   pausen: true, // nach 60 Minuten Tippen am Stück an eine Pause erinnern
+  lebhaft: 'ruhig', // wie aufgedreht: ruhig (Standard, wenig Aktionen), normal, lebhaft
   appReaktionen: true, // reagiert auf das Programm im Vordergrund (Code, Videos, Musik, Spiele, Chat, Office, Claude)
   pcZeit: true, // reagiert auf die Zeit am PC (strecken, gähnen, „Pause?“, nachts Schlafmütze, Tagesbilanz)
   mausReaktionen: true, // erschrickt bei schnell vorbeifliegender Maus, freut sich, wenn sie auf ihr ruht
@@ -363,7 +364,7 @@ function updateFullscreen(fullscreen) {
 }
 
 // Was gerade vorne läuft (Code, Video, Musik …) → Figur reagiert; Zeit je Art für die Tagesbilanz
-let appCat = null, appTitle = '', appTick = 0;
+let appCat = null, appTitle = '', appTick = 0, appZeitDirty = false;
 function updateApp(title, fullscreen) {
   const cat = apps.classify(title, fullscreen);
   if (cat !== appCat) { appCat = cat; sendAll('app', cat); }
@@ -378,7 +379,7 @@ function updateApp(title, fullscreen) {
     if (z.tag !== dayKey()) { z.tag = dayKey(); z.pc = 0; z.cats = {}; }
     z.pc += dt;
     if (cat) z.cats[cat] = (z.cats[cat] || 0) + dt;
-    counterDirty = true;
+    appZeitDirty = true; // nicht counterDirty: das baut alle 3 s das Menü neu
   }
   // Tagesbilanz ab 20 Uhr, einmal am Tag
   if (settings.pcZeit !== false && new Date().getHours() >= 20 && settings.bilanzTag !== dayKey()) {
@@ -514,6 +515,7 @@ function startWatchers() {
   // Zähler: Menü alle 3 s auffrischen, alle 30 s speichern (nicht bei jedem Tastendruck)
   setInterval(() => { if (counterDirty) buildMenu(); }, 3000);
   setInterval(() => { if (counterDirty) { counterDirty = false; saveSettings(); } }, 30000);
+  setInterval(() => { if (appZeitDirty && !counterDirty) { appZeitDirty = false; saveSettings(); } }, 5 * 60 * 1000); // Minuten für die Tagesbilanz
   setInterval(tickRuntime, 60 * 1000);
   setInterval(checkRecap, 10 * 60 * 1000);
   setTimeout(checkRecap, 60 * 1000);
@@ -643,6 +645,7 @@ const petSettings = () => ({
   zubehoerHand: settings.zubehoerHand,
   zubehoerHals: settings.zubehoerHals,
   fangen: settings.fangen,
+  lebhaft: settings.lebhaft || 'ruhig',
   appReaktionen: settings.appReaktionen !== false,
   pcZeit: settings.pcZeit !== false,
   mausReaktionen: settings.mausReaktionen !== false,
@@ -1349,11 +1352,11 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Reagiert aufs Programm im Vordergrund: Brille beim Coden, Lesebrille und Stift im Büro, Popcorn bei Videos, wippt mit Noten bei Musik, Controller beim Spielen („Gewonnen?“ danach), „…“-Blase im Chat, in Meetings leise und winkt nur, winkt Claude zu',
-  'Reagiert auf die Zeit am PC: streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“; nach Mitternacht Schlafmütze und „Ab ins Bett!“; ab 20 Uhr eine kurze Tagesbilanz (auf Wunsch auch als Meldung)',
-  'Maus: erschrickt, wenn sie schnell vorbeisaust, freut sich mit Herz, wenn sie kurz auf ihr ruht; bei sehr häufigem Fensterwechsel „Wo warst du gerade?“',
-  '„Commit nicht vergessen!“ nach langem Coden',
-  'Alles einzeln abschaltbar unter Verhalten → Reagiert auf dich; das Programm wird nur am Fenstertitel erkannt, gespeichert werden nur die Minuten je Art für die Tagesbilanz von heute',
+  'Ruhiger: neuer Schalter „Wie lebhaft“ (Ruhig, Normal, Lebhaft), Standard ist Ruhig – macht nur ab und zu etwas Kleines (umschauen, zwinkern, gähnen), keine Tänze, Sprünge oder Glühbirne',
+  'Nachdenk-Punkte nur noch kurz, wenn Claude nach vorne kommt, statt die ganze Zeit',
+  'Viel weniger Rechenzeit: fertig gemalte Teile werden zwischengespeichert statt jedes Bild Punkt für Punkt neu gemalt (gemessen rund 60 % weniger)',
+  'Tray-Menü wurde seit 1.65 alle 3 Sekunden neu gebaut – behoben; Tagesbilanz-Minuten werden nur alle 5 Minuten gespeichert',
+  'Bei kleinen Aktionen und beim Tippen 30 statt 60 Bilder pro Sekunde',
 ];
 function settingsState() {
   const z = settings.zaehler;
@@ -1370,6 +1373,7 @@ function settingsState() {
     colors: COLORS.map(([key, label]) => ({ key, label })),
     toggles: Object.fromEntries(BOOL_KEYS.map((k) => [k, Boolean(settings[k])])),
     rauchen: settings.rauchen,
+    lebhaft: settings.lebhaft || 'ruhig',
     energiesparen: settings.energiesparen, energy: ENERGY.map((l) => `${l.name} – ${l.info}`),
     autostart: app.getLoginItemSettings().openAtLogin,
     extras: { ...e, ort: e.ort ? e.ort.name : '' },
@@ -1407,7 +1411,8 @@ async function setFromSettings(key, value) {
     if (!SLOTS[slot]) return;
     if (value && (!itemOf(value) || itemOf(value)[2] !== slot || !settings.sammlung.includes(value))) return;
     setAccessory(SLOTS[slot], value || null);
-  } else if (BOOL_KEYS.includes(key)) { settings[key] = Boolean(value); saveSettings(); sendSettings(); buildMenu(); }
+  } else if (key === 'lebhaft') { if (['ruhig', 'normal', 'lebhaft'].includes(value)) { settings.lebhaft = value; saveSettings(); sendSettings(); } }
+  else if (BOOL_KEYS.includes(key)) { settings[key] = Boolean(value); saveSettings(); sendSettings(); buildMenu(); }
   else if (key.startsWith('rauchen:')) {
     const k = key.slice(8);
     if (!['selbst', 'oft', 'abbrennen', 'effekt'].includes(k)) return;
