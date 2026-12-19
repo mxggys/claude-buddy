@@ -252,7 +252,7 @@ const PAGES = {
         quick('dnd', state.dndUntil ? 'Nicht stören aufheben' : 'Nicht stören', state.dndUntil ? `Ruhig bis ${state.dndUntil}.` : 'Eine Stunde Ruhe.', () => api.action('dnd'), Boolean(state.dndUntil))),
       el('h2', {}, 'Fokus'),
       el('div', { class: 'group' },
-        card('Fokus-Timer', state.fokus ? `${state.fokus.phase === 'arbeit' ? 'Fokus' : 'Pause'} bis ${state.fokus.bis} · Runde ${state.fokus.runde}` : '25 Minuten konzentriert, dann 5 Minuten Pause. Die Figur sitzt still daneben und freut sich am Ende.',
+        card('Fokus-Timer', state.fokus ? el('span', { class: 'fokus-left' }, fokusText()) : '25 Minuten konzentriert, dann 5 Minuten Pause. Die Figur sitzt still daneben und freut sich am Ende.',
           el('button', { type: 'button', class: state.fokus ? 'btn' : 'btn primary', onclick: () => api.action('fokus') }, state.fokus ? 'Beenden' : 'Starten')),
         todayCard(state.heute)),
       el('h2', {}, 'Spielen'),
@@ -316,7 +316,7 @@ const PAGES = {
         el('button', { type: 'button', class: 'tile none', 'aria-pressed': String(!state.slots[slot]), onclick: () => set(`slot:${slot}`, null) }, el('small', {}, 'Nichts')));
       for (const it of mine) {
         const c = el('canvas', { 'aria-hidden': 'true' });
-        drawItem(c, it.key, slot, it.gold);
+        drawItem(c, it.key, slot, it.goldOn);
         const isNew = it.key === state.neuestes;
         tiles.append(el('button', { type: 'button', class: `tile${it.golden || it.gold ? ' gold' : ''}`, 'aria-pressed': String(state.slots[slot] === it.key), onclick: () => set(`slot:${slot}`, it.key), title: it.gold ? 'Seltene Gold-Variante' : null },
           isNew ? el('span', { class: 'badge' }, 'Neu') : null, c, el('small', {}, it.gold ? `${it.name} · Gold` : it.name)));
@@ -328,7 +328,11 @@ const PAGES = {
         tiles.append(el('div', { class: `tile missing${it.golden ? ' gold' : ''}`, title: 'Fehlt noch – kommt vielleicht im täglichen Geschenk', 'aria-label': `${it.name}, fehlt noch` }, c, el('small', {}, it.name)));
       }
       out.push(el('h2', {}, `${SLOT_NAMES[slot]} · ${mine.length} von ${all.length}`));
-      out.push(el('div', { class: 'card col' }, el('small', { class: 'muted' }, SLOT_HINT[slot]), tiles));
+      // Gold-Teile: Gold an oder wieder normale Farbe
+      const golds = mine.filter((i) => i.gold);
+      const goldRow = golds.length ? el('div', { class: 'row' }, el('small', { class: 'muted' }, 'In Gold:'),
+        ...golds.map((i) => el('div', { class: 'row' }, el('small', {}, i.name), toggle(i.goldOn, (v) => set('gold', { item: i.key, on: v }), `${i.name} in Gold`)))) : null;
+      out.push(el('div', { class: 'card col' }, el('small', { class: 'muted' }, SLOT_HINT[slot]), tiles, goldRow));
     }
     return out;
   },
@@ -438,6 +442,14 @@ function reportCard() {
   const btn = el('button', { type: 'button', class: 'btn', onclick: () => { api.action('report'); note.textContent = 'Kopiert ✓ – einfach in den Chat einfügen und mir schicken.'; btn.textContent = 'Kopiert ✓'; } }, 'Kopieren');
   return el('div', { class: 'card' }, el('div', { class: 'txt' }, el('b', {}, 'Fehlerbericht'), note), btn);
 }
+// Fokus: Restzeit zählt jede Sekunde mit
+function fokusText() {
+  const f = state && state.fokus;
+  if (!f) return '';
+  const left = Math.max(0, Math.round((f.until - Date.now()) / 1000));
+  return `${f.phase === 'arbeit' ? 'Fokus' : 'Pause'}: noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · bis ${f.bis} · Runde ${f.runde}`;
+}
+setInterval(() => { for (const n of document.querySelectorAll('.fokus-left')) n.textContent = fokusText(); }, 1000);
 function render() {
   if (!state) return;
   document.querySelectorAll('nav [data-page]').forEach((b) => {

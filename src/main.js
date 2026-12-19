@@ -73,6 +73,8 @@ const DEFAULT_SETTINGS = {
   autoRuhe: true, // in Meetings und im Vollbild von selbst ganz still
   trinken: true, // alle 1–2 Stunden hebt sie still ein Glas Wasser
   goldTeile: [], // seltene Gold-Varianten schon gesammelter Teile
+  goldAus: [], // Gold-Teile, die wieder normal aussehen sollen
+  fokus: null, // laufender Fokus-Timer { phase, until, runde } (übersteht einen Neustart)
   letzteVersion: '', // zuletzt gestartete Version (zeigt „Update hat geklappt“)
   appZeit: { tag: '', pc: 0, cats: {} }, // Sekunden am PC und je Art (für die Tagesbilanz), nur heute
   bilanzTag: '', // an welchem Tag die Tagesbilanz schon gezeigt wurde
@@ -166,6 +168,7 @@ function loadSettings() {
     spielAbzeichen: { ...saved.spielAbzeichen },
     sammlung: Array.isArray(saved.sammlung) ? [...saved.sammlung] : [],
     goldTeile: Array.isArray(saved.goldTeile) ? saved.goldTeile.filter((k) => typeof k === 'string') : [],
+    goldAus: Array.isArray(saved.goldAus) ? saved.goldAus.filter((k) => typeof k === 'string') : [],
     laufzeitHeute: { ...DEFAULT_SETTINGS.laufzeitHeute, ...saved.laufzeitHeute },
     tage: { ...saved.tage },
     appZeit: { ...DEFAULT_SETTINGS.appZeit, ...saved.appZeit, cats: { ...(saved.appZeit && saved.appZeit.cats) } },
@@ -659,7 +662,7 @@ const petSettings = () => ({
   symbole: settings.symbole !== false,
   autoRuhe: settings.autoRuhe !== false,
   trinken: settings.trinken !== false,
-  goldTeile: settings.goldTeile,
+  goldTeile: settings.goldTeile.filter((k) => !settings.goldAus.includes(k)),
   geschenk: settings.geschenkTag !== dayKey(),
   geschenkGold: settings.geschenkTag !== dayKey() && goldenToday(),
   name: settings.name,
@@ -1252,13 +1255,21 @@ let fokus = null; // { phase, until, runde, handle }
 function fokusSend(event) {
   sendAll('command', fokus ? { type: 'fokus', phase: fokus.phase, until: fokus.until, runde: fokus.runde, event } : { type: 'fokus', phase: null, event });
 }
-function fokusPhase(phase, runde, event) {
+function fokusPhase(phase, runde, event, until = 0) {
   if (fokus) clearTimeout(fokus.handle);
   const min = phase === 'arbeit' ? FOKUS.arbeit : runde % 4 === 0 ? FOKUS.langePause : FOKUS.pause;
-  fokus = { phase, runde, until: Date.now() + min * 60000 };
-  fokus.handle = setTimeout(fokusNext, min * 60000);
+  fokus = { phase, runde, until: until || Date.now() + min * 60000 };
+  fokus.handle = setTimeout(fokusNext, Math.max(0, fokus.until - Date.now()));
+  settings.fokus = { phase, runde, until: fokus.until };
+  saveSettings();
   fokusSend(event);
   buildMenu();
+}
+// nach dem Start: laufenden Fokus weiterführen (abgelaufen, während die App zu war: einfach beenden)
+function fokusRestore() {
+  const f = settings.fokus;
+  if (f && (f.phase === 'arbeit' || f.phase === 'pause') && f.until > Date.now()) fokusPhase(f.phase, Number(f.runde) || 1, 'restore', f.until);
+  else if (f) { settings.fokus = null; saveSettings(); }
 }
 function fokusNext() {
   if (!fokus) return;
@@ -1270,7 +1281,7 @@ function fokusNext() {
   else fokusPhase('arbeit', fokus.runde + 1, 'resume');
 }
 function fokusToggle() {
-  if (fokus) { clearTimeout(fokus.handle); fokus = null; fokusSend('stop'); buildMenu(); return; }
+  if (fokus) { clearTimeout(fokus.handle); fokus = null; settings.fokus = null; saveSettings(); fokusSend('stop'); buildMenu(); return; }
   fokusPhase('arbeit', 1, 'start');
 }
 const fokusLabel = () => (fokus ? `${fokus.phase === 'arbeit' ? 'Fokus' : 'Pause'} bis ${clock(fokus.until)} · Runde ${fokus.runde}` : '');
@@ -1424,6 +1435,9 @@ const CHANGELOG = [
   'Ganz selten bringt das Geschenk ein schon gesammeltes Teil in Gold',
   'Update-Status: zeigt, wann zuletzt geprüft wurde und dass ein Update geklappt hat',
   'Fehlerbericht per Klick (System & Updates): kopiert alles Nötige, einfach einfügen und schicken',
+  'Fokus-Timer läuft nach einem Neustart weiter; Restzeit zählt im Einstellungsfenster live mit',
+  'Gold-Teile lassen sich im Album wieder auf normale Farbe stellen',
+  'Wasserglas sitzt jetzt bei allen Figuren an der Hand',
 ];
 // Tagesbilanz als Balken: Minuten am PC und je Art (die größten zuerst)
 function todayBars() {
@@ -1442,7 +1456,7 @@ function settingsState() {
     groesse: settings.groesse, farbe: settings.farbe, farbe2: settings.farbe2,
     neu: settings.gesehenVersion === app.getVersion() ? [] : CHANGELOG,
     slots: Object.fromEntries(Object.entries(SLOTS).map(([slot, key]) => [slot, settings[key] || null])),
-    items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]), gold: settings.goldTeile.includes(it[0]) })),
+    items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]), gold: settings.goldTeile.includes(it[0]), goldOn: settings.goldTeile.includes(it[0]) && !settings.goldAus.includes(it[0]) })),
     neuestes: settings.sammlung[settings.sammlung.length - 1] || null, // zuletzt bekommenes Teil (fürs „Neu“ im Album)
     figures: ORDER.map((id) => ({ id, name: CHARACTERS[id].name })),
     colors: COLORS.map(([key, label]) => ({ key, label })),
@@ -1518,6 +1532,14 @@ async function setFromSettings(key, value) {
     if (at <= new Date()) at.setDate(at.getDate() + 1);
     addTimer(at.getTime(), `Wecker: ${clock(at.getTime())}`);
   } else if (key === 'timerCancel') cancelTimer(Number(value));
+  else if (key === 'gold') {
+    // Gold-Variante an/aus (nur für Teile, die man in Gold bekommen hat)
+    const { item, on } = value || {};
+    if (!settings.goldTeile.includes(item)) return null;
+    settings.goldAus = settings.goldAus.filter((k) => k !== item);
+    if (!on) settings.goldAus.push(item);
+    saveSettings(); sendSettings();
+  }
   else if (key === 'rps') {
     // Schere, Stein, Papier: die Figur wählt zufällig, das Ergebnis zeigt sie über dem Kopf
     const picks = ['schere', 'stein', 'papier'];
@@ -1629,6 +1651,7 @@ if (!app.requestSingleInstanceLock()) {
     // nach einem Update einmal zeigen, dass es geklappt hat
     if (settings.letzteVersion && settings.letzteVersion !== app.getVersion()) updateDone = `Update von ${settings.letzteVersion} auf ${app.getVersion()} hat geklappt ✓`;
     if (settings.letzteVersion !== app.getVersion()) { settings.letzteVersion = app.getVersion(); saveSettings(); }
+    fokusRestore();
     log('start', `version ${app.getVersion()}`, `electron ${process.versions.electron}`, process.platform, require('os').release());
 
     // Selbsttest: DUCK_SELFTEST=<datei.png> speichert nach 3 s ein Bild des Fensters und beendet

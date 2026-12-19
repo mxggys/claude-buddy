@@ -7,6 +7,11 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.67.1
+- Fokus-Timer läuft nach einem Neustart weiter; Restzeit zählt im Einstellungsfenster live mit.
+- Gold-Teile lassen sich im Album wieder auf normale Farbe stellen.
+- Wasserglas sitzt jetzt bei allen Figuren an der Hand.
+
 ## Version 1.67
 - Symbole statt Text: statt Sprechblasen zeigt die Figur nur ein kleines Zeichen (☕, 🌙, 💾 …), abschaltbar unter Verhalten.
 - Feiner: ruhigeres Atmen, natürlicheres Blinzeln, die Augen wandern sanft zur Maus und schauen sonst geradeaus.

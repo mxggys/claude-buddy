@@ -2886,8 +2886,13 @@ function drawActionProps(t, frame, flip) {
   const doing = (a) => duck.action === a && acting(t);
   const mug = ANCHORS.mug || [-9, Math.round(HEIGHT * 0.45)];
   if (doing('water')) {
-    const sip = frame === FRAMES.sip;
-    paint(upscale(lit(WATER_GLASS)), mug[0] + PM, mug[1] + PM - (sip ? 4 * PM : 0), flip, null, WATER_PAL);
+    const sip = frame === FRAMES.sip, glass = upscale(lit(WATER_GLASS));
+    let gx = mug[0] + PM;
+    // Glas so hinstellen, dass es die linke Körperkante berührt (wie in der Hand), bei jeder Figur
+    const y = Math.min(FRAMES.idle.length - 1, mug[1] + PM + Math.round(glass.length / 2));
+    const edge = (FRAMES.idle[y] || '').search(/[^.]/);
+    if (edge >= 0) gx = edge - glass[0].length + 2 * PM;
+    paint(glass, gx, mug[1] + PM - (sip ? 4 * PM : 0), flip, null, WATER_PAL);
   }
   if (handItem === 'DRINK' && duck.state !== 'sleep') {
     const sip = doing('drink') && frame === FRAMES.sip;
@@ -4092,7 +4097,13 @@ function applyAppSettings(s) {
   appReact = s.appReaktionen !== false; pcReact = s.pcZeit !== false; mouseReact = s.mausReaktionen !== false;
   symbolMode = s.symbole !== false; autoRuhe = s.autoRuhe !== false; drinkOn = s.trinken !== false && !SECOND;
   const gold = Array.isArray(s.goldTeile) ? s.goldTeile.map(String) : [];
-  if (gold.join() !== goldTeile.join()) { goldTeile = gold; applyGold(); frameCache.clear(); }
+  if (gold.join() !== goldTeile.join()) {
+    const removed = goldTeile.some((k) => !gold.includes(k));
+    goldTeile = gold;
+    // Gold wieder aus: Farben neu laden (Figur bleibt mit den Füßen, wo sie ist)
+    if (removed && CHAR) { const bottom = duck.y + DH; applyCharacter(CHAR.id); duck.y = bottom - DH; } else applyGold();
+    frameCache.clear();
+  }
   if (SECOND) sitOnWindows = false; // nur die Haupt-Figur setzt sich auf Fenster
   twoPets = Boolean(s.zweiteFigur);
   pauses = s.pausen !== false && !SECOND; // eine Erinnerung reicht
