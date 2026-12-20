@@ -7,6 +7,10 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.70
+- Ziehen mit Gefühl: die Figur pendelt am Griffpunkt der Bewegung nach und schwingt beim Loslassen aus.
+- Mit DesktopFlora (ab 0.50): schüttelt viel Schnee ab, freut sich über Blätter und Blüten, schaut hoch, wenn es anfängt zu schneien. DesktopFlora meldet das über `%LOCALAPPDATA%\\DesktopFlora\\figures.json`.
+
 ## Version 1.69
 - Mit DesktopFlora: Schnee liegt nur noch auf der Figur (mit Hut), nicht auf einem unsichtbaren Viereck um sie herum. Der Umriss steht im Fenstertitel (`[flora-surface x,y,w,h]`); braucht DesktopFlora 0.49 oder neuer.
 

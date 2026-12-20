@@ -780,7 +780,7 @@ function updateView() {
 
 // Für DesktopFlora: wo die Figur gerade wirklich ist (sichtbare Pixel inkl. Hut und Zubehör), damit Schnee nur auf
 // ihr liegt statt auf dem ganzen Fenster-Rechteck. Höchstens 5-mal pro Sekunde, nur bei Änderung.
-const surface = { at: 0, key: '' };
+const surface = { at: 0, key: '', holdUntil: 0 }; // holdUntil: kurz „nirgends“ melden, dann fällt der Schnee herunter
 function reportSurface(t, x0, y0, kx, ky) {
   surface.args = [t, x0, y0, kx, ky];
   if (!bridge || !bridge.setSurface || t - surface.at < 200) return;
@@ -793,7 +793,7 @@ function reportSurface(t, x0, y0, kx, ky) {
 }
 function figureSurface(t, x0, y0, kx, ky) {
   let r = null;
-  if (figureAlpha(t) > 0.5) {
+  if (figureAlpha(t) > 0.5 && t >= surface.holdUntil) {
     const w = spriteCanvas.width, h = spriteCanvas.height;
     const data = sctx.getImageData(0, 0, w, h).data;
     let top = -1, bottom = -1, left = w, right = -1;
@@ -858,6 +858,14 @@ function draw(t) {
     ctx.translate(footX, footY - DH / 2);
     ctx.rotate((roll / 900) * Math.PI * 2);
     ctx.drawImage(sprite, Math.round(-w / 2), Math.round(DH / 2 - (HEIGHT + PAD) * SCALE * sy), Math.round(w), Math.round(h));
+    ctx.restore();
+  } else if (swing.a !== 0) {
+    // pendelt um den Griffpunkt
+    const px = duck.x + swing.px, py = duck.y + swing.py;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(swing.a);
+    ctx.drawImage(sprite, Math.round(footX - w / 2 - px), Math.round(footY - (HEIGHT + PAD) * SCALE * sy - py), Math.round(w), Math.round(h));
     ctx.restore();
   } else if (canTilt(t)) {
     // Dosen haben keine Arme: beim Winken, Jubeln, Tanzen und Tippen kippeln sie auf der Unterkante
@@ -2062,6 +2070,25 @@ function turnTo(dir) {
   if (!CHAR.front) squash(0.7, 1.03, 110);
 }
 
+// Ziehen mit Gefühl: die Figur hängt am Griffpunkt und pendelt der Bewegung nach, beim Loslassen schwingt sie aus
+const swing = { a: 0, v: 0, lastX: null, vx: 0, px: 0, py: 0 };
+function updateSwing(dt) {
+  dt = Math.min(dt, 0.05);
+  if (hardSave()) { swing.a = 0; swing.v = 0; return; }
+  if (duck.dragging) {
+    if (swing.lastX === null) swing.lastX = duck.x;
+    const vx = (duck.x - swing.lastX) / Math.max(dt, 1e-3);
+    swing.lastX = duck.x;
+    swing.vx += (vx - swing.vx) * Math.min(1, dt * 10);
+    swing.px = duck.dragDX; swing.py = duck.dragDY;
+  } else { swing.lastX = null; swing.vx = 0; }
+  // nach rechts ziehen: der Körper bleibt zurück und schwingt nach links unten (Drehung im Uhrzeigersinn)
+  const target = duck.dragging ? Math.max(-0.3, Math.min(0.3, swing.vx * 0.0008)) : 0;
+  swing.v += ((target - swing.a) * 110 - swing.v * 9) * dt;
+  swing.a += swing.v * dt;
+  if (!duck.dragging && Math.abs(swing.a) < 0.003 && Math.abs(swing.v) < 0.02) { swing.a = 0; swing.v = 0; }
+}
+
 function update(dt, t) {
   duck.frameT += dt;
   updateMic();
@@ -2073,6 +2100,7 @@ function update(dt, t) {
     duck.nextBlink = Math.random() < 0.15 ? t + rand(260, 360) : t + rand(3000, 7000);
   }
 
+  updateSwing(dt);
   updateBall(dt, t); // Ball fliegt auch weiter, während man die Figur hält
   updateAccessoryFx(dt, t); // Regenbogen-Spur auch im Flug und beim Tragen
   updateExhale(dt, t);
@@ -2882,6 +2910,36 @@ function drawUnderFigure(t, frame, flip) {
     }
     sctx.restore();
   }
+}
+// ---------- DesktopFlora: Schnee abschütteln, Blätter und Blüten fangen ----------
+// DesktopFlora meldet jede Sekunde, was fällt und was auf der Figur liegt (Schnee in Punkten, Zahl der Blätter)
+const flora = { weather: 'none', snow: 0, leaves: 0, shakeAt: 0, lookAt: 0 };
+function onFlora(f) {
+  const t = now(), before = { ...flora };
+  flora.weather = String(f.weather || 'none');
+  flora.snow = Number(f.snow) || 0;
+  flora.leaves = Number(f.leaves) || 0;
+  if (dnd() || calmNow() || duck.dragging || duck.state === 'sleep') return;
+  const idle = !acting(t) && duck.onGround;
+  // es fängt an zu schneien, Blätter oder Blüten fallen: schaut kurz nach oben
+  if (flora.weather !== before.weather && ['snow', 'leaves', 'blossoms'].includes(flora.weather) && idle && t > flora.lookAt) {
+    flora.lookAt = t + 60 * 1000;
+    duck.lookTarget = { x: duck.x + DW / 2, y: duck.y - 400, until: t + 2500 };
+  }
+  // ein Blatt oder eine Blüte ist auf ihr gelandet: freut sich kurz
+  if (flora.leaves > before.leaves && idle) duck.happyUntil = t + 1200;
+  // viel Schnee oder viele Blätter auf dem Kopf: schüttelt sie ab (höchstens alle 40 s)
+  if ((flora.snow >= 6 || flora.leaves >= 5) && idle && t > flora.shakeAt) {
+    flora.shakeAt = t + 40 * 1000;
+    shakeOff(t);
+  }
+  kick();
+}
+function shakeOff(t) {
+  startAction('shake', t);
+  surface.holdUntil = t + 700; // DesktopFlora lässt fallen, was auf ihr lag
+  surface.at = t; surface.key = 'none';
+  if (bridge && bridge.setSurface) bridge.setSurface(null);
 }
 // Glas Wasser für die Trinken-Erinnerung
 const WATER_GLASS = ['X.....X', 'XgWgggX', 'XwWwwwX', 'XwWwwwX', 'XwwwwwX', 'XwwwwwX', '.XXXXX.'];
@@ -3885,7 +3943,7 @@ let lastCursorMove = 0;
 function targetFps(t) {
   const busy = duck.dragging || duck.sliding || ball.on || pauseUntil > t || (duck.walkTo !== null && duck.walkTo !== undefined) || !duck.onGround || particles.some((p) => !AMBIENT_FX.has(p.type)) || isTyping(t) || acting(t)
     || micMouth() > 0 || duck.happyUntil > t || duck.beakUntil > t || t - duck.squash.start < duck.squash.ms
-    || (hoverSince && t - hoverSince < 1200);
+    || (hoverSince && t - hoverSince < 1200) || swing.a !== 0;
   // Bilder pro Sekunde je Stufe: [Bewegung, Zeiger bewegt, Ruhe, Schlaf]
   const LEVELS = { 1: [30, 20, 10, 5], 2: [20, 12, 6, 3], 3: [10, 4, 2, 1] };
   if (energy) {
@@ -4621,6 +4679,7 @@ if (bridge) {
     if (cmd && cmd.type === 'desktop') desktopFile();
     if (cmd && cmd.type === 'gift') onGift(cmd);
     if (cmd && cmd.type === 'fokus') onFocus(cmd);
+    if (cmd && cmd.type === 'flora') onFlora(cmd);
     if (cmd && cmd.type === 'name') nameUntil = now() + 3000;
     if (cmd === 'record') celebrateRecord();
     if (cmd === 'greet') greet();
@@ -4655,7 +4714,7 @@ if (bridge) {
     showPause() { work.start = 1; work.nextAt = 0; duck.lastKeyAt = performance.now(); updatePause(performance.now()); },
     setMood(v) { moodValue = v; }, pounceNow() { pounceCooldown = 0; },
     desktopFile, snow, openGift, setApp, appSwitch: onAppSwitch, work,
-    onFocus, get focus() { return focus; }, surfaceNow: () => (surface.args ? figureSurface(...surface.args) : null), water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
+    onFocus, onFlora, flora, swing, get focus() { return focus; }, surfaceNow: () => (surface.args ? figureSurface(...surface.args) : null), water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
     setGold(list) { goldTeile = list.slice(); applyGold(); frameCache.clear(); },
     setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; },
     get giftReady() { return giftReady; }, giftBox, overGift, overDuck, get size() { return { W, H, DW, DH, SCALE, PM, VW, VH }; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },

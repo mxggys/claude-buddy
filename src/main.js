@@ -1436,7 +1436,8 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Mit DesktopFlora: Schnee liegt nur noch auf der Figur (mit Hut), nicht mehr auf einem unsichtbaren Viereck um sie herum – auch beim Herumziehen. Braucht DesktopFlora 0.49 oder neuer',
+  'Ziehen mit Gefühl: die Figur hängt am Griffpunkt, pendelt der Bewegung nach und schwingt beim Loslassen aus',
+  'Mit DesktopFlora (ab 0.50): liegt viel Schnee auf der Figur, schüttelt sie ihn ab; landet ein Blatt oder eine Blüte auf ihr, freut sie sich; fängt es an zu schneien, schaut sie kurz nach oben',
 ];
 // Tagesbilanz als Balken: Minuten am PC und je Art (die größten zuerst)
 function todayBars() {
@@ -1804,6 +1805,28 @@ if (!app.requestSingleInstanceLock()) {
     const a = workArea();
     w.setBounds({ x: Math.round(a.x + x), y: Math.round(a.y + y), ...windowSize(w) });
   });
+  // DesktopFlora meldet in %LOCALAPPDATA%\\DesktopFlora\\figures.json, was fällt und was auf jeder Figur liegt
+  // (nach Fenster-Handle). Alle 1,5 s lesen und der jeweiligen Figur schicken: Schnee abschütteln, Blätter fangen.
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    const floraFile = path.join(process.env.LOCALAPPDATA, 'DesktopFlora', 'figures.json');
+    let floraSeen = 0;
+    setInterval(() => {
+      fs.readFile(floraFile, 'utf8', (err, text) => {
+        if (err) return;
+        let data;
+        try { data = JSON.parse(text); } catch { return; }
+        if (!data || !(Date.now() - Number(data.at) < 5000) || data.at === floraSeen) return; // alt oder schon gesehen
+        floraSeen = data.at;
+        for (const w of pets()) {
+          if (!w || w.isDestroyed()) continue;
+          let id = '';
+          try { const h = w.getNativeWindowHandle(); id = (h.length >= 8 ? h.readBigUInt64LE(0) : BigInt(h.readUInt32LE(0))).toString(); } catch { continue; }
+          const mine = (data.windows && data.windows[id]) || { snow: 0, leaves: 0 };
+          w.webContents.send('command', { type: 'flora', weather: data.weather, snow: Number(mine.snow) || 0, leaves: Number(mine.leaves) || 0 });
+        }
+      });
+    }, 1500);
+  }
   // Für DesktopFlora (Schnee-App): der sichtbare Umriss der Figur steht im Fenstertitel,
   // „[flora-surface x,y,w,h]“ in DIP relativ zum Fenster, oder „[flora-surface none]“. So liegt Schnee nur auf der Figur.
   ipcMain.on('surface', (e, r) => {
