@@ -24,10 +24,9 @@ MONSTER = [
     ('strawberry', 'Ultra Strawberry Dreams', 'blau', '#e4a0dc'),
     ('ruby', 'Ultra Fantasy Ruby Red', 'blau', '#9e1a32'),
     ('sunrise', 'Ultra Sunrise', 'blau', '#f6862a'),
-    ('citron', 'Ultra Citron', 'blau', '#d6e03c'),
-    ('guava', 'Ultra Vice Guava', 'blau', '#ff6f96'),
-    ('hawaiian', 'Ultra Blue Hawaiian', 'blau', '#1aa8e0'),
-    ('passion', 'Ultra Wild Passion', 'blau', '#c02c84'),
+    ('guava', 'Ultra Vice Guava', 'blau', '#86dcc0'),  # mintgrün (Guavenschale), oben pink
+    ('hawaiian', 'Ultra Blue Hawaiian', 'blau', '#52bdf4'),  # hell leuchtend blau
+    ('passion', 'Ultra Wild Passion', 'blau', '#b49ad8'),  # blasslila mit beige
 ]
 KONG = [
     ('original', 'Urban Classic (Orange)', 'original', None, None),
@@ -153,7 +152,7 @@ if __name__ == '__main__':
     p = os.path.join(here, '..', 'src', 'sprites.js'); s = open(p).read()
     s = re.sub(r'  const CAN_VARIANTS = .*;\n', lambda m: '  const CAN_VARIANTS = ' + json.dumps(outV, ensure_ascii=False) + ';\n', s, count=1)
     s = re.sub(r'  const CAN_SMALL = .*;\n', lambda m: '  const CAN_SMALL = ' + json.dumps(outS, ensure_ascii=False) + ';\n', s, count=1)
-    s = re.sub(r'  const CAN_SORTEN = .*;\n', '', s)
+    s = re.sub(r'  const CAN_SORTEN = .*\n', '', s)
     s = s.replace('  const CAN_VARIANTS = ', '  const CAN_SORTEN = ' + json.dumps(names, ensure_ascii=False) + '; // Sorten je Dose: [Schlüssel, Name]\n  const CAN_VARIANTS = ', 1)
     open(p, 'w').write(s)
     print({k: len(v) for k, v in outV.items()})

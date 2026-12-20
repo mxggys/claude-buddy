@@ -8,7 +8,7 @@ Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
 ## Version 1.68
-- Monsti hat alle Monster-Ultra-Sorten (18): White, Paradise, Rosá, Fiesta Mango, Gold, Watermelon, Violet, Red, Blue, Black, Peachy Keen, Strawberry Dreams, Fantasy Ruby Red, Sunrise, Citron, Vice Guava, Blue Hawaiian, Wild Passion.
+- Monsti hat alle Monster-Ultra-Sorten (17): White, Paradise, Rosá, Fiesta Mango, Gold, Watermelon, Violet, Red, Blue, Black, Peachy Keen, Strawberry Dreams, Fantasy Ruby Red, Sunrise, Vice Guava, Blue Hawaiian, Wild Passion.
 - Orangi hat die echten Kong-Strong-Sorten: Urban Classic, Sugar Free, Colossus Zero Sugar, Light, Zero Watermelon, Zero Sugar Quitte, Zero Sugar Lychee, Citrus Sugar Free, mit passender Schrift auf dem Etikett.
 - Kong-Strong-Dose besser zu erkennen: kräftigerer Kontrast, leicht in der Sortenfarbe getönt.
 - Bei den Dosen heißt es „Sorte“ statt „Farbe“; alte Farb-Einstellungen werden zur passenden Sorte.

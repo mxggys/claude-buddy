@@ -1434,7 +1434,8 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Monsti hat jetzt alle Monster-Ultra-Sorten (18): White, Paradise, Rosá, Fiesta Mango, Gold, Watermelon, Violet, Red, Blue, Black, Peachy Keen, Strawberry Dreams, Fantasy Ruby Red, Sunrise, Citron, Vice Guava, Blue Hawaiian, Wild Passion',
+  'Dosenfarben nach Recherche korrigiert: Vice Guava mintgrün, Wild Passion blasslila, Blue Hawaiian hellblau; Ultra Citron entfernt (keine echte Ultra-Sorte)',
+  'Monsti hat jetzt alle Monster-Ultra-Sorten (17): White, Paradise, Rosá, Fiesta Mango, Gold, Watermelon, Violet, Red, Blue, Black, Peachy Keen, Strawberry Dreams, Fantasy Ruby Red, Sunrise, Vice Guava, Blue Hawaiian, Wild Passion',
   'Orangi hat die echten Kong-Strong-Sorten: Urban Classic, Sugar Free, Colossus Zero Sugar, Light, Zero Watermelon, Zero Sugar Quitte, Zero Sugar Lychee, Citrus Sugar Free – mit passender Schrift auf dem Etikett',
   'Kong-Strong-Dose besser zu erkennen: kräftigerer Kontrast und leicht in der Sortenfarbe getönt statt grau',
   'Unter Figur heißt es bei den Dosen jetzt „Sorte“; alte Farb-Einstellungen werden automatisch zur passenden Sorte',
