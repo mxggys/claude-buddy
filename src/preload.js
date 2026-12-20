@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('duckApp', {
   openMenu: () => ipcRenderer.send('open-menu'),
   moveWindow: (x, y) => ipcRenderer.send('move-window', x, y),
   setIgnoreMouse: (ignore) => ipcRenderer.send('ignore-mouse', ignore),
+  // DesktopFlora: wo die Figur im Fenster ist (Schnee liegt nur dort), null = nirgends
+  setSurface: (rect) => ipcRenderer.send('surface', rect),
   // „Auf Fenster setzen“: Fensterkante unter den Füßen suchen / wieder loslassen
   findPerch: (box) => ipcRenderer.sendSync('perch-find', box),
   probePerch: (box) => ipcRenderer.invoke('perch-probe', box),

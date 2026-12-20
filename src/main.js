@@ -268,6 +268,8 @@ function createWindow(second = false) {
   w.setAlwaysOnTop(true, 'screen-saver');
   w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   w.setIgnoreMouseEvents(true, { forward: true });
+  w.setTitle('Claude Desktop Buddy [flora-surface none]'); // DesktopFlora liest daraus den Umriss der Figur
+  w.on('page-title-updated', (e) => e.preventDefault());
   w.loadFile(path.join(__dirname, 'index.html'));
   w.webContents.on('console-message', (e) => {
     if (e.level === 'warning' || e.level === 'error') {
@@ -1434,11 +1436,7 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Dosenfarben nach Recherche korrigiert: Vice Guava mintgrün, Wild Passion blasslila, Blue Hawaiian hellblau; Ultra Citron entfernt (keine echte Ultra-Sorte)',
-  'Monsti hat jetzt alle Monster-Ultra-Sorten (17): White, Paradise, Rosá, Fiesta Mango, Gold, Watermelon, Violet, Red, Blue, Black, Peachy Keen, Strawberry Dreams, Fantasy Ruby Red, Sunrise, Vice Guava, Blue Hawaiian, Wild Passion',
-  'Orangi hat die echten Kong-Strong-Sorten: Urban Classic, Sugar Free, Colossus Zero Sugar, Light, Zero Watermelon, Zero Sugar Quitte, Zero Sugar Lychee, Citrus Sugar Free – mit passender Schrift auf dem Etikett',
-  'Kong-Strong-Dose besser zu erkennen: kräftigerer Kontrast und leicht in der Sortenfarbe getönt statt grau',
-  'Unter Figur heißt es bei den Dosen jetzt „Sorte“; alte Farb-Einstellungen werden automatisch zur passenden Sorte',
+  'Mit DesktopFlora: Schnee liegt nur noch auf der Figur (mit Hut), nicht mehr auf einem unsichtbaren Viereck um sie herum – auch beim Herumziehen. Braucht DesktopFlora 0.49 oder neuer',
 ];
 // Tagesbilanz als Balken: Minuten am PC und je Art (die größten zuerst)
 function todayBars() {
@@ -1805,6 +1803,14 @@ if (!app.requestSingleInstanceLock()) {
     if (!w) return;
     const a = workArea();
     w.setBounds({ x: Math.round(a.x + x), y: Math.round(a.y + y), ...windowSize(w) });
+  });
+  // Für DesktopFlora (Schnee-App): der sichtbare Umriss der Figur steht im Fenstertitel,
+  // „[flora-surface x,y,w,h]“ in DIP relativ zum Fenster, oder „[flora-surface none]“. So liegt Schnee nur auf der Figur.
+  ipcMain.on('surface', (e, r) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w || w.isDestroyed()) return;
+    const ok = Array.isArray(r) && r.length === 4 && r.every((v) => Number.isFinite(v) && Math.abs(v) < 1e5);
+    w.setTitle(`Claude Desktop Buddy [flora-surface ${ok ? r.map(Math.round).join(',') : 'none'}]`);
   });
   ipcMain.on('ignore-mouse', (e, ignore) => {
     const w = BrowserWindow.fromWebContents(e.sender);

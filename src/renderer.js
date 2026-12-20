@@ -302,7 +302,7 @@ function cachedFrame(frame, flip, map) {
 // Ränder lassen Platz für Zubehör, das über die Figur hinausragt (Tastatur, Glühbirne).
 const sprite = document.createElement('canvas');
 const spriteCanvas = sprite; // dasselbe Bild, Name für die Schärfe-Funktion
-const sctx = sprite.getContext('2d');
+const sctx = sprite.getContext('2d', { willReadFrequently: true }); // wird für DesktopFlora gelesen (Umriss)
 
 const duck = {
   x: 200, y: 0, vy: 0, dir: -1,
@@ -778,6 +778,45 @@ function updateView() {
   bridge.moveWindow(x, y);
 }
 
+// Für DesktopFlora: wo die Figur gerade wirklich ist (sichtbare Pixel inkl. Hut und Zubehör), damit Schnee nur auf
+// ihr liegt statt auf dem ganzen Fenster-Rechteck. Höchstens 5-mal pro Sekunde, nur bei Änderung.
+const surface = { at: 0, key: '' };
+function reportSurface(t, x0, y0, kx, ky) {
+  surface.args = [t, x0, y0, kx, ky];
+  if (!bridge || !bridge.setSurface || t - surface.at < 200) return;
+  surface.at = t;
+  const r = figureSurface(t, x0, y0, kx, ky);
+  const key = r ? r.join(',') : 'none';
+  if (key === surface.key) return;
+  surface.key = key;
+  bridge.setSurface(r);
+}
+function figureSurface(t, x0, y0, kx, ky) {
+  let r = null;
+  if (figureAlpha(t) > 0.5) {
+    const w = spriteCanvas.width, h = spriteCanvas.height;
+    const data = sctx.getImageData(0, 0, w, h).data;
+    let top = -1, bottom = -1, left = w, right = -1;
+    // nur die Spalten der Figur selbst (mit Hut), nicht Begleiter oder Becher daneben: dort soll kein Schnee schweben
+    const c0 = Math.max(0, PAD), c1 = Math.min(w, PAD + WIDTH);
+    for (let y = 0; y < h; y++) {
+      const row = y * w * 4;
+      for (let x = c0; x < c1; x++) {
+        if (data[row + x * 4 + 3] < 128) continue;
+        if (top < 0) top = y;
+        bottom = y;
+        if (x < left) left = x;
+        if (x > right) right = x;
+      }
+    }
+    if (top >= 0) {
+      // Bild ist schon gespiegelt gemalt; Koordinaten relativ zum Fenster in CSS-Pixeln (= DIP)
+      r = [x0 + left * kx - (FOLLOW ? view.x : 0), y0 + top * ky - (FOLLOW ? view.y : 0), (right - left + 1) * kx, (bottom - top + 1) * ky].map((v) => Math.round(v));
+    }
+  }
+  return r;
+}
+
 function draw(t) {
   if ((window.devicePixelRatio || 1) !== DPR) resize(); // auf einen Bildschirm mit anderer Skalierung gezogen
   updateView();
@@ -829,6 +868,7 @@ function draw(t) {
     ctx.restore();
   } else {
     ctx.drawImage(sprite, Math.round(footX - w / 2), Math.round(footY - (HEIGHT + PAD) * SCALE * sy), Math.round(w), Math.round(h));
+    reportSurface(t, footX - w / 2, footY - (HEIGHT + PAD) * SCALE * sy, w / spriteCanvas.width, h / spriteCanvas.height);
   }
   ctx.globalAlpha = 1;
   if (flashUntil > t) {
@@ -4615,7 +4655,7 @@ if (bridge) {
     showPause() { work.start = 1; work.nextAt = 0; duck.lastKeyAt = performance.now(); updatePause(performance.now()); },
     setMood(v) { moodValue = v; }, pounceNow() { pounceCooldown = 0; },
     desktopFile, snow, openGift, setApp, appSwitch: onAppSwitch, work,
-    onFocus, get focus() { return focus; }, water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
+    onFocus, get focus() { return focus; }, surfaceNow: () => (surface.args ? figureSurface(...surface.args) : null), water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
     setGold(list) { goldTeile = list.slice(); applyGold(); frameCache.clear(); },
     setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; },
     get giftReady() { return giftReady; }, giftBox, overGift, overDuck, get size() { return { W, H, DW, DH, SCALE, PM, VW, VH }; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },

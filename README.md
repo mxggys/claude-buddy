@@ -7,6 +7,9 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.69
+- Mit DesktopFlora: Schnee liegt nur noch auf der Figur (mit Hut), nicht auf einem unsichtbaren Viereck um sie herum. Der Umriss steht im Fenstertitel (`[flora-surface x,y,w,h]`); braucht DesktopFlora 0.49 oder neuer.
+
 ## Version 1.68
 - Monsti hat alle Monster-Ultra-Sorten (17): White, Paradise, Rosá, Fiesta Mango, Gold, Watermelon, Violet, Red, Blue, Black, Peachy Keen, Strawberry Dreams, Fantasy Ruby Red, Sunrise, Vice Guava, Blue Hawaiian, Wild Passion.
 - Orangi hat die echten Kong-Strong-Sorten: Urban Classic, Sugar Free, Colossus Zero Sugar, Light, Zero Watermelon, Zero Sugar Quitte, Zero Sugar Lychee, Citrus Sugar Free, mit passender Schrift auf dem Etikett.
