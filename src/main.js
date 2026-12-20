@@ -965,6 +965,15 @@ const COLORS = [
   ['original', 'Original'], ['blau', 'Blau'], ['gruen', 'Grün'], ['lila', 'Lila'],
   ['rosa', 'Rosa'], ['gold', 'Gold'], ['mitternacht', 'Mitternacht'],
 ];
+// Dosen haben ihre echten Sorten, alle anderen Figuren die allgemeinen Farben
+const colorsFor = (fig) => (CHARACTERS[fig] && CHARACTERS[fig].sorten) || COLORS;
+// alte Farbe (blau, grün …) bei einer Dose: als die Sorte anzeigen, die dafür benutzt wird
+function sorteOf(fig, farbe) {
+  const c = CHARACTERS[fig];
+  if (!c || !c.sorten || c.sorten.some(([k]) => k === farbe)) return farbe;
+  const v = c.variants && c.variants[farbe];
+  return v ? v.slice(fig.length + 1) : 'original';
+}
 function setColor(key, second) {
   settings[second ? 'farbe2' : 'farbe'] = key;
   saveSettings();
@@ -972,7 +981,7 @@ function setColor(key, second) {
   if (w && !w.isDestroyed()) w.reload();
   buildMenu();
 }
-const colorMenu = (second) => COLORS.map(([key, label]) => ({
+const colorMenu = (second) => colorsFor(second ? settings.zweiteFigur : settings.figur).map(([key, label]) => ({
   label, type: 'radio', checked: settings[second ? 'farbe2' : 'farbe'] === key, click: () => setColor(key, second),
 }));
 
@@ -1425,19 +1434,10 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Symbole statt Text: statt Sprechblasen zeigt die Figur nur ein kleines Zeichen (☕, 🌙, 💾 …) – abschaltbar unter Verhalten',
-  'Feiner: ruhigeres Atmen, natürlicheres Blinzeln, die Augen wandern sanft zur Maus und schauen sonst geradeaus',
-  'Bitte nicht stören automatisch: in Meetings und im Vollbild ganz still',
-  'Fokus-Timer (25 + 5 Minuten): auf der Startseite oder im Tray-Menü; kleiner Ring zeigt die Zeit, am Ende freut sie sich',
-  'Trinken-Erinnerung: alle 1–2 Stunden hebt sie still ein Glas Wasser',
-  'Tagesbilanz als Karte mit Balken (Start, Statistik, Tray-Menü „Tagesbilanz ansehen“)',
-  '7 neue Teile: Pilzhut, Kochmütze, Rentiergeweih, Glöckchen-Halsband, Mini-Eule ✦, Schnecke, Mini-Schneemann',
-  'Ganz selten bringt das Geschenk ein schon gesammeltes Teil in Gold',
-  'Update-Status: zeigt, wann zuletzt geprüft wurde und dass ein Update geklappt hat',
-  'Fehlerbericht per Klick (System & Updates): kopiert alles Nötige, einfach einfügen und schicken',
-  'Fokus-Timer läuft nach einem Neustart weiter; Restzeit zählt im Einstellungsfenster live mit',
-  'Gold-Teile lassen sich im Album wieder auf normale Farbe stellen',
-  'Wasserglas sitzt jetzt bei allen Figuren an der Hand',
+  'Monsti hat jetzt alle Monster-Ultra-Sorten (18): White, Paradise, Rosá, Fiesta Mango, Gold, Watermelon, Violet, Red, Blue, Black, Peachy Keen, Strawberry Dreams, Fantasy Ruby Red, Sunrise, Citron, Vice Guava, Blue Hawaiian, Wild Passion',
+  'Orangi hat die echten Kong-Strong-Sorten: Urban Classic, Sugar Free, Colossus Zero Sugar, Light, Zero Watermelon, Zero Sugar Quitte, Zero Sugar Lychee, Citrus Sugar Free – mit passender Schrift auf dem Etikett',
+  'Kong-Strong-Dose besser zu erkennen: kräftigerer Kontrast und leicht in der Sortenfarbe getönt statt grau',
+  'Unter Figur heißt es bei den Dosen jetzt „Sorte“; alte Farb-Einstellungen werden automatisch zur passenden Sorte',
 ];
 // Tagesbilanz als Balken: Minuten am PC und je Art (die größten zuerst)
 function todayBars() {
@@ -1453,13 +1453,14 @@ function settingsState() {
   const e = settings.extras;
   return {
     figur: settings.figur, zweiteFigur: settings.zweiteFigur, name: settings.name, name2: settings.name2,
-    groesse: settings.groesse, farbe: settings.farbe, farbe2: settings.farbe2,
+    groesse: settings.groesse, farbe: sorteOf(settings.figur, settings.farbe), farbe2: sorteOf(settings.zweiteFigur, settings.farbe2),
     neu: settings.gesehenVersion === app.getVersion() ? [] : CHANGELOG,
     slots: Object.fromEntries(Object.entries(SLOTS).map(([slot, key]) => [slot, settings[key] || null])),
     items: ITEMS.map((it) => ({ key: it[0], name: it[1], slot: it[2], golden: Boolean(it[3]), owned: owned.has(it[0]), gold: settings.goldTeile.includes(it[0]), goldOn: settings.goldTeile.includes(it[0]) && !settings.goldAus.includes(it[0]) })),
     neuestes: settings.sammlung[settings.sammlung.length - 1] || null, // zuletzt bekommenes Teil (fürs „Neu“ im Album)
     figures: ORDER.map((id) => ({ id, name: CHARACTERS[id].name })),
-    colors: COLORS.map(([key, label]) => ({ key, label })),
+    colors: colorsFor(settings.figur).map(([key, label]) => ({ key, label })),
+    colors2: colorsFor(settings.zweiteFigur).map(([key, label]) => ({ key, label })),
     toggles: Object.fromEntries(BOOL_KEYS.map((k) => [k, Boolean(settings[k])])),
     rauchen: settings.rauchen,
     lebhaft: settings.lebhaft || 'ruhig',
@@ -1497,7 +1498,7 @@ async function setFromSettings(key, value) {
     saveSettings(); sendSettings(); sendAll('command', { type: 'name' }); buildMenu();
   } else if (key === 'groesse') setSize(Number(value) || 1);
   else if (key === 'gesehenVersion') { settings.gesehenVersion = app.getVersion(); saveSettings(); }
-  else if (key === 'farbe' || key === 'farbe2') { if (COLORS.some(([k]) => k === value)) setColor(value, key === 'farbe2'); }
+  else if (key === 'farbe' || key === 'farbe2') { if (colorsFor(key === 'farbe2' ? settings.zweiteFigur : settings.figur).some(([k]) => k === value)) setColor(value, key === 'farbe2'); }
   else if (key.startsWith('slot:')) {
     const slot = key.slice(5);
     if (!SLOTS[slot]) return;

@@ -192,7 +192,7 @@ function applyCharacter(id) {
     CHAR = { ...DuckSprites.character(sid), id: base.id, sorte: CONFIG.farbe, isSmall: true };
   } else {
     // Dosen: jede Farbe ist eine eigene Sorte mit eigenem Bild (statt alles einzufärben)
-    const sorte = CHAR.variants && CHAR.variants[CONFIG.farbe];
+    const sorte = CHAR.variants && (CHAR.variants[CONFIG.farbe] || CHAR.variants.original);
     if (sorte) CHAR = { ...DuckSprites.character(sorte), id: CHAR.id, sorte: CONFIG.farbe };
   }
   CHAR.hasSmall = Boolean(base.small);

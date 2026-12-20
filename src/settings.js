@@ -76,7 +76,7 @@ function drawFigure(canvas, id, equip, px) {
   // Dosen: die gewählte Farbe ist eine eigene Sorte
   // wie in der App: unter 90 % die Klein-Version der Dose, sonst je Farbe die passende Sorte
   const klein = C.small && state.groesse < 0.85 ? (C.small[state.farbe] || C.small.original) : null;
-  const sorte = klein || (C.variants && C.variants[state.farbe]);
+  const sorte = klein || (C.variants && (C.variants[state.farbe] || C.variants.original));
   if (sorte) C = S.character(sorte);
   // Anzeige-Maßstab wie in der App: alle Figuren ähnlich groß, Zubehör überall gleich groß
   // wie in der App: grobe Figuren fein hochrechnen, Zubehör geglättet vergrößern und schattieren
@@ -284,6 +284,9 @@ const PAGES = {
     size.addEventListener('input', () => { sizeLabel.textContent = `${size.value} %`; });
     size.addEventListener('change', () => set('groesse', Number(size.value) / 100));
     const colors = state.colors.map((c) => [c.key, c.label]);
+    const colors2 = (state.colors2 || state.colors).map((c) => [c.key, c.label]);
+    // alte Farbe, die es bei dieser Dose nicht gibt: als „Original“ anzeigen
+    const pick = (list, v) => (list.some(([k]) => k === v) ? v : list[0][0]);
     return [
       el('h1', {}, 'Figur'),
       el('div', { class: 'card col' }, txt('Welche Figur', 'Wechselt sofort.'), figs),
@@ -291,13 +294,13 @@ const PAGES = {
       el('div', { class: 'group' },
         inputCard('Name', 'Leer lassen für den normalen Namen.', state.name, 'z. B. Krümel', 'name'),
         card('Größe', 'Tipp: Strg + Mausrad auf der Figur', el('div', { class: 'row' }, size, sizeLabel)),
-        card('Farbe', null, select(colors, state.farbe, (v) => set('farbe', v), 'Farbe'))),
+        card(state.colors.length > 7 ? 'Sorte' : 'Farbe', null, select(colors, pick(colors, state.farbe), (v) => set('farbe', v), 'Farbe'))),
       el('h2', {}, 'Zweite Figur'),
       el('div', { class: 'group' },
         card('Zweite Figur daneben', 'Die beiden spielen miteinander.', select([['', 'Aus'], ...state.figures.map((f) => [f.id, f.name])], state.zweiteFigur || '', (v) => set('zweiteFigur', v || null), 'Zweite Figur')),
         ...(state.zweiteFigur ? [
           inputCard('Name der zweiten Figur', null, state.name2, 'z. B. Bröckchen', 'name2'),
-          card('Farbe der zweiten Figur', null, select(colors, state.farbe2, (v) => set('farbe2', v), 'Farbe der zweiten Figur')),
+          card('Farbe der zweiten Figur', null, select(colors2, pick(colors2, state.farbe2), (v) => set('farbe2', v), 'Farbe der zweiten Figur')),
         ] : [])),
     ];
   },
