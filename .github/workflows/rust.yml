@@ -1,0 +1,34 @@
+# Rust-Fassung (rust/): auf Windows prüfen und bauen, die Vorschau-.exe als Vorab-Release „rust-vorschau“ ablegen.
+# Die installierte Electron-App beachtet Vorab-Releases nicht, ihr Update bleibt unberührt.
+name: Rust
+
+on:
+  push:
+    branches: [main]
+    paths: ['rust/**', '.github/workflows/rust.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup update stable && rustup default stable
+      # Figuren müssen Pixel für Pixel wie in Electron aussehen
+      - run: cargo test --release -p buddy-core
+      - run: cargo clippy --release -p buddy-windows -- -D warnings
+      - run: cargo build --release -p buddy-windows
+      - name: Vorschau veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp target/release/ClaudeBuddy.exe ClaudeBuddy-Rust-Vorschau.exe
+          gh release view rust-vorschau >/dev/null 2>&1 || gh release create rust-vorschau --prerelease --title "Rust-Vorschau" --notes "Vorschau der nativen Rust-Fassung (Etappe 0). Nicht installieren, einfach starten; Rechtsklick auf die Figur beendet sie."
+          gh release upload rust-vorschau ClaudeBuddy-Rust-Vorschau.exe --clobber

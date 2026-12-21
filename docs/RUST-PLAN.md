@@ -95,6 +95,14 @@ Selbsttest geprüft (`GetProcessMemoryInfo`, Private Working Set).
 Jede Etappe endet mit einer Version, die du installieren und testen kannst (eigener Name „Claude Desktop Buddy (Rust)“,
 eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Version läuft so lange als die Haupt-App weiter.
 
+## Stand
+
+- **Etappe 0 läuft.** Fertig: Cargo-Workspace (`rust/core`, `rust/windows`), Figuren-Export (`node tools/export-sprites.js`
+  → `rust/sprites/figures.bin`, 78 Figuren/Farben/Sorten, 1,7 MB), Bildvergleich: alle 7.332 Posen pixelgleich
+  (`cargo test -p buddy-core`), Vorschau-.exe (Figur atmet, blinzelt, schaut zur Maus, ziehen und fallen lassen),
+  GitHub Actions baut sie als Vorab-Release „rust-vorschau“.
+- Nach jeder Änderung an `src/sprites.js`: `node tools/export-sprites.js` und die Rust-Tests laufen lassen.
+
 **Etappe 0 – Grundgerüst**
 - Cargo-Workspace, Sprite-Export, Bildvergleich gegen die Electron-Bilder, Windows-Build in GitHub Actions.
 - Fertig, wenn: alle Figuren in allen Posen und Farben pixelgleich gerendert werden.
