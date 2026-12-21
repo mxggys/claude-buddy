@@ -125,6 +125,7 @@ function paintFigure(t) {
   if (duck.action === 'mushroom' && acting(t) && ANCHORS.mushroom) paint(CHAR.props.MUSHROOM, ...ANCHORS.mushroom, flip);
   if (duck.action === 'coffee' && acting(t) && ANCHORS.mug) drawCoffee(t, frame, flip);
   drawActionProps(t, frame, flip);
+  drawBroom(t, flip);
   if (duck.action === 'lift' && acting(t)) {
     // Hantel über dem Kopf stemmen (hoch und runter)
     const up = frame === FRAMES.cheer1 || frame === FRAMES.cheer2;

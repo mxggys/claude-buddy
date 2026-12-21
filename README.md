@@ -10,6 +10,10 @@ Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Ge
 ## Version 1.71
 - Fenster-Parkour (Verhalten, an): klettert ab und zu auf Fenster, läuft auf den Kanten, springt von Fenster zu Fenster, sitzt mit baumelnden Beinen; fällt herunter, wenn ein Fenster ruckartig weggeschoben wird, und landet auf einem Fenster darunter, wenn eins da ist.
 - Claude-Code-Begleiter (Verhalten, an): liest nur, ob sich die Verlaufsdateien in `%USERPROFILE%\.claude\projects` ändern. Arbeitet Claude, tippt sie mit; ist Claude fertig (ab 20 s Arbeit), jubelt sie; wartet Claude auf eine Antwort oder Erlaubnis, winkt sie mit „?“.
+- „Genauer mit Claude Code verbinden“ (Knopf unter Verhalten): trägt zwei Hooks in `~/.claude/settings.json` ein (Stop, Notification bei Erlaubnis-Fragen), die nur ein Wort an `~/.claude/claude-buddy.signal` anhängen. Eigene Hooks bleiben, Sicherung als `settings.json.buddy-backup`; „Trennen“ entfernt sie wieder. Ohne Verbindung fragt sie höchstens dreimal nach.
+- Parkour: Ist ein Fenster zu hoch zum Springen, klettert sie an der freien Seite hoch und zieht sich oben drauf.
+- Desktop aufräumen (Verhalten, an): mehr als 30 Dateien auf dem Desktop → fegt mit dem Besen und guckt vorwurfsvoll, höchstens alle 2 Stunden.
+- Code: die Figur ist jetzt in 11 Dateien unter `src/figur/` aufgeteilt (vorher eine `renderer.js` mit 5.200 Zeilen).
 - Zwei Figuren spielen zusammen (Figur → Zweite Figur): High-Five, Fangen, Snack teilen, Streit um einen Keks.
 - Persönlichkeit: Spielen → verspielt, Streicheln und Füttern → gemütlich, Fokus, Tippen und Claude Code → fleißig. Ändert Leerlauf-Animationen, Lauftempo und Sprüche; verblasst täglich um 5 %. Anzeige unter Statistik.
 - Wiedersehensfreude nach dem Entsperren oder Aufwachen: ab 10 Min. winken, ab 1 Std. entgegenlaufen und jubeln, ab 4 Std. mit Drehung und Herzregen.

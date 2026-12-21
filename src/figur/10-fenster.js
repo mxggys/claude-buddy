@@ -61,7 +61,9 @@ function updateParkour(t) {
     if (!cand.length) return;
     cand.sort((u, v) => Math.abs(landX(u) - duck.x) - Math.abs(landX(v) - duck.x));
     const s = cand[Math.floor(Math.random() * Math.min(3, cand.length))];
-    if (jumpToPlatform(s, t)) { pk.leaveAt = t + rand(2, 5) * 60 * 1000; say('Hopp! 🧗', 1500); }
+    // hoch oben: an der freien Seite des Fensters hochklettern statt riesig zu springen
+    const climb = s.p.top < groundY() - 240 * k && climbTo(s, t);
+    if (climb || jumpToPlatform(s, t)) { pk.leaveAt = t + rand(2, 5) * 60 * 1000; if (!climb) say('Hopp! 🧗', 1500); }
     return;
   }
   if (perch.side !== 'top' || perch.sit || t < pk.stepAt) return;
@@ -86,8 +88,50 @@ function updateParkour(t) {
     duck.y = groundY();
   }
 }
+// Klettern: an die Seitenkante springen (so tief wie möglich), festhalten, hochziehen, oben drauf
+function climbTo(s, t) {
+  const p = s.p, right = p.left + p.width;
+  const sides = [];
+  if (Math.abs(s.a - Math.max(p.left, EDGE())) < 2 && p.left - DW * 0.75 >= 0) sides.push('left');
+  if (Math.abs(s.b - Math.min(right, W - EDGE())) < 2 && right + DW * 0.25 <= W) sides.push('right');
+  if (!sides.length) return false;
+  const side = sides.sort((u, v) => Math.abs((u === 'left' ? p.left : right) - duck.x) - Math.abs((v === 'left' ? p.left : right) - duck.x))[0];
+  if (bridge && bridge.adoptPerch && !bridge.adoptPerch(p.id)) return false;
+  const x = side === 'left' ? p.left - DW * 0.75 : right - DW * 0.25;
+  const y = clamp(groundY() - DH * 0.6, p.top + DH * 0.1, p.top + p.height - DH * 0.7);
+  pk.climb = { id: p.id, side, rect: { left: p.left, top: p.top, width: p.width, height: p.height }, x, y, at: t };
+  launchTo(x, y);
+  return true;
+}
+// im Flug: Seitenkante erreicht → festhalten; danach Stück für Stück hochziehen
+function catchClimb(t) {
+  const c = pk.climb;
+  if (c && t - c.at > 4000) pk.climb = null; // Sprung abgebrochen (z. B. hochgehoben)
+  if (!pk.climb || duck.vy <= 0 || duck.y < c.y) return false;
+  perch = { ...c.rect, id: c.id, side: c.side, dy: 0, climbing: true };
+  perch.dy = c.y - perchAnchorY(perch);
+  duck.x = c.x; duck.y = c.y; duck.vx = 0; duck.vy = 0; duck.onGround = true; fallStartY = null;
+  pk.climb = null;
+  if (!CHAR.front) turnTo(c.side === 'left' ? 1 : -1);
+  squash(1.1, 0.92, 140);
+  return true;
+}
+function updateClimb(dt, t) {
+  if (!perch || !perch.climbing || duck.dragging) return;
+  perch.dy -= 95 * Math.max(0.6, SIZE) * dt * (Math.floor(t / 300) % 2 ? 1.4 : 0.4); // ruckweise, wie Hand über Hand
+  if (perch.dy > -DH * 0.55) return;
+  // oben angekommen: hochziehen und auf die Kante stellen
+  const right = perch.left + perch.width;
+  perch = { left: perch.left, top: perch.top, width: perch.width, height: perch.height, id: perch.id, side: 'top', dy: 0 };
+  duck.x = duck.x < perch.left ? perch.left - DW * 0.1 : Math.min(duck.x, right - DW * 0.9);
+  duck.y = groundY();
+  squash(0.86, 1.16, 180);
+  duck.happyUntil = t + 900;
+  pk.stepAt = t + rand(1500, 3000);
+}
 // fällt (vom Fenster gerutscht, geworfen): landet auf einer Fensterkante darunter, wenn eine da ist
 function landOnPlatform(t, prevY) {
+  if (catchClimb(t)) return true;
   if (!parkourOn || jumpTarget || duck.vy <= 0 || !(duck.parkourFall || duck.thrown) || VISITING) return false;
   const cx = duck.x + DW / 2;
   for (const p of platforms(t, 300)) {

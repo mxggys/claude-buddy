@@ -629,7 +629,7 @@ function onPerch(rect) {
     return;
   }
   if (duck.dragging) return;
-  const next = { ...rect, side: perch.side, dy: perch.dy, id: perch.id, sit: perch.sit };
+  const next = { ...rect, side: perch.side, dy: perch.dy, id: perch.id, sit: perch.sit, climbing: perch.climbing };
   const dx = perchAnchorX(next) - perchAnchorX(perch);
   const dy = perchAnchorY(next) - perchAnchorY(perch);
   // Parkour: Fenster ruckartig weggeschoben, es rutscht unter ihr weg und sie fällt (bleibt, wo sie war)
@@ -767,6 +767,7 @@ if (bridge) {
     if (cmd === 'greet') greet();
     if (cmd && cmd.type === 'welcome') onWelcome(cmd.away);
     if (cmd && cmd.type === 'claudecode') onClaudeCode(cmd);
+    if (cmd && cmd.type === 'messy') onMessy(cmd.n);
     if (cmd && cmd.type === 'hoop') { if (hoop.on) stopBall(); else startHoop(); }
     if (cmd && cmd.type === 'rps') playRps(cmd);
     if (cmd === 'sleep') { duck.state = 'sleep'; duck.until = now() + 60000; lastActivity = -Infinity; }
@@ -798,7 +799,7 @@ if (bridge) {
     showPause() { work.start = 1; work.nextAt = 0; duck.lastKeyAt = performance.now(); updatePause(performance.now()); },
     setMood(v) { moodValue = v; }, pounceNow() { pounceCooldown = 0; },
     desktopFile, snow, openGift, setApp, appSwitch: onAppSwitch, work,
-    onFocus, onFlora, flora, onWelcome, seasonOn, onClaudeCode, cc, walkOut, trip, pk, onPerch, get perch() { return perch; }, playDuo, duo, setFriend(f) { friend = { ...f, at: now() }; }, setParkour(on) { parkourOn = on; }, setTrait(v) { trait = v; }, personality, get focus() { return focus; }, surfaceNow: () => (surface.args ? figureSurface(...surface.args) : null), water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
+    onFocus, onFlora, flora, onWelcome, seasonOn, onClaudeCode, cc, walkOut, trip, pk, onPerch, onMessy, get perch() { return perch; }, playDuo, duo, setFriend(f) { friend = { ...f, at: now() }; }, setParkour(on) { parkourOn = on; }, setTrait(v) { trait = v; }, personality, get focus() { return focus; }, surfaceNow: () => (surface.args ? figureSurface(...surface.args) : null), water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
     setGold(list) { goldTeile = list.slice(); applyGold(); frameCache.clear(); },
     setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; },
     get giftReady() { return giftReady; }, giftBox, overGift, overDuck, get size() { return { W, H, DW, DH, SCALE, PM, VW, VH }; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },

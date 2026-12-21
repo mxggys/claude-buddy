@@ -378,12 +378,16 @@ const PAGES = {
         switchCard('Zeit am PC', 'Streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“. Nachts Schlafmütze. Ab 20 Uhr eine kurze Tagesbilanz.', t.pcZeit, 'pcZeit'),
         switchCard('Tagesbilanz auch als Meldung', 'Zeigt die Tagesbilanz zusätzlich als Windows-Meldung.', t.bilanzMeldung, 'bilanzMeldung'),
         switchCard('Maus', 'Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.', t.mausReaktionen, 'mausReaktionen'),
-        switchCard('Claude Code', 'Tippt mit, solange Claude Code arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet. Liest nur, ob sich die Verlaufsdateien ändern, nichts wird verschickt.', t.claudeCode, 'claudeCode')),
+        switchCard('Claude Code', 'Tippt mit, solange Claude Code arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet. Liest nur, ob sich die Verlaufsdateien ändern, nichts wird verschickt.', t.claudeCode, 'claudeCode'),
+        ...(t.claudeCode ? [card('Genauer mit Claude Code verbinden',
+          state.ccHookError || (state.ccHooks ? 'Verbunden: Claude Code sagt Bescheid, wenn es fertig ist oder um Erlaubnis fragt.' : 'Trägt zwei kleine Hooks in die Claude-Code-Einstellungen ein. Dann merkt sie sicher, wann Claude fertig ist oder um Erlaubnis fragt. Deine eigenen Einstellungen bleiben, eine Sicherung wird angelegt.'),
+          el('button', { type: 'button', class: 'btn', onclick: () => api.action(state.ccHooks ? 'cc-hooks-off' : 'cc-hooks-on') }, state.ccHooks ? 'Trennen' : 'Verbinden'))] : [])),
       el('h2', {}, 'Ruhig und aufgeräumt'),
       el('div', { class: 'group' },
         switchCard('Symbole statt Text', 'Zeigt nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase mit Text.', t.symbole, 'symbole'),
         switchCard('Bitte nicht stören – automatisch', 'In Meetings und bei Spielen oder Videos im Vollbild ganz still: keine Aktionen, keine Blasen.', t.autoRuhe, 'autoRuhe'),
-        switchCard('Ans Trinken erinnern', 'Hebt alle 1–2 Stunden still ein Glas Wasser.', t.trinken, 'trinken')),
+        switchCard('Ans Trinken erinnern', 'Hebt alle 1–2 Stunden still ein Glas Wasser.', t.trinken, 'trinken'),
+        switchCard('Desktop aufräumen', 'Liegen mehr als 30 Dateien auf dem Desktop, fegt sie ab und zu mit einem Besen und guckt vorwurfsvoll. Höchstens alle 2 Stunden.', t.aufraeumen, 'aufraeumen')),
     ];
   },
   rauchen() {

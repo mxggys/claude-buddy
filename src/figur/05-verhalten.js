@@ -137,7 +137,7 @@ function onClaudeCode(cmd) {
   const was = cc.state;
   cc.state = ['working', 'question'].includes(cmd.state) ? cmd.state : 'idle';
   if (cc.state === 'working' && was !== 'working') { cc.phaseUntil = 0; if (duck.action === 'nap') duck.action = null; }
-  if (cc.state === 'question' && was !== 'question') cc.nextTap = t + 400;
+  if (cc.state === 'question' && was !== 'question') { cc.nextTap = t + 400; cc.taps = 0; }
   kick();
 }
 function updateClaudeCode(dt, t) {
@@ -156,9 +156,10 @@ function updateClaudeCode(dt, t) {
       duck.pressedUntil = t + 100;
     }
   } else cc.typing = false;
-  // Claude wartet auf dich: winken und ein „?“, alle 30 s wieder
-  if (cc.state === 'question' && t > cc.nextTap && !dnd() && !duck.dragging) {
+  // Claude wartet auf dich: winken und ein „?“, alle 30 s wieder (höchstens dreimal, dann nur still warten)
+  if (cc.state === 'question' && t > cc.nextTap && cc.taps < 3 && !dnd() && !duck.dragging) {
     cc.nextTap = t + 30000;
+    cc.taps++;
     if (duck.state === 'sleep') { duck.state = 'idle'; duck.until = t + 4000; }
     if (!calmNow()) {
       startAction(CHAR.front ? 'wave' : 'hop', t);
@@ -404,6 +405,7 @@ function update(dt, t) {
   updateClaudeCode(dt, t);
   updateTrip(t);
   updateParkour(t);
+  updateClimb(dt, t);
   duoTick(t);
   updateWalk(dt, t);
   updateFun(dt, t);

@@ -12,9 +12,38 @@ const STALE_AFTER = 10 * 60 * 1000; // so lange nichts geschrieben: Sitzung gilt
 const DONE_MIN = 20 * 1000; // kurze Antworten zählen nicht als „fertig“
 const TAIL = 96 * 1024;
 
-function projectsDir() {
-  const base = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-  return path.join(base, 'projects');
+const claudeDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+function projectsDir() { return path.join(claudeDir(), 'projects'); }
+
+// ---------- Genauer verbinden (freiwillig, per Knopf) ----------
+// Trägt zwei kleine Hooks in die Claude-Code-Einstellungen ein: „Stop“ (Claude ist fertig) und „Notification“ bei
+// Erlaubnis-Fragen. Sie hängen nur ein Wort an eine Signal-Datei an; die Figur liest es. Lässt sich wieder entfernen.
+const MARK = 'claude-buddy.signal';
+const signalFile = () => path.join(claudeDir(), MARK);
+const hookCmd = (word) => `printf '${word}\\n' >> "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/${MARK}"`;
+const settingsFile = () => path.join(claudeDir(), 'settings.json');
+function readSettings() {
+  try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+}
+const ours = (entry) => Boolean(entry && Array.isArray(entry.hooks) && entry.hooks.some((h) => h && typeof h.command === 'string' && h.command.includes(MARK)));
+function hooksInstalled() {
+  try { const h = readSettings().hooks || {}; return ['Stop', 'Notification'].every((k) => Array.isArray(h[k]) && h[k].some(ours)); } catch { return false; }
+}
+function setHooks(on) {
+  const s = readSettings(); // kaputte Einstellungen: Fehler werfen, nichts überschreiben
+  const file = settingsFile();
+  if (fs.existsSync(file)) fs.copyFileSync(file, file + '.buddy-backup');
+  const hooks = s.hooks && typeof s.hooks === 'object' ? s.hooks : {};
+  for (const k of ['Stop', 'Notification']) hooks[k] = (Array.isArray(hooks[k]) ? hooks[k] : []).filter((e) => !ours(e));
+  if (on) {
+    hooks.Stop.push({ hooks: [{ type: 'command', command: hookCmd('fertig') }] });
+    hooks.Notification.push({ matcher: 'permission_prompt|elicitation_dialog', hooks: [{ type: 'command', command: hookCmd('warten') }] });
+  }
+  for (const k of ['Stop', 'Notification']) if (!hooks[k].length) delete hooks[k];
+  if (Object.keys(hooks).length) s.hooks = hooks; else delete s.hooks;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
+  return hooksInstalled() === on;
 }
 
 // letzter Schritt im Verlauf: 'end' (fertig), 'busy' (arbeitet) oder { tool } (wartet auf ein Werkzeug)
@@ -58,7 +87,20 @@ function readTail(file) {
 function createTracker({ dir = projectsDir(), onChange, onDone, now = Date.now, read = readTail, stat = (f) => fs.statSync(f) } = {}) {
   const files = new Map(); // Datei → { state, busyStart }
   let state = 'idle';
+  let waitingSince = 0; // Hook „warten“: Claude fragt nach Erlaubnis, bis sich im Verlauf wieder etwas tut
 
+  // Wort aus der Signal-Datei (nur mit „genauer verbinden“)
+  function signal(word) {
+    const t = now();
+    if (word === 'warten') waitingSince = t;
+    if (word === 'fertig') {
+      waitingSince = 0;
+      for (const info of files.values()) {
+        if (info.busyStart && t - info.busyStart >= DONE_MIN && onDone) onDone({ ms: t - info.busyStart });
+        info.busyStart = 0; info.doneAt = t;
+      }
+    }
+  }
   function touch(file) {
     if (!file.endsWith('.jsonl')) return;
     if (!files.has(file)) files.set(file, { state: 'idle', busyStart: 0 });
@@ -81,8 +123,12 @@ function createTracker({ dir = projectsDir(), onChange, onDone, now = Date.now, 
     const t = now();
     let next = 'idle';
     for (const [file, info] of files) {
-      const s = judge(file, info);
+      let s = judge(file, info);
       if (s === 'gone') { files.delete(file); continue; }
+      let mtime = 0;
+      try { mtime = stat(file).mtimeMs; } catch { /* egal */ }
+      if (waitingSince && s === 'working' && mtime <= waitingSince + 500) s = 'question';
+      if (info.doneAt && s === 'working' && mtime <= info.doneAt + 500) s = 'idle'; // Hook war schneller als der Verlauf
       if (s === 'working' && !info.busyStart) info.busyStart = t;
       if (s === 'idle' && info.state !== 'idle') {
         if (info.busyStart && t - info.busyStart >= DONE_MIN && onDone) onDone({ ms: t - info.busyStart });
@@ -92,10 +138,11 @@ function createTracker({ dir = projectsDir(), onChange, onDone, now = Date.now, 
       if (s === 'question') next = 'question';
       else if (s === 'working' && next === 'idle') next = 'working';
     }
+    if (next !== 'question') waitingSince = waitingSince && t - waitingSince < 2000 ? waitingSince : 0;
     if (next !== state) { state = next; if (onChange) onChange({ state }); }
     return state;
   }
-  return { touch, tick, files, get state() { return state; } };
+  return { touch, tick, signal, files, get state() { return state; } };
 }
 
 // Startet die Beobachtung: Dateiänderungen über fs.watch, alle 1,5 s auswerten. Gibt eine Stopp-Funktion zurück.
@@ -128,8 +175,26 @@ function watchClaudeCode({ onChange, onDone, log = () => {} }) {
     }
   };
   start();
-  const timer = setInterval(() => tracker.tick(), 1500);
+  // Signal-Datei der Hooks: neue Zeilen lesen, danach leeren
+  let sigSize = 0;
+  try { sigSize = fs.statSync(signalFile()).size; } catch { /* noch keine */ }
+  const readSignals = () => {
+    let size = 0;
+    try { size = fs.statSync(signalFile()).size; } catch { return; }
+    if (size < sigSize) sigSize = 0;
+    if (size === sigSize) return;
+    try {
+      const fd = fs.openSync(signalFile(), 'r');
+      const buf = Buffer.alloc(Math.min(size - sigSize, 4096));
+      fs.readSync(fd, buf, 0, buf.length, size - buf.length);
+      fs.closeSync(fd);
+      sigSize = size;
+      for (const w of buf.toString('utf8').split(/\s+/)) if (w === 'fertig' || w === 'warten') tracker.signal(w);
+      if (size > 32 * 1024) { fs.writeFileSync(signalFile(), ''); sigSize = 0; }
+    } catch { /* gerade in Arbeit */ }
+  };
+  const timer = setInterval(() => { readSignals(); tracker.tick(); }, 1500);
   return () => { clearInterval(timer); clearTimeout(retry); if (watcher) watcher.close(); };
 }
 
-module.exports = { lastTurn, createTracker, watchClaudeCode, projectsDir };
+module.exports = { lastTurn, createTracker, watchClaudeCode, projectsDir, hooksInstalled, setHooks };

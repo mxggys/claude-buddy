@@ -509,6 +509,8 @@ const ACTIONS = {
   drink: { frames: ['coffee', 'sip', 'sip', 'coffee', 'happy'], step: 420, ms: 2100 }, // Schluck aus dem Glas
   wallet: { frames: ['coffee', 'happy', 'coffee', 'happy'], step: 400, ms: 1600 }, // Geldbeutel auf, Geld zählen
   water: { frames: ['coffee', 'coffee', 'sip', 'sip', 'coffee', 'sip', 'coffee', 'happy'], step: 480, ms: 3840 }, // Glas Wasser (Trinken-Erinnerung)
+  sweep: { frames: ['step1', 'step2'], step: 320, ms: 3800 }, // Desktop voll: mit dem Besen fegen
+  glare: { frames: ['sleepy'], ms: 2000 },                // danach vorwurfsvoll gucken
   coffee: { frames: ['coffee', 'coffee', 'coffee', 'sip', 'sip', 'coffee', 'coffee', 'sip', 'coffee'], step: 600, ms: 5400 }, // Kaffeepause
   // Reaktionen haben Vorrang vor allem anderen
   startle: { frames: ['startle'], ms: 900, priority: true },
@@ -537,6 +539,7 @@ function currentFrame(t) {
   if (duck.sliding) return FRAMES.slide;
   if (hanging()) {
     if (duck.action === 'nap' && acting(t)) return Math.floor(t / 1300) % 2 ? FRAMES.sleep2 : FRAMES.sleep; // Koala schläft dort
+    if (perch.climbing) return Math.floor(t / 300) % 2 ? FRAMES.reach : FRAMES.drag1; // klettert hoch
     return FRAMES.reach; // hält sich seitlich oder unten am Fenster fest
   }
   // 2. Reaktionen (erschrecken, schwindelig, jubeln)

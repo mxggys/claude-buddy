@@ -180,5 +180,22 @@ test('Claude Code: arbeitet, fragt, ist fertig (aus dem Verlauf erkannt)', () =>
   assert.strictEqual(tr.files.size, 0);
 });
 
+test('Claude Code: Hooks melden fertig und warten sofort', () => {
+  const C = require('../src/claudecode.js');
+  const line = (o) => JSON.stringify(o);
+  const user = line({ type: 'user', message: { content: 'los' } });
+  const tool = line({ type: 'assistant', message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'Bash' }] } });
+  let clock = 1e6, mtime = clock;
+  const seen = [], done = [];
+  const tr = C.createTracker({ dir: '/x', now: () => clock, read: () => [user, tool].join('\n'), stat: () => ({ mtimeMs: mtime }), onChange: (s) => seen.push(s.state), onDone: (d) => done.push(d.ms) });
+  tr.touch('/x/p/a.jsonl'); tr.tick();
+  clock += 25000; mtime = clock; tr.tick();
+  clock += 1000; tr.signal('warten'); tr.tick(); // Bash braucht Erlaubnis: nur der Hook weiß das
+  clock += 3000; mtime = clock; tr.tick();          // erlaubt, es geht weiter
+  clock += 2000; tr.signal('fertig'); tr.tick();
+  assert.deepStrictEqual(seen, ['working', 'question', 'working', 'idle']);
+  assert.deepStrictEqual(done, [31000]);
+});
+
 console.log(`${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

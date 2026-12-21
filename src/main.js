@@ -9,7 +9,7 @@ const { CHARACTERS, ORDER } = require('./sprites');
 const { setupUpdater } = require('./update');
 const weatherApi = require('./weather');
 const apps = require('./apps');
-const { watchClaudeCode } = require('./claudecode');
+const { watchClaudeCode, hooksInstalled, setHooks } = require('./claudecode');
 
 // Durchsichtige Fenster werden mit manchen Grafiktreibern unsichtbar oder schwarz.
 // Ohne Grafikbeschleunigung belastet die App außerdem die GPU gar nicht.
@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS = {
   symbole: true, // Symbole (☕, 🌙 …) statt Sprechblasen mit Text
   autoRuhe: true, // in Meetings und im Vollbild von selbst ganz still
   trinken: true, // alle 1–2 Stunden hebt sie still ein Glas Wasser
+  aufraeumen: true, // Desktop voll: fegt ab und zu und guckt vorwurfsvoll
   zusammenSpielen: true, // zwei Figuren: High-Five, Fangen, Snack teilen, Streit um einen Keks
   claudeCode: true, // Claude-Code-Begleiter: tippt mit, jubelt, wenn Claude fertig ist, meldet sich bei Fragen
   goldTeile: [], // seltene Gold-Varianten schon gesammelter Teile
@@ -564,6 +565,7 @@ async function refreshWeather() {
 // ---------- Claude-Code-Begleiter ----------
 let stopClaudeCode = null;
 let claudeCodeState = 'idle';
+let ccHookError = '';
 function applyClaudeCode() {
   const want = settings.claudeCode !== false;
   if (want && !stopClaudeCode) {
@@ -1095,7 +1097,22 @@ function watchDesktop() {
       }, 800);
     });
   } catch (err) { log('desktop', err.message); }
+  // Desktop voll (mehr als 30 Dateien und Ordner): ab und zu fegen und vorwurfsvoll gucken (höchstens alle 2 Stunden)
+  let lastMessy = 0;
+  const checkMessy = () => {
+    if (settings.aufraeumen === false || Date.now() - lastMessy < 2 * 3600 * 1000) return;
+    fs.readdir(dir, (err, names) => {
+      if (err) return;
+      const n = names.filter((x) => x !== 'desktop.ini' && !x.startsWith('~$') && !x.startsWith('.')).length;
+      if (n <= DESKTOP_MESSY) return;
+      lastMessy = Date.now();
+      sendAll('command', { type: 'messy', n });
+    });
+  };
+  setTimeout(checkMessy, 20 * 60 * 1000);
+  setInterval(checkMessy, 15 * 60 * 1000);
 }
+const DESKTOP_MESSY = 30;
 
 // ---------- Laune ----------
 const moodWord = (v) => (v >= 80 ? 'überglücklich' : v >= 60 ? 'fröhlich' : v >= 40 ? 'okay' : v >= 20 ? 'traurig' : 'sehr traurig');
@@ -1530,7 +1547,9 @@ function openSettings(page) {
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
   'Fenster-Parkour: klettert ab und zu auf deine Fenster, läuft auf den Kanten, springt von Fenster zu Fenster und sitzt mit baumelnden Beinen oben drauf; schiebst du ein Fenster schnell weg, fällt sie herunter',
-  'Claude Code: tippt mit, solange Claude arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet',
+  'Claude Code: tippt mit, solange Claude arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet; per Knopf „Genauer verbinden“ ganz sicher',
+  'Klettert an Fensterseiten hoch, wenn ein Fenster zu hoch zum Springen ist',
+  'Desktop voll: fegt ab und zu mit dem Besen und guckt vorwurfsvoll',
   'Zwei Figuren spielen zusammen: High-Five, Fangen, Snack teilen, kurzer Streit um einen Keks',
   'Persönlichkeit: wird mit der Zeit verspielt, gemütlich oder fleißig, je nachdem, wie du mit ihr umgehst (Statistik)',
   'Wiedersehensfreude nach dem Entsperren: je länger du weg warst, desto größer die Freude',
@@ -1578,6 +1597,7 @@ function settingsState() {
     fokus: fokus ? { phase: fokus.phase, bis: clock(fokus.until), runde: fokus.runde, until: fokus.until } : null,
     heute: todayBars(),
     charakter: charakterInfo(),
+    ccHooks: hooksInstalled(), ccHookError,
     warning: tokenWarning() || '',
     mood: settings.launeAn ? `${moodWord(settings.laune)} (${Math.round(settings.laune)} %)` : '',
     ballOn,
@@ -1589,7 +1609,7 @@ function settingsState() {
 function pushSettingsState() {
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('cfg:state', settingsState());
 }
-const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild', 'appReaktionen', 'pcZeit', 'mausReaktionen', 'bilanzMeldung', 'symbole', 'autoRuhe', 'trinken', 'claudeCode', 'parkour', 'zusammenSpielen'];
+const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild', 'appReaktionen', 'pcZeit', 'mausReaktionen', 'bilanzMeldung', 'symbole', 'autoRuhe', 'trinken', 'claudeCode', 'parkour', 'zusammenSpielen', 'aufraeumen'];
 const EXTRA_BOOLS = ['weihnachten', 'silvester', 'saison', 'laterne', 'outfits', 'ostern', 'halloween', 'winterschnee', 'geburtstag', 'wetter', 'temperatur'];
 async function setFromSettings(key, value) {
   if (key === 'figur') setFigur(String(value));
@@ -1686,6 +1706,12 @@ function copyReport() {
   log('fehlerbericht kopiert');
 }
 function settingsAction(name) {
+  // Claude Code genauer verbinden: zwei Hooks in den Claude-Code-Einstellungen ein- oder austragen
+  if (name === 'cc-hooks-on' || name === 'cc-hooks-off') {
+    try { setHooks(name === 'cc-hooks-on'); log('claude code hooks', name); } catch (err) { log('claude code hooks fehler', err.message); ccHookError = 'Die Claude-Code-Einstellungen ließen sich nicht lesen. Nichts geändert.'; }
+    pushSettingsState();
+    ccHookError = '';
+  }
   if (name === 'hoop' && win) win.webContents.send('command', { type: 'hoop' });
   if (name === 'feed') sendAll('command', { type: 'feed' });
   if (name === 'ball' && win) win.webContents.send('command', { type: 'ball' });

@@ -413,6 +413,39 @@ function drawPauseSign(t) {
   ctx.textBaseline = 'alphabetic';
 }
 
+// ---------- Desktop voll: fegen, dann vorwurfsvoll gucken ----------
+const broomCache = new Map();
+const BROOM = ['..u..', '..u..', '..u..', '..u..', '..u..', '..u..', '.yUy.', 'yUyUy', 'UyUyU', 'yUyUy'];
+function onMessy(n) {
+  const t = now();
+  if (dnd() || calmNow() || duck.state === 'sleep' || duck.dragging || hanging() || acting(t) || !duck.onGround) return;
+  stopWalk();
+  startAction('sweep', t);
+  setTimeout(() => {
+    if (duck.dragging || (acting(now()) && ACTIONS[duck.action].priority)) return;
+    startAction('glare', now());
+    if (cursor.x >= 0) duck.lookTarget = { x: cursor.x, y: cursor.y, until: now() + 2000 };
+    say(`${n} Sachen auf dem Desktop… 🧹`, 2800);
+    kick();
+  }, ACTIONS.sweep.ms + 100);
+  kick();
+}
+function drawBroom(t, flip) {
+  if (duck.action !== 'sweep' || !acting(t)) return;
+  // Besen etwa halb so hoch wie die Figur
+  const f = Math.max(1, Math.round(HEIGHT * 0.55 / (BROOM.length * PM)));
+  const key = BROOM.join('|') + ':' + f;
+  let big = broomCache.get(key);
+  if (!big) { big = lit(BROOM.flatMap((r) => Array(f).fill([...r].map((c) => c.repeat(f)).join('')))); broomCache.set(key, big); }
+  const rows = upscale(big);
+  const swing = Math.round(Math.sin(t / 160) * 2) * PM;
+  const [hx] = handSpot(rows[0].length, rows.length);
+  paint(rows, hx + swing, HEIGHT - rows.length + 1, flip);
+  if (Math.random() < 0.3 && !hardSave()) {
+    const g = gridPoint(flip ? WIDTH - 1 - (hx + swing) : hx + swing, HEIGHT);
+    particles.push({ type: 'dust', x: g.x, y: g.y - 2, vx: rand(-50, 50), vy: rand(-25, -5), life: 0.8 });
+  }
+}
 // ---------- Abzeichen und Downloads ----------
 let medalUntil = 0;
 function celebrateBadge() {
