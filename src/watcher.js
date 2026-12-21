@@ -157,6 +157,41 @@ function createWin32() {
         if (found) found.seen = seen;
         return found || { seen };
       },
+      // Fenster-Parkour: sichtbare Stücke der Oberkanten aller App-Fenster (physische Pixel), von vorne nach hinten.
+      // Was ein Fenster weiter vorne verdeckt, wird herausgeschnitten. Höchstens 24 Fenster.
+      topEdges(minTop = 0) {
+        const out = [];
+        const front = []; // Fenster weiter vorne (verdecken Kanten dahinter)
+        EnumWindows((hwnd) => {
+          if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || cloaked(hwnd)) return 1;
+          const pid = [0];
+          GetWindowThreadProcessId(hwnd, pid);
+          const cls = text(GetClassNameW, hwnd);
+          if (pid[0] === process.pid || SKIP_CLASSES.has(cls)) return 1;
+          const ex = Number(GetWindowLongPtrW(hwnd, -20));
+          if (ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) return 1;
+          if (!text(GetWindowTextW, hwnd) || GetWindow(hwnd, GW_OWNER)) return 1;
+          const r = visibleRect(hwnd);
+          if (!r || r.right - r.left < 120 || r.bottom - r.top < 60) return 1;
+          if (coversScreen(r) && !IsZoomed(hwnd)) return 1;
+          let segs = [[r.left, r.right]];
+          for (const f of front) {
+            if (!(f.top < r.top + 2 && f.bottom > r.top - 2)) continue; // verdeckt die Kante nicht
+            segs = segs.flatMap(([a, b]) => {
+              if (f.right <= a || f.left >= b) return [[a, b]];
+              const parts = [];
+              if (f.left > a) parts.push([a, f.left]);
+              if (f.right < b) parts.push([f.right, b]);
+              return parts;
+            });
+            if (!segs.length) break;
+          }
+          front.push(r);
+          if (segs.length && r.top > minTop && !IsZoomed(hwnd)) out.push({ hwnd, id: String(koffi.address(hwnd)), rect: r, segs });
+          return out.length >= 24 || front.length >= 60 ? 0 : 1;
+        }, 0);
+        return out;
+      },
       // aktuelle Lage eines Fensters; null, wenn es zu, versteckt oder minimiert ist
       rectOf(hwnd) {
         if (!IsWindow(hwnd)) return { gone: 'geschlossen' };

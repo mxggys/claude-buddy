@@ -41,6 +41,8 @@ let perch = null;                 // Fenster, an dem die Figur sitzt/hängt: { s
 let walking = Boolean(CONFIG.laufen);         // „Läuft herum“
 let windowJumps = Boolean(CONFIG.fensterSpringen); // „Springt auf das aktive Fenster“
 let jumpTarget = null;            // Fenster, auf das sie gerade springt
+let parkourOn = false;            // Fenster-Parkour (kommt mit den Einstellungen)
+let trait = { spiel: 0, kuschel: 0, fleiss: 0, strength: 0, top: null }; // Persönlichkeit (Hauptprogramm zählt mit)
 let homeX = null;                 // Stammplatz an der Taskleiste (x)
 const SECOND = Boolean(CONFIG.second); // dies ist die zweite Figur
 let twoPets = false;              // es laufen zwei Figuren
@@ -386,7 +388,19 @@ const defaultX = () => W - DW - Math.max(24, EDGE());
 duck.x = typeof CONFIG.homeX === 'number' ? Math.min(Math.max(CONFIG.homeX, EDGE()), W - DW - EDGE()) : defaultX();
 if (SECOND && typeof CONFIG.homeX !== 'number') duck.x = Math.max(0, defaultX() - DW - 60 * Math.max(0.6, SIZE));
 homeX = duck.x;
+// Ausflug auf den Nachbar-Bildschirm (versteckt): von der Seite hereinlaufen, drüben eine Weile bleiben, dann zurück
+const VISITING = Boolean(CONFIG.visiting);
+const NEIGHBORS = Array.isArray(CONFIG.neighbors) ? CONFIG.neighbors.filter((x) => x === 'left' || x === 'right') : [];
+const trip = { until: 0, nextAt: performance.now() + (45 + Math.random() * 75) * 60 * 1000 };
+if (CONFIG.enter === 'left' || CONFIG.enter === 'right') {
+  const target = VISITING ? (CONFIG.enter === 'left' ? W * (0.15 + Math.random() * 0.25) : W * (0.6 + Math.random() * 0.25)) : homeX;
+  if (VISITING) homeX = target;
+  duck.x = CONFIG.enter === 'left' ? -DW * 1.2 : W + DW * 0.2;
+  trip.enterTo = target; // losgelaufen wird, sobald sie steht
+  trip.until = performance.now() + (3 + Math.random() * 5) * 60 * 1000;
+}
 function saveHome(bottom) {
+  if (VISITING) return; // drüben ist nicht zu Hause
   homeX = Math.round(duck.x);
   if (bridge) bridge.setHome(homeX, bottom);
 }
@@ -394,13 +408,13 @@ function saveHome(bottom) {
 // echter Boden (Taskleiste) und der Platz, auf dem die Figur gerade steht
 function bottomY() { return H - DH - GROUND_OFFSET; }
 function groundY() {
-  if (perch) return perch.side === 'top' ? Math.max(0, perch.top - DH) : perchAnchorY(perch) + perch.dy;
+  if (perch) return perch.side === 'top' ? Math.max(0, perch.top - DH + (perch.sit ? Math.round(DH * 0.2) : 0)) : perchAnchorY(perch) + perch.dy;
   if (!gravity && restBottom !== null) return Math.min(bottomY(), Math.max(0, restBottom - DH));
   return bottomY();
 }
 const rand = (a, b) => a + Math.random() * (b - a);
 const now = () => performance.now();
-const isTyping = (t) => t - duck.lastKeyAt < TYPING_HOLD;
+const isTyping = (t) => t - duck.lastKeyAt < TYPING_HOLD || ccTyping(t);
 const isFlipped = () => !CHAR.front && duck.dir < 0;
 
 // Müdigkeit hängt an der Pause, nicht an der Uhrzeit. Abends/nachts kommt sie nur etwas früher.
@@ -538,6 +552,8 @@ function currentFrame(t) {
   if (talk === 2) return FRAMES.talk;
   // 6b. läuft gerade
   if (duck.walkTo !== null && duck.walkTo !== undefined) return Math.floor(t / 200) % 2 ? FRAMES.step1 : FRAMES.step2;
+  // 6c. sitzt auf einer Fensterkante und lässt die Beine baumeln
+  if (perch && perch.sit && !acting(t) && duck.happyUntil <= t) return Math.floor(t / 650) % 2 ? FRAMES.step1 : FRAMES.step2;
   // 7. gestreichelt / Zeiger ruht auf ihr
   if (duck.happyUntil > t) return FRAMES.happy;
   if (hoverSince && t - hoverSince > 800) return CHAR.front ? FRAMES.reach : FRAMES.happy;
@@ -733,6 +749,7 @@ function paintFigure(t) {
     const rows = halsItem === 'SCARF' ? fittedScarf(Math.max(0, y - offY)) : CHAR.props[halsItem];
     paint(rows, Math.round(WIDTH / 2 - rows[0].length / 2), y, flip);
   }
+  drawSeason(t, frame, flip, offY);
   drawMouthItem(t, offY, flip);
   drawMouthExtras(t, frame, offY, flip);
   // Sonnenbrille bei Sonne (bleibt auch beim Blinzeln auf, sonst flackert sie)
@@ -741,14 +758,14 @@ function paintFigure(t) {
   const hat = activeHat(t);
   if (hat) {
     // Hüte sind verschieden hoch: an Mitte und Unterkante ausrichten (Heiligenschein schwebt darüber)
-    const rows = CHAR.props[hat];
+    const rows = hat === 'WREATH' ? upscale(lit(WREATH)) : CHAR.props[hat];
     const lift = hat === 'GOLDHALO' ? (3 + Math.round(Math.sin(t / 400))) * PM : 0;
     paint(rows, ANCHORS.hat[0] - Math.floor(rows[0].length / 2), ANCHORS.hat[1] - rows.length + 1 + offY - lift, flip);
   } else if (snow.cap > 0.5) {
     // kleine Schneehaube auf dem Kopf
     paint(CHAR.props.SNOWCAP, ANCHORS.hat[0] - 3 * PM, ANCHORS.hat[1] - PM + offY, flip);
   }
-  if (rainy()) paint(CHAR.props.UMBRELLA, ...ANCHORS.umbrella, flip);
+  if (rainy() || floraWeather('rain') || floraWeather('hail')) paint(CHAR.props.UMBRELLA, ...ANCHORS.umbrella, flip); // auch bei Regen und Hagel aus DesktopFlora
   // Wecker: Glocke über dem Kopf, wackelt beim Klingeln
   if (duck.action === 'alarm' && acting(t)) {
     const [bx, by] = ANCHORS.idea;
@@ -858,14 +875,6 @@ function draw(t) {
     ctx.translate(footX, footY - DH / 2);
     ctx.rotate((roll / 900) * Math.PI * 2);
     ctx.drawImage(sprite, Math.round(-w / 2), Math.round(DH / 2 - (HEIGHT + PAD) * SCALE * sy), Math.round(w), Math.round(h));
-    ctx.restore();
-  } else if (swing.a !== 0) {
-    // pendelt um den Griffpunkt
-    const px = duck.x + swing.px, py = duck.y + swing.py;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(swing.a);
-    ctx.drawImage(sprite, Math.round(footX - w / 2 - px), Math.round(footY - (HEIGHT + PAD) * SCALE * sy - py), Math.round(w), Math.round(h));
     ctx.restore();
   } else if (canTilt(t)) {
     // Dosen haben keine Arme: beim Winken, Jubeln, Tanzen und Tippen kippeln sie auf der Unterkante
@@ -992,6 +1001,7 @@ function updateParticles(dt) {
     p.y += p.vy * dt;
     if (p.type === 'tap') p.vy += 400 * dt;
     if (p.type === 'star') p.vy += 120 * dt;
+    if (p.type === 'ember') { p.vy += 90 * dt; p.vx *= 0.98; }
     if (p.type === 'confetti') {
       // flattert beim Fallen hin und her
       p.vy = Math.min(p.vy + 160 * dt, 70);
@@ -1018,7 +1028,7 @@ function updateParticles(dt) {
     if (p.type === 'dust') { p.vy *= 0.9; p.vx *= 0.94; }
     if (p.type === 'food') updateFood(p, dt);
     if (p.type === 'crumb') { p.vy += 380 * dt; p.vx *= 0.97; }
-    p.life -= dt * ({ heart: 0.8, dust: 1.6, star: 0.9, bang: 1.1, confetti: 0.35, note: 0.7, rain: 0.3, snow: 0.2, bat: 0.33, steam: 0.7, crumb: 1.4, rainbow: 1.1, flame: 1.6, spark: 4, peel: 0.2, smoke: 0.5, wisp: 0.7, fizz: 2.4, bubble: 2.2, gold: 0.6, glint: 1.8, diamond: 1.1, crystal: 0.5, bokeh: 0.35, ring: 0.55, cloud: 0.4 }[p.type] || 2.2);
+    p.life -= dt * ({ heart: 0.8, dust: 1.6, star: 0.9, bang: 1.1, confetti: 0.35, note: 0.7, rain: 0.3, snow: 0.2, bat: 0.33, steam: 0.7, crumb: 1.4, rainbow: 1.1, flame: 1.6, spark: 4, peel: 0.2, smoke: 0.5, wisp: 0.7, fizz: 2.4, bubble: 2.2, gold: 0.6, glint: 1.8, diamond: 1.1, crystal: 0.5, bokeh: 0.35, ring: 0.55, cloud: 0.4, ember: 1.2 }[p.type] || 2.2);
     if (p.life <= 0) particles.splice(i, 1);
   }
 }
@@ -1067,6 +1077,11 @@ function drawParticles() {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
+    } else if (p.type === 'ember') {
+      const q = Math.max(2, Math.round(px * 0.8));
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), q, q);
     } else if (p.type === 'wisp') {
       // einzelne graue Pixel, aufs Raster gesetzt: wirkt wie gezeichnet
       const q = Math.max(2, Math.round(p.px));
@@ -1244,7 +1259,7 @@ function isEaster() {
 }
 const isHalloween = () => { const { day, month } = todayParts(); return month === 10 && day >= 24; };
 // „Extras kurz zeigen“: nacheinander Mütze, Partyhut, Ostern, Halloween, Regen, Sonne (je 3 s)
-const PREVIEW_PHASES = ['santa', 'party', 'easter', 'halloween', 'snow', 'rain', 'sun'];
+const PREVIEW_PHASES = ['santa', 'lights', 'sparkler', 'party', 'valentine', 'spring', 'easter', 'summer', 'martin', 'halloween', 'snow', 'rain', 'sun'];
 const PREVIEW_MS = PREVIEW_PHASES.length * 3000;
 function previewPhase(t) {
   if (previewExtrasUntil <= t) return null;
@@ -1266,7 +1281,122 @@ function activeHat(t) {
   if (extras.halloween !== false && isHalloween()) return 'PUMPKIN';
   if (duck.state === 'sleep' && late()) return 'NIGHTCAP'; // nachts mit Schlafmütze
   if (pcReact && lateNight()) return 'NIGHTCAP'; // nach Mitternacht auch wach mit Schlafmütze
+  if (outfitsOn() && hour() >= 22) return 'NIGHTCAP'; // Uhrzeit-Outfit: abends schon mit Schlafmütze
+  if (seasonOn('spring')) return 'WREATH'; // Frühling: Blumenkranz (nur ohne anderen Hut)
   return null;
+}
+// ---------- Saison-Teile und Uhrzeit-Outfits ----------
+// Lichterkette (Dezember bis 6. Januar), Wunderkerze und Feuerwerk (Silvester), Herzen (Valentinstag),
+// Blumenkranz (Frühling), Sonnenblume (Sommer), Martinslaterne (November, abends)
+const outfitsOn = () => extras.outfits !== false;
+function seasonOn(what) {
+  const phase = previewPhase(now());
+  if (phase) return phase === what;
+  if (extras.saison === false) return false;
+  const { day, month } = todayParts(), h = hour();
+  const md = month * 100 + day;
+  if (what === 'lights') return month === 12 || md <= 106;
+  if (what === 'sparkler') return (md === 1231 && h >= 18) || (md === 101 && h < 3);
+  if (what === 'fireworks') return (md === 1231 && h >= 23.95) || (md === 101 && h < 0.5);
+  if (what === 'valentine') return md === 214;
+  if (what === 'spring') return md >= 320 && md <= 531 && !isEaster();
+  if (what === 'summer') return md >= 621 && md <= 831;
+  if (what === 'martin') return month === 11 && day <= 11 && (h >= 16.5 || h < 1);
+  return false;
+}
+// Punkt neben der Körperkante auf Handhöhe (wie beim Wasserglas): dort hält sie Dinge
+function handSpot(w, h) {
+  const mug = ANCHORS.mug || [-9, Math.round(HEIGHT * 0.45)];
+  const y = Math.min(FRAMES.idle.length - 1, mug[1] + PM + Math.round(h / 2));
+  const edge = (FRAMES.idle[y] || '').search(/[^.]/);
+  return [edge >= 0 ? edge - w + 2 * PM : mug[0] + PM, mug[1] + PM];
+}
+const LIGHT_COLORS = ['#ff4a4a', '#ffd23a', '#4ad16a', '#4aa8ff', '#ff7ad9'];
+// Lichterkette: hängt in einem Bogen über den Bauch, die Lämpchen blinken nacheinander
+function drawFairyLights(t, frame, flip, offY) {
+  if (halsItem || duck.state === 'sleep') return;
+  const eh = EYE.pattern.length;
+  const y0 = Math.max(...EYE.positions.map(([, ey]) => ey)) + eh + Math.round(eh * 1.1) + offY;
+  const line = frame[Math.min(frame.length - 1, Math.max(0, y0))] || '';
+  const first = line.search(/[^.]/), last = line.length - 1 - [...line].reverse().join('').search(/[^.]/);
+  if (first < 0 || last - first < 6 * PM) return;
+  const sag = Math.max(2, Math.round((last - first) * 0.12));
+  const pts = [];
+  for (let x = first + PM; x <= last - PM; x++) {
+    const k = (x - first) / (last - first);
+    pts.push([x, y0 + Math.round(Math.sin(k * Math.PI) * sag)]);
+  }
+  sctx.fillStyle = '#2d3a2a';
+  for (const [x, y] of pts) sctx.fillRect(PAD + (flip ? WIDTH - 1 - x : x), PAD + y, 1, Math.max(1, PM >> 1));
+  const step = Math.max(3, 3 * PM), tick = Math.floor(t / 450);
+  for (let i = 0, n = 0; i < pts.length; i += step, n++) {
+    const [x, y] = pts[i];
+    const on = hardSave() || (n + tick) % 3 !== 0;
+    sctx.fillStyle = on ? LIGHT_COLORS[n % LIGHT_COLORS.length] : '#5a5a60';
+    const q = Math.max(2, PM + 1);
+    sctx.fillRect(PAD + (flip ? WIDTH - 1 - x - q + 1 : x) - (q >> 1) + 1, PAD + y + 1, q, q);
+  }
+}
+// Wunderkerze in der Hand: Funken sprühen von der Spitze
+const SPARKLER = ['..I..', '.III.', '..I..', '..j..', '..j..', '..j..', '..j..', '..j..', '..j..'];
+const sparklerAt = { x: 0, y: 0, ok: false };
+function drawSparkler(t, flip) {
+  const rows = upscale(lit(SPARKLER));
+  const [hx, hy] = handSpot(rows[0].length, rows.length);
+  const top = hy - rows.length + 4 * PM;
+  paint(rows, hx, top, flip, Math.floor(t / 90) % 2 ? null : { I: 'i' });
+  const col = hx + Math.floor(rows[0].length / 2);
+  const p = gridPoint(flip ? WIDTH - 1 - col : col, top + PM);
+  sparklerAt.x = p.x; sparklerAt.y = p.y; sparklerAt.ok = true;
+}
+// Sonnenblume im Topf neben der Figur (Sommer, nur ohne Begleiter)
+const WREATH = ['.g.a.i.g.', 'gIgaIaiIg', 'VVVVVVVVV'];
+const SUNFLOWER = ['.i.iIi.i.', '.iIiIiIi.', 'iIiQQQiIi', '.iQQ_QQi.', 'iIiQQQiIi', '.iIiIiIi.', '.i.iIi.i.', '....V....', '.VV.V....', '..VVV....', '....V.VV.', '....VVV..', '....V....', '.XXXXXXX.', '.XyyyyyX.', '..XyyyX..', '..XXXXX..'];
+// Laterne neben der Figur am Abend (im November die bunte Martinslaterne)
+const LANTERN = ['...X...', '..XXX..', '.XXXXX.', '.XiIiX.', '.XIIIX.', '.XIIIX.', '.XiIiX.', '.XiiiX.', '.XXXXX.', '..XXX..'];
+const MARTIN = ['....X....', '....X....', '..XXXXX..', '.XyyyyyX.', 'XyyiIiyyX', 'XyiIIIiyX', 'XyyiIiyyX', 'XQQQQQQQX', '.XQQQQQX.', '..XXXXX..'];
+const lanternOn = () => extras.laterne !== false && (previewPhase(now()) === 'martin' || seasonOn('martin') || daylightTint() && daylightTint().night > 0.5);
+let emberAcc = 0, nextFirework = 0;
+function updateSeason(dt, t) {
+  if (hardSave() || dnd()) return;
+  // Funken der Wunderkerze
+  if (seasonOn('sparkler') && sparklerAt.ok && duck.state !== 'sleep') {
+    emberAcc += dt * 40;
+    while (emberAcc >= 1) {
+      emberAcc--;
+      const a = rand(0, Math.PI * 2), v = rand(20, 70);
+      particles.push({ type: 'ember', x: sparklerAt.x, y: sparklerAt.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 10, life: rand(0.3, 0.6), color: Math.random() < 0.5 ? '#fff4c4' : '#ffd04a' });
+    }
+  }
+  // Feuerwerk um Mitternacht
+  if (seasonOn('fireworks') && t > nextFirework) {
+    nextFirework = t + rand(900, 2200);
+    const cx = duck.x + DW / 2 + rand(-DW, DW), cy = duck.y - rand(40, 90) * Math.max(0.6, SIZE);
+    const hue = Math.floor(rand(0, 360));
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2, v = rand(50, 80) * Math.max(0.6, SIZE);
+      particles.push({ type: 'ember', x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.8, 1.2), color: `hsl(${hue + rand(-20, 20)}, 95%, 65%)` });
+    }
+    if (duck.state === 'idle' && !acting(t) && Math.random() < 0.3) duck.happyUntil = t + 800;
+  }
+  // Valentinstag: ab und zu steigt ein Herz auf
+  if (seasonOn('valentine') && duck.state !== 'sleep' && Math.random() < dt / 8) spawn('heart', duck.x + rand(DW * 0.2, DW * 0.8), duck.y + DH * 0.2);
+}
+function drawSeason(t, frame, flip, offY) {
+  sparklerAt.ok = false;
+  if (seasonOn('lights')) drawFairyLights(t, frame, flip, offY);
+  if (seasonOn('sparkler') && duck.state !== 'sleep' && !acting(t)) drawSparkler(t, flip);
+  if (seasonOn('summer') && !buddyItem) paint(upscale(lit(SUNFLOWER)), WIDTH + PM, HEIGHT - SUNFLOWER.length * PM + 1, flip);
+  // Uhrzeit-Outfit: morgens Kaffee in der Hand (Mokka ist selbst ein Kaffee)
+  const h = hour();
+  if (outfitsOn() && h >= 6 && h < 9.5 && CHAR.id !== 'mokka' && ANCHORS.mug && CHAR.props.MUG && duck.state !== 'sleep' && !acting(t) && !handItem && !isTyping(t) && !perch) {
+    const [mx, my] = ANCHORS.mug;
+    paint(CHAR.props.MUG, mx, my, flip, CHAR.mug ? { '=': CHAR.mug[0], '#': CHAR.mug[1] } : null);
+    for (let i = 0; i < 2; i++) {
+      const k = ((t / 420 + i * 2.1) % 4.2);
+      if (k < 3.4) paint(upscale(lit(['&'])), mx + (2 + i * 3) * PM, my - (1 + Math.floor(k * 1.5)) * PM, flip);
+    }
+  }
 }
 let nextConfetti = 0;
 // Halloween-Abend: ab und zu flattert eine Fledermaus vorbei
@@ -1473,6 +1603,7 @@ function updateSteam(dt, t) {
 }
 function updateExtras(t, dt = 0.05) {
   updateHalloween(t);
+  updateSeason(dt, t);
   updateSteam(dt, t);
   const party = previewPhase(t) === 'party' || isBirthday() || (extras.silvester && isNewYear());
   if (!party || t < nextConfetti || dnd()) return;
@@ -1751,25 +1882,46 @@ function daylightTint() {
 function daylight(t, flip) {
   if (hardSave()) return;
   const tint = daylightTint();
-  if (!tint) return;
+  const martin = seasonOn('martin');
+  const lantern = buddyItem !== 'BED' && lanternOn();
+  if (!tint && !lantern) return;
   // nachts neben dem Bett: kleine Nachttischlampe
-  const lamp = tint.night > 0.5 && buddyItem === 'BED';
+  const lamp = tint && tint.night > 0.5 && buddyItem === 'BED';
   const lampCol = -7 * PM;
   if (lamp) paint(upscale(lit(['.iii.', 'iIIIi', 'iiiii', '..u..', '..u..', '.uuu.'])), lampCol, HEIGHT - 6 * PM + 1, flip);
+  // abends: Laterne neben der Figur (im November die bunte Martinslaterne), flackert leicht
+  const lrows = martin ? MARTIN : LANTERN;
+  const lanCol = -(lrows[0].length + 3) * PM;
+  if (lantern) paint(upscale(lit(lrows)), lanCol, HEIGHT - lrows.length * PM + 1, flip, Math.floor(t / 700) % 5 === 0 ? { I: 'i' } : null);
   // Tönung nur auf die schon gemalten Bildpunkte (Figur und Zubehör), nicht auf den Hintergrund
-  sctx.save();
-  sctx.globalCompositeOperation = 'source-atop';
-  sctx.fillStyle = tint.color;
-  sctx.fillRect(0, 0, sprite.width, sprite.height);
-  sctx.restore();
-  if (lamp) {
-    const cx = PAD + (flip ? WIDTH - 1 - (lampCol + 2.5 * PM) : lampCol + 2.5 * PM), cy = PAD + HEIGHT - 5 * PM;
-    const R = 8 * PM; // bleibt im Bildrand (PAD = 16 × PM)
+  if (tint) {
+    sctx.save();
+    sctx.globalCompositeOperation = 'source-atop';
+    sctx.fillStyle = lantern && tint.night ? `rgba(40, 44, 100, ${0.11 * tint.night})` : tint.color; // mit Laterne weniger kalt
+    sctx.fillRect(0, 0, sprite.width, sprite.height);
+    sctx.restore();
+  }
+  const glow = (col, rows, R, a, atop) => {
+    const cx = PAD + (flip ? WIDTH - 1 - (col + rows * PM / 2) : col + rows * PM / 2), cy = PAD + HEIGHT - (atop || 4) * PM;
     const g = sctx.createRadialGradient(cx, cy, 0, cx, cy, R);
-    g.addColorStop(0, `rgba(255, 210, 120, ${0.35 + 0.05 * Math.sin(t / 700)})`);
-    g.addColorStop(1, 'rgba(255, 210, 120, 0)');
+    g.addColorStop(0, `rgba(255, 196, 110, ${a + 0.05 * Math.sin(t / 700)})`);
+    g.addColorStop(1, 'rgba(255, 196, 110, 0)');
     sctx.save(); sctx.globalCompositeOperation = 'lighter'; sctx.fillStyle = g;
     sctx.beginPath(); sctx.arc(cx, cy, R, 0, Math.PI * 2); sctx.fill(); sctx.restore();
+  };
+  if (lamp) glow(lampCol, 5, 8 * PM, 0.35); // bleibt im Bildrand (PAD = 16 × PM)
+  if (lantern) {
+    glow(lanCol, lrows[0].length, Math.min(10 * PM, PAD + lanCol + (lrows[0].length / 2 - 1) * PM), 0.3, 5);
+    // warmer Schimmer auf der Seite der Figur, die zur Laterne zeigt
+    sctx.save();
+    sctx.globalCompositeOperation = 'source-atop';
+    const x0 = PAD + (flip ? WIDTH : 0), x1 = PAD + (flip ? WIDTH * 0.4 : WIDTH * 0.6);
+    const g = sctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, 'rgba(255, 170, 80, 0.22)');
+    g.addColorStop(1, 'rgba(255, 170, 80, 0)');
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, sprite.width, sprite.height);
+    sctx.restore();
   }
 }
 // ---------- Reaktionen aufs Arbeiten ----------
@@ -1932,6 +2084,100 @@ function greet() {
   for (let i = 0; i < 3; i++) setTimeout(() => spawn('heart', duck.x + DW * rand(0.2, 0.8), duck.y), i * 200);
   kick();
 }
+// ---------- Claude-Code-Begleiter ----------
+// Hauptprogramm meldet: arbeitet (tippt mit, guckt zwischendurch gespannt), wartet auf dich (winkt, „?“), fertig (jubelt)
+const cc = { state: 'idle', phaseUntil: 0, typing: false, keyAt: 0, nextTap: 0 };
+const ccTyping = (t) => cc.state === 'working' && cc.typing && duck.state !== 'sleep' && !dnd();
+function onClaudeCode(cmd) {
+  const t = now();
+  if (cmd.event === 'done') {
+    if (dnd() || duck.dragging) return;
+    cc.state = 'idle';
+    if (duck.state === 'sleep') { duck.state = 'idle'; duck.until = t + 4000; }
+    const big = cmd.ms >= 5 * 60 * 1000;
+    if (calmNow()) { duck.happyUntil = t + 1500; kick(); return; } // in Meetings und beim Fokus nur still freuen
+    react('cheer', t);
+    if (big) setTimeout(() => { sparkle(10); kick(); }, 600);
+    say(big ? 'Claude ist fertig! 🎉' : 'Claude ist fertig ✅', 2600);
+    kick();
+    return;
+  }
+  const was = cc.state;
+  cc.state = ['working', 'question'].includes(cmd.state) ? cmd.state : 'idle';
+  if (cc.state === 'working' && was !== 'working') { cc.phaseUntil = 0; if (duck.action === 'nap') duck.action = null; }
+  if (cc.state === 'question' && was !== 'question') cc.nextTap = t + 400;
+  kick();
+}
+function updateClaudeCode(dt, t) {
+  if (cc.state === 'working') {
+    lastActivity = Math.max(lastActivity, t - 3 * 60 * 1000); // bleibt wach, solange Claude arbeitet
+    if (t > cc.phaseUntil) {
+      // abwechselnd ein paar Sekunden mittippen und gespannt schauen
+      cc.typing = !cc.typing;
+      cc.phaseUntil = t + (cc.typing ? rand(3000, 7000) : rand(1500, 3500));
+      if (!cc.typing && duck.state === 'idle' && !acting(t) && Math.random() < 0.35 && !calmNow()) startAction(CHAR.thinks ? 'idea' : 'look', t);
+    }
+    if (ccTyping(t) && t > cc.keyAt) {
+      cc.keyAt = t + rand(90, 220);
+      duck.wingDown = !duck.wingDown;
+      duck.pressedKey = KEY_CELLS[Math.floor(Math.random() * KEY_CELLS.length)];
+      duck.pressedUntil = t + 100;
+    }
+  } else cc.typing = false;
+  // Claude wartet auf dich: winken und ein „?“, alle 30 s wieder
+  if (cc.state === 'question' && t > cc.nextTap && !dnd() && !duck.dragging) {
+    cc.nextTap = t + 30000;
+    if (duck.state === 'sleep') { duck.state = 'idle'; duck.until = t + 4000; }
+    if (!calmNow()) {
+      startAction(CHAR.front ? 'wave' : 'hop', t);
+      spawn('bang', duck.x + DW * (CHAR.front ? 0.5 : 0.62), duck.y - 4);
+    }
+    say('Claude wartet auf dich ❓', 3000, true);
+  }
+}
+// Wiedersehensfreude: nach dem Entsperren oder Aufwachen des PCs. Je länger du weg warst, desto größer die Freude:
+// ab 10 Min. winken, ab 1 Std. entgegenlaufen und jubeln, ab 4 Std. dazu eine Drehung und ein Herzregen
+let welcomeTimer = null;
+function onWelcome(away) {
+  const min = (Number(away) || 0) / 60000;
+  if (min < 10) { greet(); return; }
+  const t = now();
+  lastActivity = t;
+  if (dnd()) return;
+  if (duck.action === 'nap') duck.action = null;
+  if (duck.state === 'sleep') { duck.state = 'idle'; duck.until = t + 6000; }
+  const level = min >= 240 ? 3 : min >= 60 ? 2 : 1;
+  const celebrate = () => {
+    const t2 = now();
+    duck.lookTarget = { x: W / 2, y: duck.y - 200, until: t2 + 2500 };
+    if (level === 1) startAction(CHAR.front ? 'wave' : 'hop', t2);
+    else react('cheer', t2);
+    if (level === 3) setTimeout(() => { startAction('spin', now()); sparkle(8); kick(); }, 1500);
+    const hearts = [2, 4, 9][level - 1];
+    for (let i = 0; i < hearts; i++) setTimeout(() => { spawn('heart', duck.x + DW * rand(0.1, 0.9), duck.y + rand(0, DH * 0.3)); kick(); }, i * 180);
+    say(level === 3 ? 'Endlich wieder da! 🥳' : 'Da bist du ja wieder! 👋', 2600);
+    nameUntil = t2 + 2500;
+    kick();
+  };
+  clearInterval(welcomeTimer);
+  // ab einer Stunde: ein Stück in Richtung Bildschirmmitte laufen, dann freuen, später wieder heim
+  if (level >= 2 && duck.onGround && !perch && !ball.on && !duck.dragging && !hardSave()) {
+    const center = W / 2 - DW / 2, dist = Math.min(Math.abs(center - duck.x), 360 * Math.max(0.6, SIZE));
+    if (dist > 30) {
+      walkTo(duck.x + Math.sign(center - duck.x) * dist, 'run');
+      const until = t + 8000;
+      welcomeTimer = setInterval(() => {
+        if (duck.walkTo !== null && duck.walkTo !== undefined && now() < until) return;
+        clearInterval(welcomeTimer);
+        celebrate();
+        duck.returnHomeAt = now() + 25000;
+      }, 100);
+      kick();
+      return;
+    }
+  }
+  celebrate();
+}
 // Kitzeln: Zeiger schnell über der Figur hin und her
 const tickle = { dir: 0, flips: [], lastX: -1 };
 function checkTickle(x, y) {
@@ -2009,6 +2255,35 @@ function drawRps(t) {
   ctx.textAlign = 'start';
 }
 
+// Persönlichkeit: je ausgeprägter, desto öfter passende Leerlauf-Animationen und ab und zu ein Spruch
+const TRAIT_ACTIONS = {
+  spiel: ['hop', 'bounce', 'spin', 'dance', 'roll', 'moonwalk', 'breakdance'],
+  kuschel: ['yawn', 'stretch', 'preen', 'wink', 'nap'],
+  fleiss: ['look', 'idea', 'newspaper', 'pushups', 'phone'],
+};
+const TRAIT_LINES = {
+  spiel: ['Spielen wir was? ⚽', 'Fang mich! 🤸', 'Mir ist langweilig… 🎲'],
+  kuschel: ['Kuscheln? 🤗', 'Gemütlich hier ☕', 'Noch fünf Minuten… 😴'],
+  fleiss: ['Weiter geht’s! 💪', 'Schon was geschafft? 📈', 'Läuft bei uns 🚀'],
+};
+let nextTraitLine = performance.now() + rand(20, 40) * 60 * 1000;
+function personality(t, list) {
+  const k = trait.top;
+  if (!k || !TRAIT_ACTIONS[k] || hardSave()) return false;
+  if (t > nextTraitLine && !quietNow()) {
+    nextTraitLine = t + rand(25, 50) * 60 * 1000;
+    const lines = TRAIT_LINES[k];
+    say(lines[Math.floor(Math.random() * lines.length)], 2600);
+  }
+  if (Math.random() > (trait[k] || 0) * (trait.strength || 0) * 0.55) return false;
+  // nur, was die Figur kann: aus ihrer eigenen Liste oder überall vorhandene Bewegungen
+  const safe = new Set(['hop', 'spin', 'bounce', 'yawn', 'stretch', 'look', 'idea', 'wink', 'nap', 'newspaper', 'phone']);
+  let pool = TRAIT_ACTIONS[k].filter((a) => ACTIONS[a] && (list.includes(a) || safe.has(a)));
+  if (lively === 'ruhig') pool = pool.filter((a) => CALM_ACTIONS.has(a) || k !== 'spiel' || a === 'hop');
+  if (!pool.length) return false;
+  startAction(pool[Math.floor(Math.random() * pool.length)], t);
+  return true;
+}
 function pickState(t) {
   const m = mood();
   if (m === 'sleep') {
@@ -2021,6 +2296,7 @@ function pickState(t) {
   duck.until = t + (lively === 'ruhig' ? rand(9000, 18000) : lively === 'lebhaft' ? rand(2500, 5500) : rand(4000, 8000));
   if (hanging() || calmNow()) return; // Meeting, Vollbild, Fokus: nur ruhig dasitzen // hält sich fest: keine Hüpfer oder Tänze
   const list = CHAR.idleActions || DUCK_ACTIONS;
+  if (personality(t, list)) return;
   const r = Math.random();
   // Mini-Claude denkt mit, wenn Claude offen ist
   if (claudeActive && CHAR.thinks && lively !== 'ruhig' && r < (lively === 'lebhaft' ? 0.25 : 0.1)) startAction(lively === 'lebhaft' && Math.random() < 0.5 ? 'idea' : 'look', t);
@@ -2070,25 +2346,6 @@ function turnTo(dir) {
   if (!CHAR.front) squash(0.7, 1.03, 110);
 }
 
-// Ziehen mit Gefühl: die Figur hängt am Griffpunkt und pendelt der Bewegung nach, beim Loslassen schwingt sie aus
-const swing = { a: 0, v: 0, lastX: null, vx: 0, px: 0, py: 0 };
-function updateSwing(dt) {
-  dt = Math.min(dt, 0.05);
-  if (hardSave()) { swing.a = 0; swing.v = 0; return; }
-  if (duck.dragging) {
-    if (swing.lastX === null) swing.lastX = duck.x;
-    const vx = (duck.x - swing.lastX) / Math.max(dt, 1e-3);
-    swing.lastX = duck.x;
-    swing.vx += (vx - swing.vx) * Math.min(1, dt * 10);
-    swing.px = duck.dragDX; swing.py = duck.dragDY;
-  } else { swing.lastX = null; swing.vx = 0; }
-  // nach rechts ziehen: der Körper bleibt zurück und schwingt nach links unten (Drehung im Uhrzeigersinn)
-  const target = duck.dragging ? Math.max(-0.3, Math.min(0.3, swing.vx * 0.0008)) : 0;
-  swing.v += ((target - swing.a) * 110 - swing.v * 9) * dt;
-  swing.a += swing.v * dt;
-  if (!duck.dragging && Math.abs(swing.a) < 0.003 && Math.abs(swing.v) < 0.02) { swing.a = 0; swing.v = 0; }
-}
-
 function update(dt, t) {
   duck.frameT += dt;
   updateMic();
@@ -2100,7 +2357,6 @@ function update(dt, t) {
     duck.nextBlink = Math.random() < 0.15 ? t + rand(260, 360) : t + rand(3000, 7000);
   }
 
-  updateSwing(dt);
   updateBall(dt, t); // Ball fliegt auch weiter, während man die Figur hält
   updateAccessoryFx(dt, t); // Regenbogen-Spur auch im Flug und beim Tragen
   updateExhale(dt, t);
@@ -2113,13 +2369,19 @@ function update(dt, t) {
   updatePause(t);
   updateAppLife(dt, t);
   updateWater(t);
+  updateClaudeCode(dt, t);
+  updateTrip(t);
+  updateParkour(t);
+  duoTick(t);
   updateWalk(dt, t);
   updateFun(dt, t);
   if (duck.sliding) { updateSlide(dt, t); return; }
 
   if (!duck.onGround) {
     duck.vy += GRAVITY * dt;
+    const prevY = duck.y;
     duck.y += duck.vy * dt * Math.max(0.4, SIZE);
+    if (landOnPlatform(t, prevY)) return;
     // Sprung aufs Fenster: auf der Oberkante landen, sobald es abwärts geht
     if (jumpTarget && duck.vy > 0 && duck.y >= jumpTarget.top - DH) {
       perch = { ...jumpTarget, side: 'top', dy: 0 };
@@ -2142,6 +2404,7 @@ function update(dt, t) {
       if (duck.y < 0) { duck.y = 0; duck.vy = Math.abs(duck.vy) * 0.3; }
     }
     if (duck.y >= groundY()) {
+      duck.parkourFall = false;
       // aus großer Höhe gefallen: kurz schwindelig
       const fell = fallStartY !== null ? groundY() - fallStartY : 0;
       fallStartY = null;
@@ -2206,7 +2469,7 @@ function update(dt, t) {
 }
 
 // ---------- Herumlaufen ----------
-const walkSpeed = () => 42 * Math.max(0.5, SIZE) * (duck.walkRun ? 2.6 : duck.walkSlow ? 0.55 : 1);
+const walkSpeed = () => 42 * Math.max(0.5, SIZE) * (duck.walkRun ? 2.6 : duck.walkSlow ? 0.55 : 1) * (trait.top === 'spiel' ? 1.15 : trait.top === 'kuschel' ? 0.85 : 1);
 // Bereich, in dem gelaufen wird: auf einem Fenster dessen Oberkante, sonst der ganze Bildschirm
 function walkBounds() {
   if (perch) return [Math.max(0, perch.left - DW * 0.4), Math.min(W - DW, perch.left + perch.width - DW * 0.6)];
@@ -2234,12 +2497,32 @@ function updateWalk(dt, t) {
   const step = walkSpeed() * dt;
   if (Math.abs(d) <= step) {
     duck.x = duck.walkTo;
+    if (duck.exitSide) { const side = duck.exitSide; duck.walkTo = null; if (bridge && bridge.visit) bridge.visit(VISITING ? 'home' : side); return; } // ganz draußen
     stopWalk();
     duck.until = t + rand(3000, 8000); // erst mal umschauen, dann evtl. zurück
   } else duck.x += Math.sign(d) * step;
 }
 
+// zum Bildschirmrand hinauslaufen; draußen lädt das Hauptprogramm die Figur auf dem anderen Bildschirm neu
+function walkOut(side) {
+  duck.exitSide = side;
+  duck.walkTo = side === 'left' ? -DW * 1.3 : W + DW * 0.3;
+  duck.walkForced = true;
+  duck.action = null;
+}
+function updateTrip(t) {
+  if (typeof trip.enterTo === 'number' && duck.onGround && !duck.dragging) { walkTo(trip.enterTo); trip.enterTo = null; }
+  if (SECOND || !bridge || !bridge.visit || duck.exitSide) return;
+  const free = duck.state === 'idle' && duck.onGround && !perch && !ball.on && !acting(t) && !dnd() && !calmNow() && cc.state === 'idle'
+    && duck.walkTo === null && (gravity || restBottom === null) && !hardSave() && mood() === 'awake';
+  if (!free) return;
+  if (VISITING) { if (t > trip.until) walkOut(CONFIG.enter === 'right' ? 'right' : 'left'); return; }
+  if (!NEIGHBORS.length || t < trip.nextAt) return;
+  trip.nextAt = t + rand(90, 180) * 60 * 1000; // höchstens alle anderthalb bis drei Stunden
+  walkOut(NEIGHBORS[Math.floor(Math.random() * NEIGHBORS.length)]);
+}
 function stopWalk() {
+  duck.exitSide = null;
   duck.walkTo = null;
   duck.walkForced = duck.walkRun = duck.walkSlow = false;
 }
@@ -2586,7 +2869,7 @@ const friendNear = (t) => Boolean(friend && t - friend.at < 3000);
 function sendState(t) {
   if (!twoPets || !bridge || !bridge.sendState || t - lastStateSent < 250) return;
   lastStateSent = t;
-  bridge.sendState({ x: duck.x, y: duck.y, w: DW, h: DH, sleep: duck.state === 'sleep', action: acting(t) ? duck.action : null });
+  bridge.sendState({ x: duck.x, y: duck.y, w: DW, h: DH, sleep: duck.state === 'sleep', action: acting(t) ? duck.action : null, free: duoFree(t), bottom: Math.abs(duck.y - bottomY()) < 4 && !perch });
 }
 function onFriend(state) {
   const t = now();
@@ -2608,6 +2891,83 @@ function onFriend(state) {
     duck.lookTarget = { ...center, until: t + 1800 };
     kick();
   }
+}
+// ---------- Zwei Figuren spielen miteinander ----------
+// Die erste Figur plant (High-Five, Fangen, Snack teilen, Streit um einen Keks) und schickt den Plan der zweiten.
+// Beide spielen ihren Teil nach festen Zeiten ab; wird eine dabei hochgehoben, hört sie auf.
+let playTogether = true;
+const duo = { nextAt: performance.now() + rand(3, 6) * 60 * 1000, id: 0, cur: 0 };
+const duoFree = (t) => duck.state === 'idle' && duck.onGround && !perch && !acting(t) && !duck.dragging && (duck.walkTo === null || duck.walkTo === undefined)
+  && !ball.on && !dnd() && !calmNow() && mood() === 'awake' && !hardSave() && !VISITING && !meal;
+function duoTick(t) {
+  if (SECOND || !twoPets || !playTogether || !bridge || !bridge.sendEvent || t < duo.nextAt || !friendNear(t) || !friend.free || !friend.bottom) return;
+  if (!duoFree(t) || Math.abs(duck.y - bottomY()) > 4) return;
+  duo.nextAt = t + rand(5, 12) * 60 * 1000;
+  const kinds = ['highfive', 'chase', 'snack', 'argue'];
+  const lo = EDGE() + DW, hi = W - EDGE() - DW;
+  const plan = { kind: kinds[Math.floor(Math.random() * kinds.length)], id: Date.now(), ax: duck.x, bx: friend.x,
+    meet: clamp((duck.x + friend.x) / 2 + DW / 2, lo, hi), winner: Math.random() < 0.5 ? 'a' : 'b', dir: Math.random() < 0.5 ? -1 : 1 };
+  playDuo(plan, 'a');
+  bridge.sendEvent({ type: 'duo', plan, role: 'b' });
+}
+function onFriendEvent(ev) { if (ev && ev.type === 'duo' && ev.plan && (ev.role === 'a' || ev.role === 'b')) playDuo(ev.plan, ev.role); }
+function playDuo(plan, role) {
+  const t0 = now();
+  if (!duoFree(t0)) return;
+  duo.cur = plan.id;
+  const k = Math.max(0.6, SIZE);
+  const mine = role === 'a' ? plan.ax : plan.bx, other = role === 'a' ? plan.bx : plan.ax;
+  const left = mine < other || (mine === other && role === 'a');
+  const face = () => { if (!CHAR.front) turnTo(left ? 1 : -1); };
+  const otherCenter = () => (friend ? friend.x + friend.w / 2 : other + DW / 2);
+  const at = (ms, fn) => setTimeout(() => { if (duo.cur !== plan.id || duck.dragging || dnd()) return; fn(now()); kick(); }, ms);
+  const end = (ms) => at(ms, () => { duo.cur = 0; duck.returnHomeAt = now() + 12000; });
+  const hearts = (n) => { for (let i = 0; i < n; i++) setTimeout(() => spawn('heart', duck.x + DW * rand(0.2, 0.8), duck.y), i * 160); };
+  duck.action = null;
+  if (plan.kind === 'highfive' || plan.kind === 'argue') {
+    // beide laufen aufeinander zu
+    const gap = plan.kind === 'argue' ? DW * 0.25 : DW * 0.05;
+    walkTo(left ? plan.meet - DW - gap / 2 + DW * 0.1 : plan.meet + gap / 2 - DW * 0.1, 'run');
+    if (plan.kind === 'highfive') {
+      at(2600, (t) => { face(); react('cheer', t); if (role === 'a') for (let i = 0; i < 5; i++) spawn('star', plan.meet + rand(-8, 8), duck.y + rand(0, DH * 0.3)); say('✋', 1500); });
+      at(3600, () => hearts(1));
+      end(4200);
+    } else {
+      const won = role === plan.winner;
+      at(2600, (t) => { face(); spawn('bang', duck.x + DW / 2, duck.y - 4); squash(1.12, 0.88, 220); say('💢', 1800); });
+      at(3400, (t) => { face(); startAction('shake', t); });
+      at(4400, (t) => { if (won) { feed(); say('🍪', 1500); } else startAction('sad', t); });
+      at(8200, (t) => { face(); if (!won) { duck.action = null; duck.happyUntil = t + 1500; } else hearts(2); say('🤝', 1600); });
+      end(9000);
+    }
+  } else if (plan.kind === 'snack') {
+    // a bringt b einen Snack
+    if (role === 'a') {
+      walkTo(left ? other - DW * 0.95 : other + DW * 0.95, 'run');
+      at(2800, (t) => { face(); startAction(CHAR.front ? 'wave' : 'hop', t); });
+      at(5200, () => hearts(1));
+    } else {
+      at(2900, (t) => { face(); feed(); say('🍪', 1500); });
+      at(5600, () => hearts(2));
+    }
+    end(6500);
+  } else if (plan.kind === 'chase') {
+    // a fängt b: b rennt weg und schlägt einen Haken, a hinterher
+    if (role === 'b') {
+      walkTo(mine + (left ? -1 : 1) * 260 * k, 'run');
+      at(2300, () => walkTo(mine + (left ? 1 : -1) * 120 * k, 'run'));
+      at(4600, () => walkTo(duck.x + (left ? -1 : 1) * 140 * k, 'run'));
+    } else {
+      const iv = setInterval(() => {
+        if (duo.cur !== plan.id || duck.dragging || now() - t0 > 6200) { clearInterval(iv); return; }
+        const c = otherCenter();
+        walkTo(c - DW / 2 + (duck.x + DW / 2 < c ? -1 : 1) * DW * 0.7, 'run');
+      }, 300);
+    }
+    at(6400, (t) => { stopWalk(); face(); if (role === 'a') react('cheer', t); else { duck.happyUntil = t + 1500; hearts(2); } say('😆', 1500); });
+    end(7200);
+  }
+  kick();
 }
 function greetFriend(t) {
   if (!friendNear(t) || friend.sleep) return false;
@@ -2913,14 +3273,30 @@ function drawUnderFigure(t, frame, flip) {
 }
 // ---------- DesktopFlora: Schnee abschütteln, Blätter und Blüten fangen ----------
 // DesktopFlora meldet jede Sekunde, was fällt und was auf der Figur liegt (Schnee in Punkten, Zahl der Blätter)
-const flora = { weather: 'none', snow: 0, leaves: 0, shakeAt: 0, lookAt: 0 };
+const flora = { weather: 'none', snow: 0, leaves: 0, shakeAt: 0, lookAt: 0, at: -Infinity, hailAt: 0, fogAt: 0 };
+const floraWeather = (w) => flora.weather === w && now() - flora.at < 5000;
 function onFlora(f) {
   const t = now(), before = { ...flora };
   flora.weather = String(f.weather || 'none');
   flora.snow = Number(f.snow) || 0;
   flora.leaves = Number(f.leaves) || 0;
+  flora.at = t;
   if (dnd() || calmNow() || duck.dragging || duck.state === 'sleep') return;
   const idle = !acting(t) && duck.onGround;
+  // Hagel: unter dem Schirm ducken, wenn es prasselt (alle paar Sekunden)
+  if (flora.weather === 'hail' && t > flora.hailAt && !hardSave()) {
+    flora.hailAt = t + rand(4000, 9000);
+    squash(1.14, 0.78, 900);
+    duck.lookTarget = { x: duck.x + DW / 2, y: duck.y - 300, until: t + 900 };
+    for (let i = 0; i < 4; i++) particles.push({ type: 'dust', x: duck.x + rand(DW * 0.1, DW * 0.9), y: duck.y - 4, vx: rand(-60, 60), vy: rand(-70, -30), life: 0.6 });
+  }
+  // Nebel: guckt verwirrt nach links und rechts
+  if (flora.weather === 'fog' && idle && t > flora.fogAt) {
+    flora.fogAt = t + rand(45000, 90000);
+    duck.lookTarget = { x: duck.x - 300, y: duck.y + DH / 2, until: t + 1100 };
+    setTimeout(() => { duck.lookTarget = { x: duck.x + DW + 300, y: duck.y + DH / 2, until: now() + 1100 }; kick(); }, 1100);
+    setTimeout(() => { say('Wo bin ich? ❓', 2200); kick(); }, 2200);
+  }
   // es fängt an zu schneien, Blätter oder Blüten fallen: schaut kurz nach oben
   if (flora.weather !== before.weather && ['snow', 'leaves', 'blossoms'].includes(flora.weather) && idle && t > flora.lookAt) {
     flora.lookAt = t + 60 * 1000;
@@ -3887,6 +4263,92 @@ function maybeJumpToWindow(t, r) {
   launchTo(x, rect.top - DH);
   return true;
 }
+// ---------- Fenster-Parkour ----------
+// klettert ab und zu auf ein Fenster, läuft auf der Kante, springt von Fenster zu Fenster, sitzt mit baumelnden Beinen
+// und springt nach ein paar Minuten wieder nach Hause. Fällt sie von einem Fenster, landet sie auf einem darunter.
+const pk = { nextAt: performance.now() + rand(6, 14) * 60 * 1000, list: null, listAt: -Infinity, stepAt: 0, leaveAt: 0, sitUntil: 0 };
+function platforms(t, maxAge = 400) {
+  if (pk.list && t - pk.listAt < maxAge) return pk.list;
+  pk.listAt = t;
+  const raw = bridge && bridge.platforms ? bridge.platforms() : (window.__platforms || null);
+  pk.list = Array.isArray(raw) ? raw.filter((p) => p && p.top > DH * 0.6 && p.top < H - DH * 0.8 && Array.isArray(p.segs)) : [];
+  return pk.list;
+}
+// Stücke von Oberkanten, auf denen die Figur Platz hat
+function spots(list, exceptId) {
+  return list.flatMap((p) => (p.id === exceptId ? [] : p.segs
+    .map(([a, b]) => ({ p, a: Math.max(a, EDGE()), b: Math.min(b, W - EDGE()) }))
+    .filter((s) => s.b - s.a >= DW * 0.9)));
+}
+// x für die Landung: Mitte der Figur auf dem Stück, möglichst nah an der jetzigen Stelle
+const landX = (s) => clamp(duck.x, s.a - DW * 0.25, s.b - DW * 0.75);
+function jumpToPlatform(s, t) {
+  if (bridge && bridge.adoptPerch && !bridge.adoptPerch(s.p.id)) return false;
+  const { left, top, width, height, id } = s.p;
+  perch = null;
+  jumpTarget = { left, top, width, height, id };
+  launchTo(landX(s), top - DH);
+  pk.stepAt = t + rand(3000, 6000);
+  return true;
+}
+const parkourFree = (t) => parkourOn && !VISITING && duck.state === 'idle' && duck.onGround && !duck.dragging && !acting(t) && !ball.on
+  && !dnd() && !calmNow() && !hardSave() && mood() === 'awake' && (duck.walkTo === null || duck.walkTo === undefined) && !jumpTarget && !duck.exitSide;
+function updateParkour(t) {
+  if (perch && perch.sit && (t > pk.sitUntil || duck.dragging || !duck.onGround)) { perch.sit = false; if (duck.onGround) duck.y = groundY(); }
+  if (!parkourFree(t)) return;
+  const k = Math.max(0.6, SIZE);
+  // unten an der Taskleiste: ab und zu hinaufklettern
+  if (!perch) {
+    if (t < pk.nextAt || (!gravity && restBottom !== null)) return;
+    pk.nextAt = t + rand(12, 30) * 60 * 1000;
+    const cand = spots(platforms(t, 0)).filter((s) => s.p.top > groundY() - 700 * k);
+    if (!cand.length) return;
+    cand.sort((u, v) => Math.abs(landX(u) - duck.x) - Math.abs(landX(v) - duck.x));
+    const s = cand[Math.floor(Math.random() * Math.min(3, cand.length))];
+    if (jumpToPlatform(s, t)) { pk.leaveAt = t + rand(2, 5) * 60 * 1000; say('Hopp! 🧗', 1500); }
+    return;
+  }
+  if (perch.side !== 'top' || perch.sit || t < pk.stepAt) return;
+  pk.stepAt = t + rand(4000, 9000);
+  if (pk.leaveAt && t > pk.leaveAt) { pk.leaveAt = 0; jumpHome(t); return; }
+  const r = Math.random();
+  if (r < 0.35) {
+    // auf der Kante entlanglaufen
+    const [lo, hi] = walkBounds();
+    if (hi - lo > DW * 0.5) { duck.walkTo = clamp(duck.x + (Math.random() < 0.5 ? -1 : 1) * rand(60, 260) * k, lo, hi); duck.walkForced = true; }
+  } else if (r < 0.65) {
+    // zum nächsten Fenster springen (nicht zu weit, nicht zu hoch)
+    const cand = spots(platforms(t, 0), perch.id).filter((s) => {
+      const dx = Math.abs(landX(s) - duck.x), dy = s.p.top - perch.top;
+      return dx <= 520 * k && dy >= -260 * k && dy <= 650 * k;
+    });
+    if (cand.length) jumpToPlatform(cand[Math.floor(Math.random() * cand.length)], t);
+  } else if (r < 0.85) {
+    // hinsetzen und die Beine baumeln lassen
+    perch.sit = true;
+    pk.sitUntil = t + rand(8000, 20000);
+    duck.y = groundY();
+  }
+}
+// fällt (vom Fenster gerutscht, geworfen): landet auf einer Fensterkante darunter, wenn eine da ist
+function landOnPlatform(t, prevY) {
+  if (!parkourOn || jumpTarget || duck.vy <= 0 || !(duck.parkourFall || duck.thrown) || VISITING) return false;
+  const cx = duck.x + DW / 2;
+  for (const p of platforms(t, 300)) {
+    if (!(prevY + DH <= p.top + 1 && duck.y + DH >= p.top)) continue;
+    if (!p.segs.some(([a, b]) => cx >= a + DW * 0.15 && cx <= b - DW * 0.15)) continue;
+    if (bridge && bridge.adoptPerch && !bridge.adoptPerch(p.id)) continue;
+    perch = { left: p.left, top: p.top, width: p.width, height: p.height, id: p.id, side: 'top', dy: 0 };
+    duck.y = groundY(); duck.vy = 0; duck.vx = 0; duck.onGround = true;
+    duck.parkourFall = false; fallStartY = null;
+    squash(1.2, 0.84, 160);
+    settle();
+    pk.stepAt = t + rand(2000, 4000);
+    pk.leaveAt = t + rand(1, 3) * 60 * 1000;
+    return true;
+  }
+  return false;
+}
 function jumpHome(t) {
   perch = null;
   if (bridge) bridge.releasePerch();
@@ -3943,7 +4405,7 @@ let lastCursorMove = 0;
 function targetFps(t) {
   const busy = duck.dragging || duck.sliding || ball.on || pauseUntil > t || (duck.walkTo !== null && duck.walkTo !== undefined) || !duck.onGround || particles.some((p) => !AMBIENT_FX.has(p.type)) || isTyping(t) || acting(t)
     || micMouth() > 0 || duck.happyUntil > t || duck.beakUntil > t || t - duck.squash.start < duck.squash.ms
-    || (hoverSince && t - hoverSince < 1200) || swing.a !== 0;
+    || (hoverSince && t - hoverSince < 1200);
   // Bilder pro Sekunde je Stufe: [Bewegung, Zeiger bewegt, Ruhe, Schlaf]
   const LEVELS = { 1: [30, 20, 10, 5], 2: [20, 12, 6, 3], 3: [10, 4, 2, 1] };
   if (energy) {
@@ -4191,6 +4653,7 @@ function applyAppSettings(s) {
   sitOnWindows = Boolean(s.aufFenstern);
   walking = Boolean(s.laufen);
   windowJumps = Boolean(s.fensterSpringen) && !SECOND;
+  parkourOn = s.parkour !== false && !SECOND;
   lively = ['ruhig', 'normal', 'lebhaft'].includes(s.lebhaft) ? s.lebhaft : 'ruhig';
   appReact = s.appReaktionen !== false; pcReact = s.pcZeit !== false; mouseReact = s.mausReaktionen !== false;
   symbolMode = s.symbole !== false; autoRuhe = s.autoRuhe !== false; drinkOn = s.trinken !== false && !SECOND;
@@ -4204,6 +4667,8 @@ function applyAppSettings(s) {
   }
   if (SECOND) sitOnWindows = false; // nur die Haupt-Figur setzt sich auf Fenster
   twoPets = Boolean(s.zweiteFigur);
+  playTogether = s.zusammenSpielen !== false;
+  if (s.charakter && typeof s.charakter === 'object') trait = s.charakter;
   pauses = s.pausen !== false && !SECOND; // eine Erinnerung reicht
   moodOn = s.launeAn !== false;
   accessory = s.zubehoer || null;
@@ -4546,7 +5011,7 @@ function attachPerch(rect, side) {
 
 // Das Fenster unter der Figur hat sich bewegt (oder ist weg)
 function onPerch(rect) {
-  if (jumpTarget) { jumpTarget = rect; return; } // Fenster bewegt sich während des Sprungs
+  if (jumpTarget) { jumpTarget = rect ? { ...rect, id: jumpTarget.id } : null; return; } // Fenster bewegt sich während des Sprungs
   if (!perch) return;
   if (!rect) {
     // Fenster geschlossen oder minimiert: abspringen und zurück nach Hause
@@ -4561,9 +5026,21 @@ function onPerch(rect) {
     return;
   }
   if (duck.dragging) return;
-  const next = { ...rect, side: perch.side, dy: perch.dy };
+  const next = { ...rect, side: perch.side, dy: perch.dy, id: perch.id, sit: perch.sit };
   const dx = perchAnchorX(next) - perchAnchorX(perch);
   const dy = perchAnchorY(next) - perchAnchorY(perch);
+  // Parkour: Fenster ruckartig weggeschoben, es rutscht unter ihr weg und sie fällt (bleibt, wo sie war)
+  if (parkourOn && perch.side === 'top' && Math.abs(dx) > 70 && duck.onGround) {
+    flog('Fenster weggeschoben: fällt');
+    perch = null;
+    if (bridge) bridge.releasePerch();
+    duck.onGround = false; duck.vy = 0; duck.vx = 0;
+    duck.parkourFall = true; fallStartY = duck.y;
+    spawn('bang', duck.x + DW / 2, duck.y - 4);
+    duck.returnHomeAt = now() + 4000;
+    kick();
+    return;
+  }
   duck.x += dx; // mitfahren (auch beim Größerziehen)
   perch = next;
   // Fenster wird geschüttelt: purzelt runter; schnell verschoben: genießt die Fahrt
@@ -4598,6 +5075,7 @@ function checkPerchEdge() {
     perch = null;
     if (bridge) bridge.releasePerch();
     duck.onGround = false;
+    duck.parkourFall = true;
     fallStartY = duck.y;
   }
 }
@@ -4670,6 +5148,7 @@ if (bridge) {
   bridge.onPerch(onPerch);
   if (bridge.onRightButton) bridge.onRightButton(setRightHeld);
   if (bridge.onFriend) bridge.onFriend(onFriend);
+  if (bridge.onFriendEvent) bridge.onFriendEvent(onFriendEvent);
   bridge.onCommand((cmd) => {
     if (cmd && cmd.type === 'alarm') ring();
     if (cmd && cmd.type === 'feed') feed();
@@ -4683,6 +5162,8 @@ if (bridge) {
     if (cmd && cmd.type === 'name') nameUntil = now() + 3000;
     if (cmd === 'record') celebrateRecord();
     if (cmd === 'greet') greet();
+    if (cmd && cmd.type === 'welcome') onWelcome(cmd.away);
+    if (cmd && cmd.type === 'claudecode') onClaudeCode(cmd);
     if (cmd && cmd.type === 'hoop') { if (hoop.on) stopBall(); else startHoop(); }
     if (cmd && cmd.type === 'rps') playRps(cmd);
     if (cmd === 'sleep') { duck.state = 'sleep'; duck.until = now() + 60000; lastActivity = -Infinity; }
@@ -4714,7 +5195,7 @@ if (bridge) {
     showPause() { work.start = 1; work.nextAt = 0; duck.lastKeyAt = performance.now(); updatePause(performance.now()); },
     setMood(v) { moodValue = v; }, pounceNow() { pounceCooldown = 0; },
     desktopFile, snow, openGift, setApp, appSwitch: onAppSwitch, work,
-    onFocus, onFlora, flora, swing, get focus() { return focus; }, surfaceNow: () => (surface.args ? figureSurface(...surface.args) : null), water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
+    onFocus, onFlora, flora, onWelcome, seasonOn, onClaudeCode, cc, walkOut, trip, pk, onPerch, get perch() { return perch; }, playDuo, duo, setFriend(f) { friend = { ...f, at: now() }; }, setParkour(on) { parkourOn = on; }, setTrait(v) { trait = v; }, personality, get focus() { return focus; }, surfaceNow: () => (surface.args ? figureSurface(...surface.args) : null), water, setSymbols(on) { symbolMode = on; }, setAutoRuhe(on) { autoRuhe = on; },
     setGold(list) { goldTeile = list.slice(); applyGold(); frameCache.clear(); },
     setGift(on, gold = false) { giftReady = on; giftGold = gold; giftX = null; },
     get giftReady() { return giftReady; }, giftBox, overGift, overDuck, get size() { return { W, H, DW, DH, SCALE, PM, VW, VH }; }, setAccessory(a) { accessory = a; }, setEffect(a) { effectItem = a; },

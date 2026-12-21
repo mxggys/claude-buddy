@@ -151,5 +151,34 @@ test('Programme werden am Fenstertitel erkannt, Tagesbilanz stimmt', () => {
   assert.strictEqual(A.summary({ pc: 300, cats: {} }), null, 'unter 10 Minuten keine Bilanz');
 });
 
+test('Claude Code: arbeitet, fragt, ist fertig (aus dem Verlauf erkannt)', () => {
+  const C = require('../src/claudecode.js');
+  const line = (o) => JSON.stringify(o);
+  const user = line({ type: 'user', message: { role: 'user', content: 'Bau das bitte' } });
+  const tool = (name, stop = 'tool_use') => line({ type: 'assistant', message: { stop_reason: stop, content: [{ type: 'tool_use', name }] } });
+  const end = line({ type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Fertig' }] } });
+  const noise = line({ type: 'last-prompt' });
+  assert.deepStrictEqual(C.lastTurn([user, noise].join('\n')), { kind: 'busy' });
+  assert.deepStrictEqual(C.lastTurn(['{"abgeschnit', user, tool('Bash')].join('\n')), { kind: 'tool', name: 'Bash' });
+  assert.deepStrictEqual(C.lastTurn([user, tool('Bash'), end, noise, noise].join('\n')), { kind: 'end' });
+  assert.deepStrictEqual(C.lastTurn([user, line({ type: 'user', message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } })].join('\n')), { kind: 'end' });
+  // Ablauf: arbeitet 30 s → wartet auf Erlaubnis → fertig
+  let clock = 1e6, text = user, mtime = clock;
+  const seen = [], done = [];
+  const tr = C.createTracker({ dir: '/x', now: () => clock, read: () => text, stat: () => ({ mtimeMs: mtime }), onChange: (s) => seen.push(s.state), onDone: (d) => done.push(d.ms) });
+  tr.touch('/x/p/a.jsonl');
+  tr.tick();
+  clock += 30000; text = [user, tool('Edit')].join('\n'); mtime = clock; tr.tick();
+  clock += 15000; tr.tick(); // Edit hängt seit 15 s: Erlaubnis nötig
+  clock += 5000; text = [user, tool('Edit'), end].join('\n'); mtime = clock; tr.tick();
+  assert.deepStrictEqual(seen, ['working', 'question', 'idle']);
+  assert.deepStrictEqual(done, [50000]);
+  // kurze Antwort: kein „fertig“; alte Sitzung: fällt raus
+  text = user; mtime = clock; tr.tick(); clock += 5000; text = [user, end].join('\n'); tr.tick();
+  assert.strictEqual(done.length, 1);
+  clock += 11 * 60000; tr.tick();
+  assert.strictEqual(tr.files.size, 0);
+});
+
 console.log(`${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

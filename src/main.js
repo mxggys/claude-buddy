@@ -9,6 +9,7 @@ const { CHARACTERS, ORDER } = require('./sprites');
 const { setupUpdater } = require('./update');
 const weatherApi = require('./weather');
 const apps = require('./apps');
+const { watchClaudeCode } = require('./claudecode');
 
 // Durchsichtige Fenster werden mit manchen Grafiktreibern unsichtbar oder schwarz.
 // Ohne Grafikbeschleunigung belastet die App außerdem die GPU gar nicht.
@@ -63,6 +64,7 @@ const DEFAULT_SETTINGS = {
   fangen: false, // rennt dem Mauszeiger hinterher (Fangen spielen)
   schnick: { du: 0, buddy: 0, gleich: 0 }, // Schere, Stein, Papier: Spielstand
   fensterSpringen: false, // springt ab und zu auf das Fenster, in dem du gerade arbeitest
+  parkour: true, // Fenster-Parkour: klettert ab und zu auf Fenster, läuft auf den Kanten, springt von Fenster zu Fenster
   pausen: true, // nach 60 Minuten Tippen am Stück an eine Pause erinnern
   lebhaft: 'ruhig', // wie aufgedreht: ruhig (Standard, wenig Aktionen), normal, lebhaft
   appReaktionen: true, // reagiert auf das Programm im Vordergrund (Code, Videos, Musik, Spiele, Chat, Office, Claude)
@@ -72,6 +74,8 @@ const DEFAULT_SETTINGS = {
   symbole: true, // Symbole (☕, 🌙 …) statt Sprechblasen mit Text
   autoRuhe: true, // in Meetings und im Vollbild von selbst ganz still
   trinken: true, // alle 1–2 Stunden hebt sie still ein Glas Wasser
+  zusammenSpielen: true, // zwei Figuren: High-Five, Fangen, Snack teilen, Streit um einen Keks
+  claudeCode: true, // Claude-Code-Begleiter: tippt mit, jubelt, wenn Claude fertig ist, meldet sich bei Fragen
   goldTeile: [], // seltene Gold-Varianten schon gesammelter Teile
   goldAus: [], // Gold-Teile, die wieder normal aussehen sollen
   fokus: null, // laufender Fokus-Timer { phase, until, runde } (übersteht einen Neustart)
@@ -117,6 +121,9 @@ const DEFAULT_SETTINGS = {
     halloween: true, // Kürbis und Fledermäuse vom 24. bis 31. Oktober
     winterschnee: true, // Dezember bis Februar: an Schneetagen schneit es, Schneemann
     silvester: true, // Partyhut an Silvester und Neujahr
+    saison: true, // Lichterkette, Wunderkerze, Blumenkranz, Sonnenblume, Martinslaterne
+    laterne: true, // abends eine Laterne neben der Figur
+    outfits: true, // morgens Kaffee, abends Schlafmütze
     geburtstag: true, // Partyhut und Konfetti am Geburtstag
     geburtstagDatum: '', // "TT.MM."
     wetter: false,
@@ -125,6 +132,8 @@ const DEFAULT_SETTINGS = {
   },
   // Tippzähler: nur die Anzahl der Tastendrücke, nie welche Tasten
   zaehler: { tag: '', heute: 0, gesamt: 0, rekord: 0, rekordTag: '', tage: {} },
+  // Persönlichkeit: Punkte je Art, wie du mit der Figur umgehst (verblassen langsam)
+  charakter: { spiel: 0, kuschel: 0, fleiss: 0, tag: '' },
 };
 const SETTINGS_VERSION = 4;
 // Einstellungen früherer Versionen, die es nicht mehr gibt
@@ -241,6 +250,31 @@ function log(...parts) {
 function workArea() {
   return screen.getPrimaryDisplay().workArea;
 }
+// Ausflug auf einen Nachbar-Bildschirm (versteckt): die Haupt-Figur läuft ab und zu über den Rand hinüber und später zurück
+let visit = null;      // { id } solange sie drüben ist
+let enterSide = null;  // von welcher Seite sie nach dem Neuladen hereinläuft
+function neighborDisplays() {
+  const prim = screen.getPrimaryDisplay(), b = prim.bounds;
+  const out = {};
+  for (const d of screen.getAllDisplays()) {
+    if (d.id === prim.id) continue;
+    const overlap = Math.min(b.y + b.height, d.bounds.y + d.bounds.height) - Math.max(b.y, d.bounds.y);
+    if (overlap < 200) continue;
+    if (Math.abs(d.bounds.x - (b.x + b.width)) <= 2) out.right = d;
+    if (Math.abs(d.bounds.x + d.bounds.width - b.x) <= 2) out.left = d;
+  }
+  return out;
+}
+// Arbeitsbereich, in dem eine Figur gerade lebt (die Haupt-Figur kann auf Ausflug sein)
+function areaOf(w) {
+  if (visit && w && w === win) {
+    const d = screen.getAllDisplays().find((x) => x.id === visit.id);
+    if (d) return d.workArea;
+    visit = null;
+  }
+  return workArea();
+}
+const visiting = (wc) => Boolean(visit && win && !win.isDestroyed() && wc === win.webContents);
 
 function petSize() {
   const k = Math.max(1, settings.groesse || 1);
@@ -307,6 +341,7 @@ function createWindow(second = false) {
     sendPower();
     if (weather) w.webContents.send('weather', weather);
     w.webContents.send('claude', claudeActive);
+    if (claudeCodeState !== 'idle') w.webContents.send('command', { type: 'claudecode', state: claudeCodeState });
     if (fokus) w.webContents.send('command', { type: 'fokus', phase: fokus.phase, until: fokus.until, runde: fokus.runde });
   });
   w.on('closed', () => { wideWindows.delete(w); if (second) win2 = null; });
@@ -315,6 +350,8 @@ function createWindow(second = false) {
 // Bildschirm geändert (Auflösung, Skalierung): Figuren neu starten lassen
 function watchDisplays() {
   screen.on('display-metrics-changed', () => pets().forEach((w) => w.reload()));
+  // Bildschirm abgesteckt, während die Figur drüben war: zurück nach Hause
+  screen.on('display-removed', (_e, d) => { if (visit && visit.id === d.id) { visit = null; enterSide = null; if (win && !win.isDestroyed()) win.reload(); } });
 }
 
 // Zweite Figur an- oder ausschalten
@@ -444,6 +481,7 @@ function countKey() {
   if (z.tag !== tag) { z.tag = tag; z.heute = 0; } // neuer Tag
   z.heute++;
   z.gesamt++;
+  if (z.gesamt % 1000 === 0) traitPoint('fleiss', 1);
   if (BADGES.includes(z.gesamt) && !settings.abzeichen[z.gesamt]) {
     settings.abzeichen[z.gesamt] = tag;
     sendAll('command', { type: 'badge', count: z.gesamt });
@@ -523,7 +561,26 @@ async function refreshWeather() {
 }
 
 // ---------- Beobachten ----------
+// ---------- Claude-Code-Begleiter ----------
+let stopClaudeCode = null;
+let claudeCodeState = 'idle';
+function applyClaudeCode() {
+  const want = settings.claudeCode !== false;
+  if (want && !stopClaudeCode) {
+    stopClaudeCode = watchClaudeCode({
+      log,
+      onChange: ({ state }) => { claudeCodeState = state; sendAll('command', { type: 'claudecode', state }); },
+      onDone: ({ ms }) => { traitPoint('fleiss', 2); sendAll('command', { type: 'claudecode', event: 'done', ms }); },
+    });
+  } else if (!want && stopClaudeCode) {
+    stopClaudeCode(); stopClaudeCode = null;
+    claudeCodeState = 'idle';
+    sendAll('command', { type: 'claudecode', state: 'idle' });
+  }
+}
+
 function startWatchers() {
+  applyClaudeCode();
   // Zähler: Menü alle 3 s auffrischen, alle 30 s speichern (nicht bei jedem Tastendruck)
   setInterval(() => { if (counterDirty) buildMenu(); }, 3000);
   setInterval(() => { if (counterDirty) { counterDirty = false; saveSettings(); } }, 30000);
@@ -578,6 +635,7 @@ function startWatchers() {
       }
       const a = workArea();
       const pos = { x: p.x - a.x, y: p.y - a.y };
+      const va = visit ? areaOf(win) : null; // Figur auf Ausflug: Zeiger relativ zu ihrem Bildschirm
       // Fenster wird verschoben oder vergrößert: Position an die Figur schicken (nicht im Modus Hart)
       // nur wenn sich der Zeiger bewegt (Fenster werden mit der Maus verschoben) – spart Rechenzeit
       const cursorMoved = pos.x + ',' + pos.y !== lastPos;
@@ -588,13 +646,13 @@ function startWatchers() {
           const key = `${fg.hwnd}:${fg.x},${fg.y},${fg.width},${fg.height}`;
           if (lastRect && key !== lastRect && lastRect.split(':')[0] === String(fg.hwnd)) {
             const r = screen.screenToDipRect(null, { x: fg.x, y: fg.y, width: fg.width, height: fg.height });
-            sendAll('window', { x: r.x - a.x, y: r.y - a.y, width: r.width, height: r.height });
+            for (const w of pets()) if (!(visit && w === win)) w.webContents.send('window', { x: r.x - a.x, y: r.y - a.y, width: r.width, height: r.height });
           }
           lastRect = key;
         } else lastRect = '';
       }
       const key = pos.x + ',' + pos.y;
-      if (key !== lastPos) sendAll('cursor', pos);
+      if (key !== lastPos) for (const w of pets()) w.webContents.send('cursor', va && w === win ? { x: p.x - va.x, y: p.y - va.y } : pos);
       lastPos = key;
     }
     setTimeout(pollCursor, energy().cursorMs);
@@ -616,7 +674,7 @@ function startPerchWatch() {
     if (!perch || !win || win.isDestroyed()) return;
     const win32 = loadWin32();
     const r = win32 ? win32.rectOf(perch.hwnd) : { gone: 'keine Windows-Funktionen' };
-    const off = !(settings.aufFenstern || settings.fensterSpringen);
+    const off = !(settings.aufFenstern || settings.fensterSpringen || settings.parkour !== false);
     if (r.gone || off) {
       // Fenster zu oder minimiert: Figur fällt runter
       log('fenster', 'runtergefallen:', off ? 'ausgeschaltet' : r.gone);
@@ -644,6 +702,9 @@ const petSettings = () => ({
   aufFenstern: settings.aufFenstern,
   laufen: settings.laufen,
   fensterSpringen: settings.fensterSpringen,
+  parkour: settings.parkour !== false,
+  zusammenSpielen: settings.zusammenSpielen !== false,
+  charakter: charakterInfo(),
   pausen: settings.pausen,
   launeAn: settings.launeAn,
   laune: settings.laune,
@@ -686,10 +747,38 @@ const PLAY_STATS = {
   geworfen: { label: 'Geworfen', steps: [10, 50, 200] },
   koerbe: { label: 'Körbe getroffen', steps: [5, 25, 100, 500] },
 };
+// ---------- Persönlichkeit ----------
+// Wie du mit ihr umgehst, prägt sie mit der Zeit: viel spielen → verspielt, viel streicheln und füttern → gemütlich,
+// viel Fokus, Tippen und Claude Code → fleißig. Jeden Tag verblasst ein Teil (5 %), so kann sie sich wieder ändern.
+const TRAIT_POINTS = { gestreichelt: ['kuschel', 1], gefuettert: ['kuschel', 2], ball: ['spiel', 0.2], abgeklatscht: ['spiel', 1], geworfen: ['spiel', 0.5], koerbe: ['spiel', 1] };
+const TRAITS = [['spiel', 'verspielt'], ['kuschel', 'gemütlich'], ['fleiss', 'fleißig']];
+let charakterDirty = false;
+function traitPoint(trait, n = 1) {
+  const c = settings.charakter || (settings.charakter = { spiel: 0, kuschel: 0, fleiss: 0, tag: '' });
+  const tag = dayKey();
+  if (c.tag && c.tag !== tag) {
+    const days = Math.max(1, Math.min(60, Math.round((new Date(tag) - new Date(c.tag)) / 86400000) || 1));
+    for (const [k] of TRAITS) c[k] = Math.round((Number(c[k]) || 0) * Math.pow(0.95, days) * 100) / 100;
+  }
+  c.tag = tag;
+  c[trait] = (Number(c[trait]) || 0) + n;
+  charakterDirty = true;
+}
+// Anteile 0…1 und wie ausgeprägt sie schon ist (0 am Anfang, 1 ab 80 Punkten)
+function charakterInfo() {
+  const c = settings.charakter || {};
+  const total = TRAITS.reduce((s, [k]) => s + (Number(c[k]) || 0), 0);
+  const share = Object.fromEntries(TRAITS.map(([k]) => [k, total ? (Number(c[k]) || 0) / total : 0]));
+  const top = TRAITS.map(([k, name]) => ({ k, name, v: share[k] })).sort((a, b) => b.v - a.v)[0];
+  const strength = Math.min(1, total / 80);
+  return { ...share, strength, top: strength >= 0.25 && top.v >= 0.4 ? top.k : null, name: top.name };
+}
+setInterval(() => { if (charakterDirty && settings) { charakterDirty = false; saveSettings(); sendSettings(); } }, 5 * 60 * 1000);
 let statSaveTimer = null;
 function countStat(key) {
   const stat = PLAY_STATS[key];
   if (!stat) return;
+  if (TRAIT_POINTS[key]) traitPoint(...TRAIT_POINTS[key]);
   const n = (settings.spielzeit[key] || 0) + 1;
   settings.spielzeit[key] = n;
   const today = dayStats();
@@ -1285,6 +1374,7 @@ function fokusRestore() {
 function fokusNext() {
   if (!fokus) return;
   const done = fokus.phase === 'arbeit';
+  if (done) traitPoint('fleiss', 4);
   const balloon = done ? `Runde ${fokus.runde} geschafft – ${fokus.runde % 4 === 0 ? FOKUS.langePause : FOKUS.pause} Minuten Pause.` : 'Pause vorbei – weiter geht’s.';
   if (tray && process.platform === 'win32') tray.displayBalloon({ title: 'Fokus-Timer', content: balloon, iconType: 'info' });
   log('fokus', balloon);
@@ -1327,6 +1417,9 @@ function extrasMenu() {
   return [
     check('Weihnachtsmütze im Dezember', 'weihnachten'),
     check('Partyhut an Silvester und Neujahr', 'silvester'),
+    check('Saison-Teile (Lichterkette, Wunderkerze, Blumenkranz …)', 'saison'),
+    check('Laterne am Abend', 'laterne'),
+    check('Morgens Kaffee, abends Schlafmütze', 'outfits'),
     check('Hasenohren und Osterei an Ostern', 'ostern'),
     check('Kürbis und Fledermäuse an Halloween', 'halloween'),
     check('Schnee im Winter (Schneemann, Dez. bis Feb.)', 'winterschnee'),
@@ -1436,8 +1529,15 @@ function openSettings(page) {
 }
 // Was ist neu: einmal nach jedem Update auf der Startseite der Einstellungen
 const CHANGELOG = [
-  'Ziehen mit Gefühl: die Figur hängt am Griffpunkt, pendelt der Bewegung nach und schwingt beim Loslassen aus',
-  'Mit DesktopFlora (ab 0.50): liegt viel Schnee auf der Figur, schüttelt sie ihn ab; landet ein Blatt oder eine Blüte auf ihr, freut sie sich; fängt es an zu schneien, schaut sie kurz nach oben',
+  'Fenster-Parkour: klettert ab und zu auf deine Fenster, läuft auf den Kanten, springt von Fenster zu Fenster und sitzt mit baumelnden Beinen oben drauf; schiebst du ein Fenster schnell weg, fällt sie herunter',
+  'Claude Code: tippt mit, solange Claude arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet',
+  'Zwei Figuren spielen zusammen: High-Five, Fangen, Snack teilen, kurzer Streit um einen Keks',
+  'Persönlichkeit: wird mit der Zeit verspielt, gemütlich oder fleißig, je nachdem, wie du mit ihr umgehst (Statistik)',
+  'Wiedersehensfreude nach dem Entsperren: je länger du weg warst, desto größer die Freude',
+  'Saison-Teile: Lichterkette, Wunderkerze und Feuerwerk, Valentins-Herzen, Blumenkranz, Sonnenblume, Martinslaterne',
+  'Abends eine Laterne mit warmem Licht; morgens Kaffee, ab 22 Uhr Schlafmütze',
+  'Mit DesktopFlora: Schirm bei Regen und Hagel, duckt sich bei Hagel, guckt bei Nebel verwirrt',
+  'Pendeln beim Ziehen wieder entfernt',
 ];
 // Tagesbilanz als Balken: Minuten am PC und je Art (die größten zuerst)
 function todayBars() {
@@ -1477,6 +1577,7 @@ function settingsState() {
     updateChecked: updateStatus.checkedAt ? clock(updateStatus.checkedAt) : '', updateBusy: Boolean(updateStatus.busy), updateDone,
     fokus: fokus ? { phase: fokus.phase, bis: clock(fokus.until), runde: fokus.runde, until: fokus.until } : null,
     heute: todayBars(),
+    charakter: charakterInfo(),
     warning: tokenWarning() || '',
     mood: settings.launeAn ? `${moodWord(settings.laune)} (${Math.round(settings.laune)} %)` : '',
     ballOn,
@@ -1488,8 +1589,8 @@ function settingsState() {
 function pushSettingsState() {
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('cfg:state', settingsState());
 }
-const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild', 'appReaktionen', 'pcZeit', 'mausReaktionen', 'bilanzMeldung', 'symbole', 'autoRuhe', 'trinken'];
-const EXTRA_BOOLS = ['weihnachten', 'silvester', 'ostern', 'halloween', 'winterschnee', 'geburtstag', 'wetter', 'temperatur'];
+const BOOL_KEYS = ['fangen', 'laufen', 'schwerkraft', 'aufFenstern', 'fensterSpringen', 'tastatur', 'mikrofon', 'pausen', 'launeAn', 'imVollbild', 'appReaktionen', 'pcZeit', 'mausReaktionen', 'bilanzMeldung', 'symbole', 'autoRuhe', 'trinken', 'claudeCode', 'parkour', 'zusammenSpielen'];
+const EXTRA_BOOLS = ['weihnachten', 'silvester', 'saison', 'laterne', 'outfits', 'ostern', 'halloween', 'winterschnee', 'geburtstag', 'wetter', 'temperatur'];
 async function setFromSettings(key, value) {
   if (key === 'figur') setFigur(String(value));
   else if (key === 'zweiteFigur') setSecondPet(value || null);
@@ -1505,7 +1606,7 @@ async function setFromSettings(key, value) {
     if (value && (!itemOf(value) || itemOf(value)[2] !== slot || !settings.sammlung.includes(value))) return;
     setAccessory(SLOTS[slot], value || null);
   } else if (key === 'lebhaft') { if (['ruhig', 'normal', 'lebhaft'].includes(value)) { settings.lebhaft = value; saveSettings(); sendSettings(); } }
-  else if (BOOL_KEYS.includes(key)) { settings[key] = Boolean(value); saveSettings(); sendSettings(); buildMenu(); }
+  else if (BOOL_KEYS.includes(key)) { settings[key] = Boolean(value); saveSettings(); sendSettings(); buildMenu(); if (key === 'claudeCode') applyClaudeCode(); }
   else if (key.startsWith('rauchen:')) {
     const k = key.slice(8);
     if (!['selbst', 'oft', 'abbrennen', 'effekt'].includes(k)) return;
@@ -1640,8 +1741,13 @@ if (!app.requestSingleInstanceLock()) {
     refreshWeather();
     powerMonitor.on('on-battery', sendPower);
     // Begrüßung: nach dem Entsperren / Aufwachen und morgens beim Start
-    powerMonitor.on('unlock-screen', () => sendAll('command', 'greet'));
-    powerMonitor.on('resume', () => setTimeout(() => sendAll('command', 'greet'), 3000));
+    // Wiedersehensfreude: wie lange der PC gesperrt war oder schlief, entscheidet, wie groß die Freude ist
+    let awaySince = 0;
+    const welcome = () => { const away = awaySince ? Date.now() - awaySince : 0; awaySince = 0; sendAll('command', { type: 'welcome', away }); };
+    powerMonitor.on('lock-screen', () => { if (!awaySince) awaySince = Date.now(); });
+    powerMonitor.on('suspend', () => { if (!awaySince) awaySince = Date.now(); });
+    powerMonitor.on('unlock-screen', welcome);
+    powerMonitor.on('resume', () => setTimeout(() => { if (awaySince) welcome(); }, 3000));
     if (new Date().getHours() >= 5 && new Date().getHours() < 11) setTimeout(() => sendAll('command', 'greet'), 4000);
     powerMonitor.on('on-ac', sendPower);
     updater = setupUpdater({
@@ -1684,7 +1790,7 @@ if (!app.requestSingleInstanceLock()) {
 
   ipcMain.handle('get-settings', () => petSettings());
   setupSettingsIpc();
-  ipcMain.on('get-area', (e) => { e.returnValue = workArea(); });
+  ipcMain.on('get-area', (e) => { e.returnValue = areaOf(BrowserWindow.fromWebContents(e.sender)); });
   ipcMain.on('get-config', (e) => {
     const second = isSecond(e.sender);
     e.returnValue = settings
@@ -1696,6 +1802,10 @@ if (!app.requestSingleInstanceLock()) {
         schwerkraft: settings.schwerkraft,
         size: settings.groesse, energiesparen: settings.energiesparen, extras: petSettings().extras,
         second,
+        // Ausflug: Nachbar-Bildschirme, ob sie gerade drüben ist und von welcher Seite sie hereinläuft
+        neighbors: second ? [] : Object.keys(neighborDisplays()),
+        visiting: !second && Boolean(visit),
+        enter: second ? null : enterSide,
       }
       : {};
   });
@@ -1703,6 +1813,11 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('pet-state', (e, state) => {
     const other = isSecond(e.sender) ? win : win2;
     if (other && !other.isDestroyed()) other.webContents.send('friend', state);
+  });
+  // zusammen spielen: Plan der einen Figur an die andere weitergeben
+  ipcMain.on('pet-event', (e, ev) => {
+    const other = isSecond(e.sender) ? win : win2;
+    if (other && !other.isDestroyed() && ev && typeof ev === 'object') other.webContents.send('friend-event', ev);
   });
   ipcMain.on('stat', (_e, key) => countStat(String(key)));
   ipcMain.on('gift-open', (e) => { if (!isSecond(e.sender)) openGift(e.sender); });
@@ -1734,8 +1849,8 @@ if (!app.requestSingleInstanceLock()) {
     }
   };
   // beim Ziehen: nur nachsehen, ob gerade ein Rand unter der Figur ist (sie hört dann auf zu zappeln)
-  ipcMain.handle('perch-probe', (_e, box) => {
-    if (!settings.aufFenstern) return null;
+  ipcMain.handle('perch-probe', (e, box) => {
+    if (!settings.aufFenstern || visiting(e.sender)) return null;
     const hit = findEdge(box);
     return hit.hwnd ? hit.side : null;
   });
@@ -1747,7 +1862,7 @@ if (!app.requestSingleInstanceLock()) {
     e.returnValue = value === undefined ? null : value;
   };
   ipcMain.on('perch-find', (e, box) => answer(e, 'setzen', () => {
-    if (!settings.aufFenstern) return null;
+    if (!settings.aufFenstern || visiting(e.sender)) return null;
     const hit = findEdge(box);
     if (!hit.hwnd) {
       const at = hit.at ? `${hit.at.x},${hit.at.y} ${hit.at.width}x${hit.at.height}` : '?';
@@ -1765,7 +1880,7 @@ if (!app.requestSingleInstanceLock()) {
   // „Springt auf das aktive Fenster“: Oberkante des Vordergrund-Fensters, wenn sie frei sichtbar ist
   ipcMain.on('perch-foreground', (e) => answer(e, 'springen', () => {
     const win32 = loadWin32();
-    if (!win32 || !settings.fensterSpringen) return null;
+    if (!win32 || !settings.fensterSpringen || visiting(e.sender)) return null;
     const fg = win32.foreground();
     if (!fg || fg.maximized || /Claude (Desktop )?Buddy/.test(fg.title) || IGNORED_WINDOW_CLASSES.has(fg.cls)) return null;
     const a = workArea();
@@ -1781,8 +1896,30 @@ if (!app.requestSingleInstanceLock()) {
     return result;
   }));
 
+  // Fenster-Parkour: sichtbare Oberkanten (DIP, relativ zum Arbeitsbereich) und auf eines davon „umsteigen“
+  let platformHwnds = new Map();
+  ipcMain.on('platforms', (e) => answer(e, 'parkour', () => {
+    const win32 = loadWin32();
+    if (!win32 || settings.parkour === false || visiting(e.sender) || isSecond(e.sender)) return null;
+    const a = workArea();
+    const pa = screen.dipToScreenPoint({ x: a.x, y: a.y });
+    const list = win32.topEdges(pa.y + 30);
+    platformHwnds = new Map(list.map((p) => [p.id, p.hwnd]));
+    return list.map((p) => {
+      const rect = perchRect(p.rect);
+      const k = rect.width / Math.max(1, p.rect.right - p.rect.left); // physische Pixel → DIP
+      return { id: p.id, ...rect, segs: p.segs.map(([x0, x1]) => [rect.left + (x0 - p.rect.left) * k, rect.left + (x1 - p.rect.left) * k]) };
+    });
+  }));
+  ipcMain.on('perch-adopt', (e, id) => answer(e, 'parkour', () => {
+    const hwnd = platformHwnds.get(String(id));
+    if (!hwnd || visiting(e.sender) || isSecond(e.sender)) return false;
+    perch = { hwnd, key: '' };
+    startPerchWatch();
+    return true;
+  }));
   ipcMain.on('set-home', (e, x, bottom) => {
-    if (typeof x !== 'number' || !Number.isFinite(x)) return;
+    if (typeof x !== 'number' || !Number.isFinite(x) || visiting(e.sender)) return;
     if (isSecond(e.sender)) { settings.home2X = x; saveSettings(); return; }
     settings.homeX = x;
     settings.homeBottom = typeof bottom === 'number' && Number.isFinite(bottom) ? bottom : null;
@@ -1799,10 +1936,27 @@ if (!app.requestSingleInstanceLock()) {
     sizeTimer = setTimeout(() => { saveSettings(); buildMenu(); }, 400);
   });
   ipcMain.on('open-menu', () => openSettings('start')); // Rechtsklick auf die Figur
+  // Ausflug: 'left' / 'right' = hinüber auf den Nachbar-Bildschirm, 'home' = zurück
+  ipcMain.on('visit', (e, side) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
+    if (side === 'home') {
+      if (!visit) return;
+      enterSide = visit.from === 'left' ? 'right' : 'left'; visit = null; // drüben links hinaus = daheim von rechts herein
+    } else {
+      const d = neighborDisplays()[side];
+      if (!d || visit) return;
+      visit = { id: d.id, from: side === 'right' ? 'left' : 'right' };
+      enterSide = visit.from;
+      log('ausflug', side);
+    }
+    perch = null; clearTimeout(perchTimer);
+    win.webContents.once('did-finish-load', () => { enterSide = null; });
+    win.reload();
+  });
   ipcMain.on('move-window', (e, x, y) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w) return;
-    const a = workArea();
+    const a = areaOf(w);
     w.setBounds({ x: Math.round(a.x + x), y: Math.round(a.y + y), ...windowSize(w) });
   });
   // DesktopFlora meldet in %LOCALAPPDATA%\\DesktopFlora\\figures.json, was fällt und was auf jeder Figur liegt

@@ -218,6 +218,20 @@ function actionInput(placeholder, label, key, btn) {
 
 
 // Tagesbilanz als Balken
+// Persönlichkeit: drei Balken (verspielt, gemütlich, fleißig)
+function charakterCard(c) {
+  if (!c) return null;
+  const rows = [['Verspielt', c.spiel], ['Gemütlich', c.kuschel], ['Fleißig', c.fleiss]].flatMap(([name, v]) => [
+    el('span', {}, name),
+    el('div', { class: 'bar', role: 'img', 'aria-label': `${name}: ${Math.round(v * 100)} %` }, el('i', { style: `width:${Math.max(3, Math.round(v * 100))}%` })),
+    el('span', { class: 'muted num' }, `${Math.round(v * 100)} %`),
+  ]);
+  const text = c.strength < 0.25 ? 'Noch offen – sie lernt dich gerade kennen.'
+    : c.top ? `Eher ${c.name}. Spielen macht sie verspielt, Streicheln und Füttern gemütlich, Fokus und Tippen fleißig.` : 'Von allem etwas.';
+  return el('div', { class: 'card col', style: 'margin-top:12px' },
+    el('div', { class: 'row', style: 'justify-content:space-between' }, el('b', { style: 'font-weight:600' }, 'Charakter'), el('small', { class: 'muted' }, text)),
+    el('div', { class: 'bars' }, ...rows));
+}
 function todayCard(h, title = 'Heute am PC') {
   if (!h || h.min < 1) return card(title, 'Noch nichts gezählt. Zählt nur, wenn du da bist.', null);
   const max = Math.max(1, ...h.cats.map((c) => c.min));
@@ -301,6 +315,7 @@ const PAGES = {
         ...(state.zweiteFigur ? [
           inputCard('Name der zweiten Figur', null, state.name2, 'z. B. Bröckchen', 'name2'),
           card('Farbe der zweiten Figur', null, select(colors2, pick(colors2, state.farbe2), (v) => set('farbe2', v), 'Farbe der zweiten Figur')),
+          switchCard('Zusammen spielen', 'Ab und zu High-Five, Fangen, Snack teilen oder ein kurzer Streit um einen Keks.', state.toggles.zusammenSpielen, 'zusammenSpielen'),
         ] : [])),
     ];
   },
@@ -349,7 +364,8 @@ const PAGES = {
         switchCard('Fangen spielen', 'Rennt deinem Mauszeiger hinterher und jubelt, wenn sie ihn erwischt.', t.fangen, 'fangen'),
         switchCard('Schwerkraft', 'An: fällt nach unten. Aus: bleibt, wo du sie hinziehst.', t.schwerkraft, 'schwerkraft'),
         switchCard('Auf Fenster setzen', 'An den oberen Rand eines Fensters ziehen und loslassen.', t.aufFenstern, 'aufFenstern'),
-        switchCard('Springt aufs aktive Fenster', 'Springt ab und zu auf das Fenster, in dem du arbeitest.', t.fensterSpringen, 'fensterSpringen')),
+        switchCard('Springt aufs aktive Fenster', 'Springt ab und zu auf das Fenster, in dem du arbeitest.', t.fensterSpringen, 'fensterSpringen'),
+        switchCard('Fenster-Parkour', 'Klettert ab und zu auf deine Fenster, läuft auf den Kanten entlang, springt von Fenster zu Fenster und sitzt mit baumelnden Beinen oben drauf. Schiebst du ein Fenster schnell weg, fällt sie herunter.', t.parkour, 'parkour')),
       el('h2', {}, 'Mitmachen'),
       el('div', { class: 'group' },
         switchCard('Tippt mit', 'Tippt auf der Mini-Tastatur, wenn du tippst.', t.tastatur, 'tastatur'),
@@ -361,7 +377,8 @@ const PAGES = {
         switchCard('Je nach Programm', 'Brille beim Coden und im Büro, Popcorn bei Videos, wippt bei Musik, Controller beim Spielen, leise in Meetings. Erkennt das Programm nur am Fenstertitel, nichts wird gespeichert.', t.appReaktionen, 'appReaktionen'),
         switchCard('Zeit am PC', 'Streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“. Nachts Schlafmütze. Ab 20 Uhr eine kurze Tagesbilanz.', t.pcZeit, 'pcZeit'),
         switchCard('Tagesbilanz auch als Meldung', 'Zeigt die Tagesbilanz zusätzlich als Windows-Meldung.', t.bilanzMeldung, 'bilanzMeldung'),
-        switchCard('Maus', 'Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.', t.mausReaktionen, 'mausReaktionen')),
+        switchCard('Maus', 'Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.', t.mausReaktionen, 'mausReaktionen'),
+        switchCard('Claude Code', 'Tippt mit, solange Claude Code arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet. Liest nur, ob sich die Verlaufsdateien ändern, nichts wird verschickt.', t.claudeCode, 'claudeCode')),
       el('h2', {}, 'Ruhig und aufgeräumt'),
       el('div', { class: 'group' },
         switchCard('Symbole statt Text', 'Zeigt nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase mit Text.', t.symbole, 'symbole'),
@@ -388,6 +405,9 @@ const PAGES = {
       el('div', { class: 'group' },
         ex('Weihnachtsmütze im Dezember', null, 'weihnachten'),
         ex('Partyhut an Silvester und Neujahr', null, 'silvester'),
+        ex('Saison-Teile', 'Lichterkette im Dezember, Wunderkerze und Feuerwerk an Silvester, Herzen am Valentinstag, Blumenkranz im Frühling, Sonnenblume im Sommer, Martinslaterne im November.', 'saison'),
+        ex('Laterne am Abend', 'Steht nachts neben der Figur und taucht sie in warmes Licht.', 'laterne'),
+        ex('Morgens Kaffee, abends Schlafmütze', 'Bis halb zehn mit Kaffeebecher, ab 22 Uhr mit Schlafmütze.', 'outfits'),
         ex('Hasenohren und Osterei an Ostern', null, 'ostern'),
         ex('Kürbis und Fledermäuse an Halloween', null, 'halloween'),
         ex('Schnee im Winter', 'Dezember bis Februar, mit Schneemann.', 'winterschnee'),
@@ -410,6 +430,7 @@ const PAGES = {
       todayCard(state.heute, 'Tagesbilanz'),
       el('h2', {}, 'Tasten'),
       el('div', { class: 'stats' }, box(fmt(st.heute), 'Tasten heute'), box(fmt(st.gesamt), 'Tasten gesamt'), box(fmt(st.rekord), 'Rekord an einem Tag'), box(st.zeit, 'Zusammen verbracht')),
+      charakterCard(state.charakter),
       el('h2', {}, 'Spielzeit'),
       el('div', { class: 'stats' }, ...st.spiel.map((s) => box(fmt(s.n), s.label))),
       el('div', { class: 'group', style: 'margin-top:12px' }, card('Wochenrückblick', 'Die letzten 7 Tage als Meldung.', el('button', { type: 'button', class: 'btn', onclick: () => api.action('recap') }, 'Zeigen'))),

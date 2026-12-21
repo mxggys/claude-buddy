@@ -7,6 +7,17 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 1.71
+- Fenster-Parkour (Verhalten, an): klettert ab und zu auf Fenster, läuft auf den Kanten, springt von Fenster zu Fenster, sitzt mit baumelnden Beinen; fällt herunter, wenn ein Fenster ruckartig weggeschoben wird, und landet auf einem Fenster darunter, wenn eins da ist.
+- Claude-Code-Begleiter (Verhalten, an): liest nur, ob sich die Verlaufsdateien in `%USERPROFILE%\.claude\projects` ändern. Arbeitet Claude, tippt sie mit; ist Claude fertig (ab 20 s Arbeit), jubelt sie; wartet Claude auf eine Antwort oder Erlaubnis, winkt sie mit „?“.
+- Zwei Figuren spielen zusammen (Figur → Zweite Figur): High-Five, Fangen, Snack teilen, Streit um einen Keks.
+- Persönlichkeit: Spielen → verspielt, Streicheln und Füttern → gemütlich, Fokus, Tippen und Claude Code → fleißig. Ändert Leerlauf-Animationen, Lauftempo und Sprüche; verblasst täglich um 5 %. Anzeige unter Statistik.
+- Wiedersehensfreude nach dem Entsperren oder Aufwachen: ab 10 Min. winken, ab 1 Std. entgegenlaufen und jubeln, ab 4 Std. mit Drehung und Herzregen.
+- Saison-Teile (Feiertage & Wetter): Lichterkette (Dezember bis 6. Januar), Wunderkerze (Silvester ab 18 Uhr) und Feuerwerk um Mitternacht, Herzen am Valentinstag, Blumenkranz im Frühling, Sonnenblume im Sommer, Martinslaterne (1.–11. November abends).
+- Laterne am Abend mit warmem Licht; morgens bis halb zehn Kaffeebecher, ab 22 Uhr Schlafmütze (abschaltbar).
+- Mit DesktopFlora: Schirm bei Regen und Hagel, duckt sich bei Hagel, guckt bei Nebel verwirrt.
+- Pendeln beim Ziehen wieder entfernt.
+
 ## Version 1.70
 - Ziehen mit Gefühl: die Figur pendelt am Griffpunkt der Bewegung nach und schwingt beim Loslassen aus.
 - Mit DesktopFlora (ab 0.50): schüttelt viel Schnee ab, freut sich über Blätter und Blüten, schaut hoch, wenn es anfängt zu schneien. DesktopFlora meldet das über `%LOCALAPPDATA%\\DesktopFlora\\figures.json`.

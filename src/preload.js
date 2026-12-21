@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('duckApp', {
   saveSize: (size) => ipcRenderer.send('save-size', size),
   openMenu: () => ipcRenderer.send('open-menu'),
   moveWindow: (x, y) => ipcRenderer.send('move-window', x, y),
+  visit: (side) => ipcRenderer.send('visit', side),
   setIgnoreMouse: (ignore) => ipcRenderer.send('ignore-mouse', ignore),
   // DesktopFlora: wo die Figur im Fenster ist (Schnee liegt nur dort), null = nirgends
   setSurface: (rect) => ipcRenderer.send('surface', rect),
@@ -15,11 +16,15 @@ contextBridge.exposeInMainWorld('duckApp', {
   probePerch: (box) => ipcRenderer.invoke('perch-probe', box),
   releasePerch: () => ipcRenderer.send('perch-release'),
   perchForeground: () => ipcRenderer.sendSync('perch-foreground'),
+  platforms: () => ipcRenderer.sendSync('platforms'),
+  adoptPerch: (id) => ipcRenderer.sendSync('perch-adopt', id),
   onPerch: (cb) => ipcRenderer.on('perch', (_e, rect) => cb(rect)),
   log: (text) => ipcRenderer.send('renderer-log', text),
   // zwei Figuren, Laune, Ballspiel
   sendState: (state) => ipcRenderer.send('pet-state', state),
   onFriend: (cb) => ipcRenderer.on('friend', (_e, state) => cb(state)),
+  sendEvent: (ev) => ipcRenderer.send('pet-event', ev),
+  onFriendEvent: (cb) => ipcRenderer.on('friend-event', (_e, ev) => cb(ev)),
   mood: (delta) => ipcRenderer.send('mood', delta),
   setWide: (on) => ipcRenderer.send('wide', on),
   ballState: (on) => ipcRenderer.send('ball-state', on),
