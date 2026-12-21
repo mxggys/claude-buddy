@@ -116,7 +116,7 @@ test('Klein-Versionen der Dosen: jede Farbe, Schrift 1:1 bei 70 %', () => {
 
 test('Quelltext: alle Dateien gültig, aufgerufene Funktionen in main.js vorhanden', () => {
   const { execFileSync } = require('child_process');
-  for (const f of ['main.js', 'renderer.js', 'sprites.js', 'settings.js']) execFileSync(process.execPath, ['--check', path.join(__dirname, '../src', f)]);
+  for (const f of ['main.js', 'sprites.js', 'settings.js', ...fs.readdirSync(path.join(__dirname, '../src/figur')).map((n) => 'figur/' + n)]) execFileSync(process.execPath, ['--check', path.join(__dirname, '../src', f)]);
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
   const defined = new Set([...main.matchAll(/function\s+([A-Za-z_]\w*)\s*\(/g)].map((m) => m[1]));
   for (const name of ['settingsState', 'pushSettingsState', 'setSize', 'buildMenu', 'loadSettings', 'snapSize'].filter((n) => n !== 'snapSize')) assert.ok(defined.has(name), `${name} fehlt`);
