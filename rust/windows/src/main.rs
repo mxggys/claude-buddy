@@ -341,7 +341,7 @@ mod win {
                 }
                 if let Some(s) = &self.surface {
                     let out = std::slice::from_raw_parts_mut(s.bits, w * h * 4);
-                    for (d, c) in out.chunks_exact_mut(4).zip(img.data.chunks_exact(4)) {
+                    for (d, c) in out.as_chunks_mut::<4>().0.iter_mut().zip(img.data.as_chunks::<4>().0) {
                         let a = c[3] as u32;
                         d[0] = (c[2] as u32 * a / 255) as u8;
                         d[1] = (c[1] as u32 * a / 255) as u8;

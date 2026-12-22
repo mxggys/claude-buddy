@@ -98,7 +98,7 @@ fn alle_figuren_eine_stunde_im_zeitraffer() {
                 s.follow(&p);
                 s.render(&mut p, t);
                 frames += 1;
-                assert!(s.img.data.chunks(4).any(|c| c[3] > 0), "{key}: leeres Bild bei {t}");
+                assert!(s.img.data.as_chunks::<4>().0.iter().any(|c| c[3] > 0), "{key}: leeres Bild bei {t}");
             }
             assert!(p.x.is_finite() && p.y.is_finite());
             assert!(p.y + p.dh <= 1040.01, "{key}: unter dem Boden");

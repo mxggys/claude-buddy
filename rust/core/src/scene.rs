@@ -208,7 +208,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     }
     if let Some((rgb, a)) = s.tint {
         // nur auf schon gemalte Punkte (source-atop)
-        for px in p.out.data.chunks_exact_mut(4) {
+        for px in p.out.data.as_chunks_mut::<4>().0 {
             if px[3] == 0 {
                 continue;
             }
