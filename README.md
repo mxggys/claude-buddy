@@ -461,7 +461,7 @@ cargo build --release -p buddy-windows
 ```
 
 ## Archiv: Electron-Fassung
-Bis Version 1.71 war die App in Electron gebaut. Der Code liegt in `archiv/electron/` (letzter Stand auch als Tag
-`electron-1.71`) und wird nicht mehr veröffentlicht. Er wird nur noch gebraucht, um Figuren-Daten neu zu erzeugen:
+Bis Version 1.71 war die App in Electron gebaut. Der Code liegt in `archiv/electron/` (letzte veröffentlichte Fassung:
+Release-Tag `v1.71.0`) und wird nicht mehr veröffentlicht. Er wird nur noch gebraucht, um Figuren-Daten neu zu erzeugen:
 nach einer Änderung an `archiv/electron/src/sprites.js` einmal `cd archiv/electron && npm ci`, dann
 `node archiv/electron/tools/export-sprites.js` (schreibt `rust/sprites/`) und die Rust-Tests laufen lassen.
