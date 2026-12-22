@@ -119,7 +119,7 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   neue Datei, Downloads, DesktopFlora (`core/pet/umwelt.rs`, `core/claude.rs`, `windows/umwelt.rs`),
   Mund zum Mikrofon (WASAPI, nur Lautstärke, `windows/mikrofon.rs`), Schere-Stein-Papier, „Neu in Version“,
   Schirm bei DesktopFlora-Regen. Changelog abgeglichen: Etappe 3 vollständig, fehlt nur der Test auf echtem Windows.
-- Nach jeder Änderung an `archiv/electron/src/sprites.js`: `node archiv/electron/tools/export-sprites.js` und die Rust-Tests laufen lassen.
+- Figuren-Daten stehen seit 2.0.1 als JSON in `rust/sprites/quelle/` (vorher aus `src/sprites.js` exportiert); `build.rs` packt sie, `NEUE_REFS=1` schreibt die Prüfbilder nach gewollten Änderungen neu.
 
 **Etappe 0 – Grundgerüst**
 - Cargo-Workspace, Sprite-Export, Bildvergleich gegen die Electron-Bilder, Windows-Build in GitHub Actions.
@@ -143,7 +143,7 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   `figures.json`), Wiedersehensfreude, Persönlichkeit, Desktop aufräumen, Downloads, Mikrofon (WASAPI).
 - Fertig, wenn: jede Funktion aus dem Changelog da ist und die Bildvergleiche grün sind.
 
-**Umstieg** (v2.0.0 am 22.12.2026 veröffentlicht; Electron-Code archiviert in `archiv/electron/`, letzte Fassung: Release-Tag `v1.71.0`)
+**Umstieg** (v2.0.0 am 22.12.2026 veröffentlicht; Electron-Code archiviert in `archiv/electron/`, letzte Fassung: Release-Tag `v1.71.0`; Figuren-Daten seit 2.0.1 in `rust/sprites/quelle/`)
 - Eine .exe ist App und Installer (`windows/install.rs`). Als `Claude-Desktop-Buddy-Setup-….exe` gestartet oder von
   electron-updater mit `--updated`: beendet laufende Figuren, übernimmt Einstellungen und Update-Schlüssel
   (Electron `safeStorage` → AES-GCM mit DPAPI-Schlüssel aus „Local State“ → DPAPI), entfernt die Electron-Fassung mit

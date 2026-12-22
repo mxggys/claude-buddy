@@ -8,3 +8,8 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 miniz_oxide = "0.8"
+
+# build.rs packt die Figuren aus sprites/quelle/ zu figures.bin
+[build-dependencies]
+serde_json = "1"
+miniz_oxide = "0.8"

@@ -1,0 +1,392 @@
+[
+ {
+  "farbe": "original",
+  "figur": "claude",
+  "key": "claude:original"
+ },
+ {
+  "farbe": "blau",
+  "figur": "claude",
+  "key": "claude:blau"
+ },
+ {
+  "farbe": "gruen",
+  "figur": "claude",
+  "key": "claude:gruen"
+ },
+ {
+  "farbe": "lila",
+  "figur": "claude",
+  "key": "claude:lila"
+ },
+ {
+  "farbe": "rosa",
+  "figur": "claude",
+  "key": "claude:rosa"
+ },
+ {
+  "farbe": "gold",
+  "figur": "claude",
+  "key": "claude:gold"
+ },
+ {
+  "farbe": "mitternacht",
+  "figur": "claude",
+  "key": "claude:mitternacht"
+ },
+ {
+  "farbe": "original",
+  "figur": "kuschel",
+  "key": "kuschel:original"
+ },
+ {
+  "farbe": "blau",
+  "figur": "kuschel",
+  "key": "kuschel:blau"
+ },
+ {
+  "farbe": "gruen",
+  "figur": "kuschel",
+  "key": "kuschel:gruen"
+ },
+ {
+  "farbe": "lila",
+  "figur": "kuschel",
+  "key": "kuschel:lila"
+ },
+ {
+  "farbe": "rosa",
+  "figur": "kuschel",
+  "key": "kuschel:rosa"
+ },
+ {
+  "farbe": "gold",
+  "figur": "kuschel",
+  "key": "kuschel:gold"
+ },
+ {
+  "farbe": "mitternacht",
+  "figur": "kuschel",
+  "key": "kuschel:mitternacht"
+ },
+ {
+  "farbe": "original",
+  "figur": "igel",
+  "key": "igel:original"
+ },
+ {
+  "farbe": "blau",
+  "figur": "igel",
+  "key": "igel:blau"
+ },
+ {
+  "farbe": "gruen",
+  "figur": "igel",
+  "key": "igel:gruen"
+ },
+ {
+  "farbe": "lila",
+  "figur": "igel",
+  "key": "igel:lila"
+ },
+ {
+  "farbe": "rosa",
+  "figur": "igel",
+  "key": "igel:rosa"
+ },
+ {
+  "farbe": "gold",
+  "figur": "igel",
+  "key": "igel:gold"
+ },
+ {
+  "farbe": "mitternacht",
+  "figur": "igel",
+  "key": "igel:mitternacht"
+ },
+ {
+  "farbe": "original",
+  "figur": "mokka",
+  "key": "mokka:original"
+ },
+ {
+  "farbe": "blau",
+  "figur": "mokka",
+  "key": "mokka:blau"
+ },
+ {
+  "farbe": "gruen",
+  "figur": "mokka",
+  "key": "mokka:gruen"
+ },
+ {
+  "farbe": "lila",
+  "figur": "mokka",
+  "key": "mokka:lila"
+ },
+ {
+  "farbe": "rosa",
+  "figur": "mokka",
+  "key": "mokka:rosa"
+ },
+ {
+  "farbe": "gold",
+  "figur": "mokka",
+  "key": "mokka:gold"
+ },
+ {
+  "farbe": "mitternacht",
+  "figur": "mokka",
+  "key": "mokka:mitternacht"
+ },
+ {
+  "farbe": "original",
+  "figur": "orangi",
+  "key": "orangi:original"
+ },
+ {
+  "farbe": "original",
+  "figur": "orangi-klein",
+  "key": "orangi:original:klein"
+ },
+ {
+  "farbe": "sugarfree",
+  "figur": "orangi",
+  "key": "orangi:sugarfree"
+ },
+ {
+  "farbe": "sugarfree",
+  "figur": "orangi-klein",
+  "key": "orangi:sugarfree:klein"
+ },
+ {
+  "farbe": "colossus",
+  "figur": "orangi",
+  "key": "orangi:colossus"
+ },
+ {
+  "farbe": "colossus",
+  "figur": "orangi-klein",
+  "key": "orangi:colossus:klein"
+ },
+ {
+  "farbe": "light",
+  "figur": "orangi",
+  "key": "orangi:light"
+ },
+ {
+  "farbe": "light",
+  "figur": "orangi-klein",
+  "key": "orangi:light:klein"
+ },
+ {
+  "farbe": "watermelon",
+  "figur": "orangi",
+  "key": "orangi:watermelon"
+ },
+ {
+  "farbe": "watermelon",
+  "figur": "orangi-klein",
+  "key": "orangi:watermelon:klein"
+ },
+ {
+  "farbe": "quitte",
+  "figur": "orangi",
+  "key": "orangi:quitte"
+ },
+ {
+  "farbe": "quitte",
+  "figur": "orangi-klein",
+  "key": "orangi:quitte:klein"
+ },
+ {
+  "farbe": "lychee",
+  "figur": "orangi",
+  "key": "orangi:lychee"
+ },
+ {
+  "farbe": "lychee",
+  "figur": "orangi-klein",
+  "key": "orangi:lychee:klein"
+ },
+ {
+  "farbe": "citrus",
+  "figur": "orangi",
+  "key": "orangi:citrus"
+ },
+ {
+  "farbe": "citrus",
+  "figur": "orangi-klein",
+  "key": "orangi:citrus:klein"
+ },
+ {
+  "farbe": "original",
+  "figur": "monsti",
+  "key": "monsti:original"
+ },
+ {
+  "farbe": "original",
+  "figur": "monsti-klein",
+  "key": "monsti:original:klein"
+ },
+ {
+  "farbe": "paradise",
+  "figur": "monsti",
+  "key": "monsti:paradise"
+ },
+ {
+  "farbe": "paradise",
+  "figur": "monsti-klein",
+  "key": "monsti:paradise:klein"
+ },
+ {
+  "farbe": "rosa",
+  "figur": "monsti",
+  "key": "monsti:rosa"
+ },
+ {
+  "farbe": "rosa",
+  "figur": "monsti-klein",
+  "key": "monsti:rosa:klein"
+ },
+ {
+  "farbe": "fiesta",
+  "figur": "monsti",
+  "key": "monsti:fiesta"
+ },
+ {
+  "farbe": "fiesta",
+  "figur": "monsti-klein",
+  "key": "monsti:fiesta:klein"
+ },
+ {
+  "farbe": "gold",
+  "figur": "monsti",
+  "key": "monsti:gold"
+ },
+ {
+  "farbe": "gold",
+  "figur": "monsti-klein",
+  "key": "monsti:gold:klein"
+ },
+ {
+  "farbe": "watermelon",
+  "figur": "monsti",
+  "key": "monsti:watermelon"
+ },
+ {
+  "farbe": "watermelon",
+  "figur": "monsti-klein",
+  "key": "monsti:watermelon:klein"
+ },
+ {
+  "farbe": "violet",
+  "figur": "monsti",
+  "key": "monsti:violet"
+ },
+ {
+  "farbe": "violet",
+  "figur": "monsti-klein",
+  "key": "monsti:violet:klein"
+ },
+ {
+  "farbe": "red",
+  "figur": "monsti",
+  "key": "monsti:red"
+ },
+ {
+  "farbe": "red",
+  "figur": "monsti-klein",
+  "key": "monsti:red:klein"
+ },
+ {
+  "farbe": "blue",
+  "figur": "monsti",
+  "key": "monsti:blue"
+ },
+ {
+  "farbe": "blue",
+  "figur": "monsti-klein",
+  "key": "monsti:blue:klein"
+ },
+ {
+  "farbe": "black",
+  "figur": "monsti",
+  "key": "monsti:black"
+ },
+ {
+  "farbe": "black",
+  "figur": "monsti-klein",
+  "key": "monsti:black:klein"
+ },
+ {
+  "farbe": "peachy",
+  "figur": "monsti",
+  "key": "monsti:peachy"
+ },
+ {
+  "farbe": "peachy",
+  "figur": "monsti-klein",
+  "key": "monsti:peachy:klein"
+ },
+ {
+  "farbe": "strawberry",
+  "figur": "monsti",
+  "key": "monsti:strawberry"
+ },
+ {
+  "farbe": "strawberry",
+  "figur": "monsti-klein",
+  "key": "monsti:strawberry:klein"
+ },
+ {
+  "farbe": "ruby",
+  "figur": "monsti",
+  "key": "monsti:ruby"
+ },
+ {
+  "farbe": "ruby",
+  "figur": "monsti-klein",
+  "key": "monsti:ruby:klein"
+ },
+ {
+  "farbe": "sunrise",
+  "figur": "monsti",
+  "key": "monsti:sunrise"
+ },
+ {
+  "farbe": "sunrise",
+  "figur": "monsti-klein",
+  "key": "monsti:sunrise:klein"
+ },
+ {
+  "farbe": "guava",
+  "figur": "monsti",
+  "key": "monsti:guava"
+ },
+ {
+  "farbe": "guava",
+  "figur": "monsti-klein",
+  "key": "monsti:guava:klein"
+ },
+ {
+  "farbe": "hawaiian",
+  "figur": "monsti",
+  "key": "monsti:hawaiian"
+ },
+ {
+  "farbe": "hawaiian",
+  "figur": "monsti-klein",
+  "key": "monsti:hawaiian:klein"
+ },
+ {
+  "farbe": "passion",
+  "figur": "monsti",
+  "key": "monsti:passion"
+ },
+ {
+  "farbe": "passion",
+  "figur": "monsti-klein",
+  "key": "monsti:passion:klein"
+ }
+]

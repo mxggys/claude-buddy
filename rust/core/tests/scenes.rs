@@ -9,6 +9,7 @@ fn szenen_wie_in_electron() {
     let refs: HashMap<String, (usize, usize, u32)> = serde_json::from_str(include_str!("../../sprites/refs.json")).unwrap();
     let t = 100000.0;
     let (mut checked, mut wrong) = (0, Vec::new());
+    let mut fresh = Vec::new();
     let mut figs: HashMap<String, Figure> = HashMap::new();
     for (k, r) in refs.iter().filter(|(k, _)| k.contains("|@")) {
         let parts: Vec<&str> = k.split('|').collect();
@@ -35,9 +36,19 @@ fn szenen_wie_in_electron() {
         let s = Scene { look, action, since, t, fx: false, ..Scene::plain(frame, parts[2] == "f") };
         let c = paint_figure(fig, &s);
         checked += 1;
+        fresh.push((k.clone(), (c.width, c.height, c.hash())));
         if (c.width, c.height, c.hash()) != *r {
             wrong.push(k.clone());
         }
+    }
+    if std::env::var("NEUE_REFS").is_ok() {
+        // nach einer gewollten Änderung an sprites/quelle/ (siehe frames.rs)
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../sprites/refs.json");
+        let mut all: std::collections::BTreeMap<String, (usize, usize, u32)> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        all.extend(fresh);
+        std::fs::write(path, serde_json::to_string(&all).unwrap()).unwrap();
+        println!("refs.json: Szenen neu geschrieben ({} anders)", wrong.len());
+        return;
     }
     wrong.sort();
     assert!(checked > 900, "zu wenige Szenen: {checked}");

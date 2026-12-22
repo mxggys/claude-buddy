@@ -1,5 +1,6 @@
-//! Figuren-Daten (aus `rust/sprites/figures.bin`): je Figur und Farbe bzw. Sorte die Posen, Farben, Anker und Teile.
-//! Die Datei enthält eine Liste von Schlüsseln mit je einem Deflate-gepackten JSON; entpackt wird nur, was gebraucht wird.
+//! Figuren-Daten: je Figur und Farbe bzw. Sorte die Posen, Farben, Anker und Teile. Quelle ist `rust/sprites/quelle/`
+//! (lesbares JSON), `build.rs` packt sie beim Bauen zu figures.bin: eine Liste von Schlüsseln mit je einem
+//! Deflate-gepackten JSON; entpackt wird nur, was gebraucht wird.
 
 use std::collections::HashMap;
 
@@ -7,7 +8,7 @@ use serde::Deserialize;
 
 use crate::canvas::Canvas;
 
-static FIGURES: &[u8] = include_bytes!("../../sprites/figures.bin");
+static FIGURES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/figures.bin"));
 const MAGIC: &[u8] = b"BUDDYFIG1";
 
 /// Zubehör: Bild-Zeilen und ggf. eigene Farbtabelle

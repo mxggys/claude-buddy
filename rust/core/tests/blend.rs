@@ -25,6 +25,18 @@ fn b64(s: &str) -> Vec<u8> {
     out
 }
 
+fn b64_encode(data: &[u8]) -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for ch in data.chunks(3) {
+        let n = ch.iter().enumerate().fold(0u32, |n, (i, b)| n | (*b as u32) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= ch.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
 fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
 }
@@ -36,6 +48,7 @@ fn mischfarben_wie_in_electron() {
     let refs: HashMap<String, (usize, usize, String)> = serde_json::from_slice(&json).unwrap();
     let t0 = 100000.0;
     let mut wrong = Vec::new();
+    let mut fresh = std::collections::BTreeMap::new();
     for (k, (w, h, data)) in &refs {
         let (key, name) = k.split_once('|').unwrap();
         let fig_plain = Figure::load(key).unwrap();
@@ -175,6 +188,10 @@ fn mischfarben_wie_in_electron() {
             _ => panic!("{name}"),
         }
         let c = paint_figure(gold_fig.as_ref().unwrap_or(fig), &s);
+        fresh.insert(k.clone(), (c.width, c.height, b64_encode(&c.data)));
+        if std::env::var("NEUE_REFS").is_ok() {
+            continue;
+        }
         let want = b64(data);
         assert_eq!((c.width, c.height), (*w, *h), "{k}");
         // vormultipliziert vergleichen (so landet es auf dem Bildschirm; bei fast durchsichtigen Punkten zählt die Farbe kaum)
@@ -194,6 +211,13 @@ fn mischfarben_wie_in_electron() {
                 &want[at / 4 * 4..at / 4 * 4 + 4]
             ));
         }
+    }
+    if std::env::var("NEUE_REFS").is_ok() {
+        // nach einer gewollten Änderung an sprites/quelle/ (siehe frames.rs)
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../sprites/refs-blend.bin");
+        std::fs::write(path, miniz_oxide::deflate::compress_to_vec(&serde_json::to_vec(&fresh).unwrap(), 9)).unwrap();
+        println!("refs-blend.bin neu geschrieben");
+        return;
     }
     assert!(refs.len() > 40);
     wrong.sort();

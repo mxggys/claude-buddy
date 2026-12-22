@@ -460,8 +460,8 @@ cargo test --release -p buddy-core
 cargo build --release -p buddy-windows
 ```
 
+Figuren und Zubehör stehen als lesbares JSON in `rust/sprites/quelle/` (Aufbau und Ablauf dort in `LIESMICH.md`).
+
 ## Archiv: Electron-Fassung
 Bis Version 1.71 war die App in Electron gebaut. Der Code liegt in `archiv/electron/` (letzte veröffentlichte Fassung:
-Release-Tag `v1.71.0`) und wird nicht mehr veröffentlicht. Er wird nur noch gebraucht, um Figuren-Daten neu zu erzeugen:
-nach einer Änderung an `archiv/electron/src/sprites.js` einmal `cd archiv/electron && npm ci`, dann
-`node archiv/electron/tools/export-sprites.js` (schreibt `rust/sprites/`) und die Rust-Tests laufen lassen.
+Release-Tag `v1.71.0`) und wird für nichts mehr gebraucht: auch die Figuren-Daten stehen jetzt in Rust.
