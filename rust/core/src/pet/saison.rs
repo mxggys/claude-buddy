@@ -279,7 +279,15 @@ impl Pet {
         }
         let man_w = self.fig.props.get("SNOWMAN").map_or(0.0, |p| p.rows.first().map_or(0, |r| r.len()) as f64) * self.scale;
         let s = &self.saison.snow;
-        if s.depth > 0.6 && s.man == 0.0 && self.state == State::Idle && self.on_ground && !self.acting(t) && !self.dnd(t) && man_w > 0.0 {
+        if s.depth > 0.6
+            && s.man == 0.0
+            && self.state == State::Idle
+            && self.on_ground
+            && !self.spiel.ball.on
+            && !self.acting(t)
+            && !self.dnd(t)
+            && man_w > 0.0
+        {
             let gap = 4.0 * self.scale * self.pm();
             let right = self.x + self.dw + gap;
             self.saison.snow.man_x = Some(if right + man_w < self.area_w { right } else { self.x - man_w - gap });

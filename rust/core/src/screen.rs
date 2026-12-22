@@ -18,6 +18,13 @@ pub struct Screen {
     pub img: Canvas,
     /// eigene Farben der Figur (für kleine, fein gezeichnete Figuren)
     colors: (String, Vec<[u8; 3]>),
+    /// breiter Streifen (Ballspiel)
+    pub wide: bool,
+}
+
+/// Ballspiel: breiter Streifen über die ganze Breite des Arbeitsbereichs (wie `windowSize` mit `wide`)
+pub fn wide_size(size: f64, area_w: f64) -> (f64, f64) {
+    (area_w, window_size(size).1 + js_round(340.0 * size.max(1.0)))
 }
 
 /// Fenstergröße wie in Electron (300 × 200, ab 100 % mit der Figur größer)
@@ -30,13 +37,20 @@ impl Screen {
     pub fn new(size: f64, dpr: f64) -> Screen {
         let (vw, vh) = window_size(size);
         let img = Canvas::new((vw * dpr).round() as usize, (vh * dpr).round() as usize);
-        Screen { vw, vh, dpr, view: (f64::NAN, f64::NAN), img, colors: (String::new(), Vec::new()) }
+        Screen { vw, vh, dpr, view: (f64::NAN, f64::NAN), img, colors: (String::new(), Vec::new()), wide: false }
+    }
+
+    /// breites Fenster fürs Ballspiel
+    pub fn new_wide(size: f64, dpr: f64, area_w: f64) -> Screen {
+        let (vw, vh) = wide_size(size, area_w);
+        let img = Canvas::new((vw * dpr).round() as usize, (vh * dpr).round() as usize);
+        Screen { vw, vh, dpr, view: (f64::NAN, f64::NAN), img, colors: (String::new(), Vec::new()), wide: true }
     }
 
     /// Fenster mit der Figur mitführen; `true`, wenn es sich bewegt hat
     pub fn follow(&mut self, pet: &Pet) -> bool {
         let x = js_round((pet.x + pet.dw / 2.0 - self.vw / 2.0).min(pet.area_w - self.vw).max(0.0));
-        let y = js_round((pet.y + pet.dh - self.vh).min(pet.area_h - self.vh).max(0.0));
+        let y = if self.wide { (pet.area_h - self.vh).max(0.0) } else { js_round((pet.y + pet.dh - self.vh).min(pet.area_h - self.vh).max(0.0)) };
         let moved = x != self.view.0 || y != self.view.1;
         self.view = (x, y);
         moved
@@ -82,6 +96,71 @@ impl Screen {
         self.gift(pet, t);
         self.focus_ring(pet, t);
         self.particles(pet, fx);
+        self.hoop(pet);
+        self.ball(pet);
+    }
+
+    /// Korb: Brett, Netz, Ring (wie `drawHoop`; Spielstand als Schild über `labels`)
+    fn hoop(&mut self, pet: &Pet) {
+        if !pet.spiel.hoop.on || !pet.spiel.ball.on {
+            return;
+        }
+        let h = pet.hoop_pos();
+        let k = h.k;
+        let side = pet.spiel.hoop.side;
+        let bx = h.x + side * (h.half + 4.0 * k);
+        let (x, y, w, hh) = (js_round(bx - if side > 0.0 { 0.0 } else { 5.0 * k }), js_round(h.y - 62.0 * k), js_round(5.0 * k), js_round(70.0 * k));
+        self.rect(x, y, w, hh, [255, 255, 255], 0.92);
+        let lw = k.max(1.0);
+        self.rect(x, y, w, lw, [0x2a, 0x2c, 0x33], 1.0);
+        self.rect(x, y + hh - lw, w, lw, [0x2a, 0x2c, 0x33], 1.0);
+        self.rect(x, y, lw, hh, [0x2a, 0x2c, 0x33], 1.0);
+        self.rect(x + w - lw, y, lw, hh, [0x2a, 0x2c, 0x33], 1.0);
+        // Netz
+        let nw = (k * 0.8).max(1.0);
+        for i in 0..=4 {
+            let x0 = h.x - h.half + i as f64 * h.half * 2.0 / 4.0;
+            let x1 = h.x - h.half * 0.6 + i as f64 * h.half * 1.2 / 4.0;
+            self.line(x0, h.y, x1, h.y + 26.0 * k, nw, [235, 235, 235]);
+        }
+        self.line(h.x - h.half * 0.8, h.y + 13.0 * k, h.x + h.half * 0.8, h.y + 13.0 * k, nw, [235, 235, 235]);
+        // Ring
+        let rw = (3.0 * k).max(2.0);
+        self.rect(h.x - h.half, h.y - rw / 2.0, h.half * 2.0, rw, [0xf0, 0x6a, 0x1a], 1.0);
+    }
+
+    /// Ball mit Schatten, Streifen, Glanz und Rand (wie `drawBall`)
+    fn ball(&mut self, pet: &Pet) {
+        let b = &pet.spiel.ball;
+        if !b.on {
+            return;
+        }
+        let r = pet.ball_r();
+        let (bx, by) = (b.x, b.y);
+        self.ellipse(bx, pet.ball_floor() + r - 1.0, r * 0.9, (r * 0.25).max(1.0), [20, 10, 15], 0.2);
+        let (cx, cy) = self.px(js_round(bx), js_round(by));
+        let pr = r * self.dpr;
+        let edge = (r * 0.18).max(1.0) * self.dpr;
+        let span = (pr + edge).ceil() as i32 + 1;
+        let band = (js_round(by - r * 0.2), (js_round(r * 0.4)).max(1.0));
+        for y in cy as i32 - span..=cy as i32 + span {
+            for x in cx as i32 - span..=cx as i32 + span {
+                let d = (x as f64 + 0.5 - cx).hypot(y as f64 + 0.5 - cy);
+                let fill = (pr + 0.5 - d).clamp(0.0, 1.0);
+                if fill > 0.0 {
+                    // weißer Streifen quer über die Mitte (Punkt in DIP zurückrechnen)
+                    let dy = y as f64 / self.dpr + self.view.1;
+                    let white = dy >= band.0 && dy < band.0 + band.1;
+                    self.img.blend(x, y, if white { [255, 255, 255] } else { [0xe8, 0x46, 0x3c] }, fill);
+                }
+                let ring = (edge / 2.0 + 0.5 - (d - pr).abs()).clamp(0.0, 1.0);
+                if ring > 0.0 {
+                    self.img.blend(x, y, [0x5a, 0x1a, 0x16], ring);
+                }
+            }
+        }
+        let q = js_round(r * 0.4).max(1.0);
+        self.rect(js_round(bx - r * 0.5), js_round(by - r * 0.7), q, q, [255, 255, 255], 0.7);
     }
 
     /// Fokus-Timer: Ring links neben der Figur, läuft gegen den Uhrzeigersinn leer (rot: Fokus, grün: Pause)
@@ -775,7 +854,7 @@ fn nearest(c: [u8; 4], colors: &[[u8; 3]]) -> [u8; 3] {
 }
 
 /// Sprechblase bzw. Namensschild zum Zeichnen (Text misst und zeichnet das Programm mit DirectWrite)
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LabelBox {
     pub text: String,
     /// runde helle Blase mit Zeichen; sonst dunkles Schild mit Text
@@ -790,6 +869,9 @@ pub struct LabelBox {
     pub pop: f64,
     /// Pausen-Schild (helles Schild mit Rand und Stiel)
     pub sign: bool,
+    /// Spielstand am Korb (dunkles Schild) und „Korb!“ (gelbe Schrift ohne Schild)
+    pub score: bool,
+    pub flash: bool,
 }
 
 impl Screen {
@@ -801,7 +883,18 @@ impl Screen {
             let y = js_round(pet.y - h - 8.0 * size.max(0.6) + (t / 300.0).sin() * 2.0);
             let (cx, cy) = self.px(pet.x + pet.dw / 2.0, y + h / 2.0);
             let text = "Pause?".to_string();
-            return Some(LabelBox { text, symbol: false, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0, sign: true });
+            return Some(LabelBox {
+                text,
+                symbol: false,
+                cx,
+                cy,
+                font: fs * self.dpr,
+                height: h * self.dpr,
+                alpha: 1.0,
+                pop: 1.0,
+                sign: true,
+                ..Default::default()
+            });
         }
         let (text, symbol, at) = pet.label_now(t)?;
         let size = pet.opt.size;
@@ -812,13 +905,52 @@ impl Screen {
             let fs = js_round(16.0 * (size + 0.3).min(1.6)).max(12.0);
             let h = fs * 1.8;
             let (cx, cy) = self.px(js_round(pet.x + pet.dw / 2.0 + pet.dw * 0.18), js_round(pet.y - h / 2.0 - 6.0 * size.max(0.6)));
-            return Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha, pop, sign: false });
+            return Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha, pop, ..Default::default() });
         }
         let fs = js_round(11.0 * (size + 0.3).min(1.5)).max(9.0);
         let h = js_round(fs * 1.6);
         let y = js_round(pet.y - h - 6.0 * size.max(0.6));
         let (cx, cy) = self.px(pet.x + pet.dw / 2.0, y + h / 2.0);
-        Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0, sign: false })
+        Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0, ..Default::default() })
+    }
+
+    /// alle Schilder: Sprechblase oder Pausen-Schild, dazu am Korb Spielstand und „Korb!“
+    pub fn labels(&self, pet: &Pet, t: f64) -> Vec<LabelBox> {
+        let mut out: Vec<LabelBox> = self.label(pet, t).into_iter().collect();
+        let hoop = &pet.spiel.hoop;
+        if hoop.on && pet.spiel.ball.on {
+            let h = pet.hoop_pos();
+            let k = h.k;
+            let name = if pet.spiel.pet_name.is_empty() { "Buddy" } else { pet.spiel.pet_name.as_str() };
+            let (cx, cy) = self.px(h.x, h.y - 78.0 * k);
+            out.push(LabelBox {
+                text: format!("Du {} : {} {name}", hoop.you, hoop.pet),
+                cx,
+                cy,
+                font: js_round(13.0 * k) * self.dpr,
+                height: js_round(20.0 * k) * self.dpr,
+                alpha: 1.0,
+                pop: 1.0,
+                score: true,
+                ..Default::default()
+            });
+            if hoop.flash_until > t {
+                let rise = (1.0 - (hoop.flash_until - t) / 1400.0) * 14.0 * k;
+                let (cx, cy) = self.px(h.x, h.y - 106.0 * k - rise);
+                out.push(LabelBox {
+                    text: hoop.flash_text.to_string(),
+                    cx,
+                    cy,
+                    font: js_round(16.0 * k) * self.dpr,
+                    height: js_round(22.0 * k) * self.dpr,
+                    alpha: 1.0,
+                    pop: 1.0,
+                    flash: true,
+                    ..Default::default()
+                });
+            }
+        }
+        out
     }
 }
 

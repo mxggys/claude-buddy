@@ -86,6 +86,8 @@ pub enum Action {
     RauchenOft(&'static str),
     /// Schalter unter `extras` (Feiertage & Wetter)
     Extra(&'static str),
+    Ball,
+    Hoop,
     Birthday,
     Place,
     Preview,
@@ -137,12 +139,14 @@ pub struct View {
     /// Wetter: „Berlin: 12 °C, bewölkt“ (oder ein Problem), Zusatz (gefühlt, Regenrisiko, Wind)
     pub weather: String,
     pub weather_more: String,
+    /// Ball liegt draußen
+    pub ball_on: bool,
 }
 
 impl View {
     /// Schalter; fehlt er, gilt die Vorgabe (wie im Programm: Herumlaufen und Vollbild aus, alles andere an)
     fn on(&self, key: &str) -> bool {
-        self.data.get(key).and_then(|v| v.as_bool()).unwrap_or(!matches!(key, "laufen" | "imVollbild"))
+        self.data.get(key).and_then(|v| v.as_bool()).unwrap_or(!matches!(key, "laufen" | "imVollbild" | "fangen"))
     }
     fn str(&self, key: &str) -> &str {
         self.data.get(key).and_then(|v| v.as_str()).unwrap_or("")
@@ -767,6 +771,20 @@ impl Painter<'_> {
         *y += 150.0 + GAP;
         self.section("Schnell", left, right, y)?;
         self.card("Füttern", "Ein Snack, je Figur ihr Lieblingsessen.", Control::Button("Füttern".into(), Action::Feed, false), left, right, y)?;
+        let (title, detail, button) = if v.ball_on {
+            ("Ball wegräumen", "Der Ball liegt gerade draußen.", "Wegräumen")
+        } else {
+            ("Ball zum Spielen", "Kicken, werfen, jonglieren.", "Ball holen")
+        };
+        self.card(title, detail, Control::Button(button.into(), Action::Ball, false), left, right, y)?;
+        self.card(
+            "Korbwerfen",
+            "Ball in den Korb werfen: ziehen und loslassen. Die Figur wirft auch mit.",
+            Control::Button(if v.ball_on { "Beenden" } else { "Starten" }.into(), Action::Hoop, false),
+            left,
+            right,
+            y,
+        )?;
         let dnd = match &v.dnd {
             Some(until) => format!("Ruhig bis {until}."),
             None => "Eine Stunde Ruhe: keine Aktionen, keine Blasen.".into(),
@@ -985,6 +1003,7 @@ impl Painter<'_> {
         )?;
         sw(self, "Zeit am PC", "Streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“. Ab 20 Uhr eine Tagesbilanz.", "pcZeit", y)?;
         sw(self, "Maus", "Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.", "mausReaktionen", y)?;
+        sw(self, "Fangen spielen", "Rennt deinem Mauszeiger hinterher und jubelt, wenn sie ihn erwischt.", "fangen", y)?;
         self.section("Ruhig und aufgeräumt", left, right, y)?;
         sw(self, "Symbole statt Text", "Nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase.", "symbole", y)?;
         sw(self, "Bitte nicht stören – automatisch", "In Meetings und bei Vollbild ganz still.", "autoRuhe", y)?;

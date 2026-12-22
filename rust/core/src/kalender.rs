@@ -132,6 +132,9 @@ impl Date {
     }
     /// Karfreitag bis Ostermontag
     pub fn easter(&self) -> bool {
+        if self.month == 0 {
+            return false;
+        }
         let (m, d) = easter_sunday(self.year);
         let diff = self.days() - days_from_civil(self.year, m, d);
         (-2..=1).contains(&diff)
@@ -167,7 +170,8 @@ pub fn season_on(what: &str, d: &Date, e: &Extras, preview: Option<&str>) -> boo
     if let Some(p) = preview {
         return p == what;
     }
-    if !e.saison {
+    // ohne Datum (noch nicht gesetzt) nichts
+    if !e.saison || d.month == 0 {
         return false;
     }
     let (md, h) = (d.md(), d.hour);
@@ -188,7 +192,7 @@ pub fn winter_snow(d: &Date, e: &Extras, preview: Option<&str>) -> bool {
     if preview == Some("snow") {
         return true;
     }
-    if !e.winterschnee || (d.month != 12 && d.month > 2) {
+    if !e.winterschnee || d.month == 0 || (d.month != 12 && d.month > 2) {
         return false;
     }
     d.days().rem_euclid(3) == 0
@@ -226,6 +230,7 @@ mod tests {
         assert_eq!(preview_phase(1000.0, 1000.0 + PREVIEW_MS - 1.0), Some("santa"));
         assert_eq!(preview_phase(1000.0, 1000.0 + 1.0), Some("sun"));
         assert_eq!(preview_phase(1000.0, 900.0), None);
+        assert!(!season_on("lights", &Date::default(), &e, None) && !winter_snow(&Date::default(), &e, None));
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod geschenk;
 mod pflege;
 mod rauchen;
 mod saison;
+mod spiel;
 mod termine;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
@@ -299,6 +300,9 @@ pub struct Pet {
     moon_dir: f64,
     pub walk_to: Option<f64>,
     walk_forced: bool,
+    /// rennen (Ball, Fangen) oder schleichen
+    walk_run: bool,
+    walk_slow: bool,
     pub home_x: f64,
     /// ohne Schwerkraft: Fußhöhe, an der sie stehen bleibt
     pub rest_bottom: Option<f64>,
@@ -346,6 +350,8 @@ pub struct Pet {
     pub when: termine::Termine,
     /// Feiertage, Saison, Wetter, Schnee
     pub saison: saison::Saison,
+    /// Ball, Korb, Anschleichen, Fangen
+    pub spiel: spiel::Spiel,
     /// Uhr der Figur beim letzten update (ms)
     clock: f64,
     /// Teile in Gold (seltenes Geschenk)
@@ -431,6 +437,9 @@ impl Pet {
             gold: Vec::new(),
             when: termine::Termine::new(),
             saison: saison::Saison::default(),
+            spiel: spiel::Spiel::default(),
+            walk_run: false,
+            walk_slow: false,
             clock: 0.0,
         };
         pet.apply_size(pet.opt.size);
@@ -1236,6 +1245,8 @@ impl Pet {
         }
         self.frame_t += dt;
         self.update_particles(dt);
+        // Ball fliegt auch weiter, während man die Figur hält
+        self.update_ball(dt, t);
         self.update_food(dt, t);
         self.update_meal(t);
         self.update_gift(dt, t);
@@ -1251,6 +1262,8 @@ impl Pet {
         if self.dragging {
             return;
         }
+        self.update_pounce(dt, t);
+        self.update_return_home(t);
         self.update_app_life(t);
         self.update_walk(dt, t);
         let k = self.opt.size.max(0.6);
@@ -1291,6 +1304,7 @@ impl Pet {
         self.y = self.ground_y();
         self.update_focus_typing(dt, t);
         self.update_season(dt, t);
+        self.update_catch(t);
         self.update_ambient(dt, t);
         self.update_fizz(dt, t);
         if self.is_typing(t) {
@@ -1431,6 +1445,13 @@ impl Pet {
 
     fn walk_speed(&self) -> f64 {
         42.0 * self.opt.size.max(0.5)
+            * if self.walk_run {
+                2.6
+            } else if self.walk_slow {
+                0.55
+            } else {
+                1.0
+            }
     }
 
     fn update_walk(&mut self, dt: f64, t: f64) {
@@ -1457,6 +1478,8 @@ impl Pet {
     fn stop_walk(&mut self) {
         self.walk_to = None;
         self.walk_forced = false;
+        self.walk_run = false;
+        self.walk_slow = false;
     }
 
     fn maybe_walk(&mut self, t: f64, r: f64) -> bool {
@@ -1651,6 +1674,7 @@ impl Pet {
     /// Bilder pro Sekunde, die gerade nötig sind (wie `targetFps`)
     pub fn target_fps(&self, t: f64) -> u32 {
         let busy = self.dragging
+            || self.spiel.ball.on
             || self.sliding
             || self.walk_to.is_some()
             || !self.on_ground
@@ -1702,6 +1726,11 @@ impl Pet {
 
     /// Mauszeiger (DIP im Arbeitsbereich), wird regelmäßig gemeldet; `None`: außerhalb
     pub fn pointer_move(&mut self, x: f64, y: f64, t: f64, day: i64) {
+        if self.ball_pointer_move(x, y, t) {
+            self.cursor = Some((x, y));
+            self.last_cursor_move = t;
+            return;
+        }
         let prev = self.cursor;
         if self.dragging {
             self.x = x - self.drag_dx;
@@ -1808,9 +1837,14 @@ impl Pet {
             self.open_gift(t);
             return false;
         }
+        // Ball festhalten (oder Klick: hochspielen) hat Vorrang vor der Figur
+        if self.grab_ball(x, y, t) {
+            return true;
+        }
         if !self.over(x, y) {
             return false;
         }
+        self.spiel.ball.carried = false;
         self.dragging = true;
         self.on_ground = false;
         self.drag_dx = x - self.x;
@@ -1827,6 +1861,9 @@ impl Pet {
 
     /// linke Taste losgelassen: Klick = Hüpfer, Ziehen = neuer Stammplatz oder Wurf
     pub fn pointer_up(&mut self, t: f64) {
+        if self.ball_pointer_up(t) {
+            return;
+        }
         if !self.dragging {
             return;
         }

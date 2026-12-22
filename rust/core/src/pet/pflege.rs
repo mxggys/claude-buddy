@@ -98,7 +98,7 @@ impl Pet {
         self.care.want_mood.push(delta);
     }
 
-    fn stat(&mut self, key: &'static str) {
+    pub(super) fn stat(&mut self, key: &'static str) {
         self.care.want_stat.push(key);
     }
 

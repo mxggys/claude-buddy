@@ -121,6 +121,8 @@ mod win {
     const ID_PLACE: usize = 521;
     const ID_WEATHER_NOW: usize = 522;
     const ID_PREVIEW: usize = 523;
+    const ID_BALL: usize = 524;
+    const ID_HOOP: usize = 525;
     const EXTRA_LABELS: [(&str, &str); 11] = [
         ("weihnachten", "Weihnachtsmütze im Dezember"),
         ("silvester", "Partyhut an Silvester und Neujahr"),
@@ -487,6 +489,8 @@ mod win {
 
     fn apply_day_settings(pet: &mut Pet, s: &Settings) {
         pet.saison.extras = buddy_core::kalender::Extras::from_settings(s);
+        pet.spiel.catch_on = s.bool_or("fangen", false);
+        pet.spiel.pet_name = s.str_or("name", "").to_string();
         pet.day.typing_on = s.bool_or("mittippen", true);
         pet.day.app_reactions = s.bool_or("appReaktionen", true);
         pet.day.pc_reactions = s.bool_or("pcZeit", true);
@@ -565,6 +569,7 @@ mod win {
                 report_copied: self.report_copied,
                 weather: self.weather_lines().0,
                 weather_more: self.weather_lines().1,
+                ball_on: self.pet.ball_on(),
             })
         }
 
@@ -609,7 +614,7 @@ mod win {
                     if let Some(id) = id {
                         self.command(id, &cat);
                     } else {
-                        let on = self.settings.bool_or(key, true);
+                        let on = self.settings.bool_or(key, key != "fangen");
                         self.settings.set(key, json!(!on));
                         apply_day_settings(&mut self.pet, &self.settings);
                     }
@@ -691,6 +696,8 @@ mod win {
                     }
                 }
                 A::Extra(k) => self.toggle_extra(k),
+                A::Ball => self.command(ID_BALL, &cat),
+                A::Hoop => self.command(ID_HOOP, &cat),
                 A::Preview => self.pet.start_preview(t),
                 A::WeatherNow => self.weather_refresh(),
                 A::Name | A::Token | A::AskMinutes | A::AskAlarm | A::Birthday | A::Place | A::Quit => {}
@@ -981,7 +988,7 @@ mod win {
                 }
             }
             // durchklickbar, außer der Zeiger liegt auf der Figur
-            let through = !self.pet.dragging && !self.pet.over(cx, cy) && !self.pet.over_gift(cx, cy);
+            let through = !self.pet.holding() && !self.pet.over(cx, cy) && !self.pet.over_gift(cx, cy) && !self.pet.over_ball(cx, cy);
             if through != self.click_through {
                 self.click_through = through;
                 unsafe {
@@ -1036,12 +1043,20 @@ mod win {
             if let Some(size) = self.pet.want_size.take() {
                 self.set_size(size);
             }
+            if self.pet.spiel.want_wide.take().is_some() {
+                self.screen = self.make_screen();
+            }
             if std::mem::take(&mut self.pet.want_menu) {
                 unsafe {
                     let _ = PostMessageW(Some(self.window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
                 }
             }
             let _ = t;
+        }
+
+        /// Fensterbild: normal klein, beim Ballspiel ein breiter Streifen
+        fn make_screen(&self) -> Screen {
+            if self.pet.ball_on() { Screen::new_wide(self.pet.opt.size, self.dpr, self.pet.area_w) } else { Screen::new(self.pet.opt.size, self.dpr) }
         }
 
         fn set_size(&mut self, size: f64) {
@@ -1051,7 +1066,7 @@ mod win {
                 self.pet.set_figure(fig);
             }
             self.pet.set_size(size);
-            self.screen = Screen::new(size, self.dpr);
+            self.screen = self.make_screen();
         }
 
         fn kick(&mut self) {
@@ -1062,7 +1077,7 @@ mod win {
         }
 
         fn present(&mut self, t: f64) {
-            let label = self.screen.label(&self.pet, t);
+            let labels = self.screen.labels(&self.pet, t);
             let img = &self.screen.img;
             let (w, h) = (img.width, img.height);
             if w == 0 || h == 0 {
@@ -1106,8 +1121,10 @@ mod win {
                         d[2] = (c[0] as u32 * a / 255) as u8;
                         d[3] = c[3];
                     }
-                    if let (Some(b), Some(l)) = (&label, self.labels.as_mut()) {
-                        let _ = l.draw(s.dc, w as i32, h as i32, b);
+                    if let Some(l) = self.labels.as_mut() {
+                        for b in &labels {
+                            let _ = l.draw(s.dc, w as i32, h as i32, b);
+                        }
                     }
                     let blend =
                         BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
@@ -1200,7 +1217,7 @@ mod win {
             }
             let (aw, ah) = ((self.area.right - self.area.left) as f64 / self.dpr, (self.area.bottom - self.area.top) as f64 / self.dpr);
             self.pet.set_area(aw, ah);
-            self.screen = Screen::new(self.pet.opt.size, self.dpr);
+            self.screen = self.make_screen();
         }
 
         // ---------- Tray ----------
@@ -1306,6 +1323,7 @@ mod win {
                 let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 1, &HSTRING::from(title));
                 sep(menu);
                 item(menu, ID_FEED, "Füttern", false);
+                item(menu, ID_BALL, if self.pet.ball_on() { "Ball wegräumen" } else { "Ball zum Spielen" }, false);
                 let focus_text = match self.focus {
                     Some((ph, until, round)) => {
                         format!("{} bis {} · Runde {round} – beenden", if ph == Phase::Work { "Fokus" } else { "Pause" }, clock(until))
@@ -1629,7 +1647,7 @@ mod win {
                 ID_RING_DEMO => self.pet.ring(t),
                 ID_DRINK | ID_PAUSES => {
                     let key = if cmd == ID_DRINK { "trinken" } else { "pausen" };
-                    let on = self.settings.bool_or(key, true);
+                    let on = self.settings.bool_or(key, key != "fangen");
                     self.settings.set(key, json!(!on));
                     apply_day_settings(&mut self.pet, &self.settings);
                 }
@@ -1673,6 +1691,18 @@ mod win {
                     let _ = PostMessageW(Some(self.window), WM_ASK, WPARAM(5), LPARAM(0));
                 },
                 ID_WEATHER_NOW => self.weather_refresh(),
+                ID_BALL => {
+                    let t = self.now();
+                    self.pet.toggle_ball(t);
+                }
+                ID_HOOP => {
+                    let t = self.now();
+                    if self.pet.spiel.hoop.on {
+                        self.pet.stop_ball(t);
+                    } else {
+                        self.pet.start_hoop(t);
+                    }
+                }
                 ID_PREVIEW => {
                     let t = self.now();
                     self.pet.start_preview(t);
@@ -1790,7 +1820,7 @@ mod win {
             }
             WM_MOUSEMOVE => {
                 with(|app| {
-                    if app.pet.dragging {
+                    if app.pet.holding() {
                         let t = app.now();
                         let (x, y) = app.cursor();
                         app.pet.pointer_move(x, y, t, day);
@@ -1809,7 +1839,7 @@ mod win {
             }
             WM_CAPTURECHANGED => {
                 with(|app| {
-                    if app.pet.dragging {
+                    if app.pet.holding() {
                         let t = app.now();
                         app.pet.pointer_up(t);
                     }
@@ -1875,6 +1905,7 @@ mod win {
                 if let Some(name) = crate::ask::ask_text("Name", "Name der Figur", "Leer lassen für den normalen Namen.", &now) {
                     with(|app| {
                         app.settings.set("name", json!(name.trim()));
+                        apply_day_settings(&mut app.pet, &app.settings);
                         app.kick();
                     });
                 }

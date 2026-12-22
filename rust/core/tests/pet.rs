@@ -540,3 +540,99 @@ fn feiertage_wetter_schnee() {
     screen.follow(&p);
     screen.render(&mut p, t);
 }
+
+#[test]
+fn ball_korb_anschleichen_fangen() {
+    let mut p = pet("claude:original", Lively::Ruhig);
+    let mut t = 1000.0;
+    let step = |p: &mut Pet, t: &mut f64, secs: f64| {
+        let n = (secs * 30.0) as usize;
+        for _ in 0..n {
+            p.update(1.0 / 30.0, *t);
+            *t += 1000.0 / 30.0;
+        }
+    };
+    // Ball holen: Fenster soll breit werden, Ball fällt auf den Boden
+    p.toggle_ball(t);
+    assert!(p.ball_on() && p.spiel.want_wide.take() == Some(true));
+    let mut wide = Screen::new_wide(1.0, 1.0, p.area_w);
+    step(&mut p, &mut t, 3.0);
+    let floor = p.ball_floor();
+    assert!((p.spiel.ball.y - floor).abs() < 1.0, "Ball liegt nicht am Boden");
+    // Klick auf den Ball: fliegt hoch, zählt als Ballkontakt
+    let (bx, by) = (p.spiel.ball.x, p.spiel.ball.y);
+    assert!(p.pointer_down(bx, by, t, 1));
+    p.pointer_up(t + 50.0);
+    assert!(p.spiel.ball.vy < -500.0);
+    assert!(p.care.want_stat.contains(&"ball"));
+    // die Figur jagt den Ball (rennt hin) und spielt ihn
+    step(&mut p, &mut t, 20.0);
+    wide.follow(&p);
+    wide.render(&mut p, t);
+    // Ball festhalten und werfen
+    let (bx, by) = (p.spiel.ball.x, p.spiel.ball.y);
+    p.pointer_down(bx, by, t, 1);
+    assert!(p.holding());
+    for i in 1..=5 {
+        p.pointer_move(bx - 30.0 * i as f64, by - 25.0 * i as f64, t + 16.0 * i as f64, 1);
+    }
+    p.pointer_up(t + 90.0);
+    assert!(p.spiel.ball.vx < -500.0 && p.spiel.ball.vy < -500.0, "Wurf: {} {}", p.spiel.ball.vx, p.spiel.ball.vy);
+    // Korbwerfen: Spielstand zählt Treffer (Ball von oben durch den Ring fallen lassen)
+    p.start_hoop(t);
+    assert!(p.spiel.hoop.on);
+    let h = p.hoop_pos();
+    p.spiel.ball.held = false;
+    p.spiel.ball.carried = false;
+    p.spiel.ball.x = h.x;
+    p.spiel.ball.y = h.y - 30.0;
+    p.spiel.ball.vx = 0.0;
+    p.spiel.ball.vy = 50.0;
+    step(&mut p, &mut t, 0.5);
+    assert_eq!(p.spiel.hoop.you + p.spiel.hoop.pet, 1, "kein Korb");
+    let labels = wide.labels(&p, t);
+    assert!(labels.iter().any(|l| l.score && l.text.starts_with("Du ")));
+    wide.follow(&p);
+    wide.render(&mut p, t);
+    // keiner spielt mehr: Ball verschwindet von selbst
+    p.spiel.hoop.on = false;
+    // (trägt sie ihn gerade nach Hause, erst danach)
+    step(&mut p, &mut t, 65.0);
+    for _ in 0..60 {
+        if !p.ball_on() {
+            break;
+        }
+        step(&mut p, &mut t, 1.0);
+    }
+    assert!(!p.ball_on() && p.spiel.want_wide == Some(false));
+
+    // Anschleichen: Zeiger ruht neben der Figur am Boden
+    let mut p = pet("claude:original", Lively::Ruhig);
+    let mut t = 30000.0;
+    let (cx, cy) = (p.x - 250.0, p.y + p.dh * 0.5);
+    p.pointer_move(cx, cy, t, 1);
+    let x0 = p.x;
+    let mut jumped = false;
+    for _ in 0..(60 * 30) {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+        if !p.on_ground {
+            jumped = true;
+            break;
+        }
+    }
+    assert!(jumped && p.x < x0 - 100.0, "nicht angeschlichen: {} → {}", x0, p.x);
+
+    // Fangen: rennt dem bewegten Zeiger hinterher
+    let mut p = pet("claude:original", Lively::Ruhig);
+    p.spiel.catch_on = true;
+    let mut t = 5000.0;
+    let x0 = p.x;
+    // (winkt beim Aufwachen erst kurz)
+    for i in 0..150 {
+        p.pointer_move(x0 - 400.0 + (i % 2) as f64 * 3.0, p.y + 10.0, t, 1);
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+    }
+    assert!(p.x < x0 - 150.0, "rennt nicht: {} → {}", x0, p.x);
+}
