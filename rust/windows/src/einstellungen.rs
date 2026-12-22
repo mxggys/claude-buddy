@@ -157,7 +157,10 @@ pub struct View {
 impl View {
     /// Schalter; fehlt er, gilt die Vorgabe (wie im Programm: Herumlaufen und Vollbild aus, alles andere an)
     fn on(&self, key: &str) -> bool {
-        self.data.get(key).and_then(|v| v.as_bool()).unwrap_or(!matches!(key, "laufen" | "imVollbild" | "fangen" | "aufFenstern" | "fensterSpringen"))
+        self.data
+            .get(key)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(!matches!(key, "laufen" | "imVollbild" | "fangen" | "aufFenstern" | "fensterSpringen" | "mikrofon"))
     }
     fn str(&self, key: &str) -> &str {
         self.data.get(key).and_then(|v| v.as_str()).unwrap_or("")
@@ -1066,6 +1069,12 @@ impl Painter<'_> {
         )?;
         self.section("Mitmachen", left, right, y)?;
         sw(self, "Tippt mit", "Tippt auf der Mini-Tastatur, wenn du tippst.", "mittippen", y)?;
+        let mic_detail = if v.data.get("energiesparen").and_then(|e| e.as_u64()) == Some(3) {
+            "Im Energiesparmodus Hart aus."
+        } else {
+            "Spricht mit, wenn du redest. Misst nur die Lautstärke, nichts wird aufgenommen."
+        };
+        sw(self, "Mund bewegt sich mit Mikrofon", mic_detail, "mikrofon", y)?;
         sw(self, "Pausen-Erinnerung", "Nach 60 Minuten Tippen am Stück.", "pausen", y)?;
         sw(self, "Laune", "Füttern, Streicheln und Spielen machen fröhlich, Ignorieren traurig.", "launeAn", y)?;
         self.section("Reagiert auf dich", left, right, y)?;

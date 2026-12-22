@@ -32,13 +32,15 @@ mod fenster;
 
 mod umwelt;
 
+mod mikrofon;
+
 #[cfg(windows)]
 mod win {
     use std::cell::RefCell;
     use std::mem::size_of;
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-    use crate::{einstellungen, fenster, log, system, umwelt, update};
+    use crate::{einstellungen, fenster, log, mikrofon, system, umwelt, update};
     use buddy_core::canvas::Canvas;
     use buddy_core::pet::{self as pt, FocusEvent, Lively, Pet, Phase, classify};
     use buddy_core::scene::{Scene, paint_figure};
@@ -545,7 +547,7 @@ mod win {
 
     /// Schalter, die von Anfang an aus sind
     fn default_on(key: &str) -> bool {
-        !matches!(key, "fangen" | "aufFenstern" | "fensterSpringen")
+        !matches!(key, "fangen" | "aufFenstern" | "fensterSpringen" | "mikrofon")
     }
 
     fn apply_day_settings(pet: &mut Pet, s: &Settings) {
@@ -554,6 +556,10 @@ mod win {
         pet.env.trait_ = stats::trait_of(s);
         umwelt::CLAUDE_ON.store(s.bool_or("claudeCode", true), std::sync::atomic::Ordering::Relaxed);
         umwelt::TIDY_ON.store(s.bool_or("aufraeumen", true), std::sync::atomic::Ordering::Relaxed);
+        // Mikrofon: im harten Energiesparen aus
+        let mic = s.bool_or("mikrofon", false) && s.energy() < 3;
+        pet.env.mic_on = mic;
+        mikrofon::set(mic);
         pet.win.sit_on_windows = s.bool_or("aufFenstern", false);
         pet.win.window_jumps = s.bool_or("fensterSpringen", false);
         pet.win.parkour_on = s.bool_or("parkour", true);
@@ -1220,6 +1226,13 @@ mod win {
             self.last = t;
             let (cx, cy) = self.cursor();
             self.pet.pointer_move(cx, cy, t, local_day());
+            if self.pet.env.mic_on {
+                let level = mikrofon::level();
+                self.pet.set_mic_level(level);
+                if let Some(sec) = self.second.as_mut() {
+                    sec.pet.set_mic_level(level);
+                }
+            }
             self.pet.update(dt, t);
             self.handle_requests(t);
             self.watch_perch_timer();
@@ -2084,6 +2097,7 @@ mod win {
                 c if (ID_ENERGY..ID_ENERGY + 4).contains(&c) => {
                     self.settings.set("energiesparen", json!(c - ID_ENERGY));
                     self.pet.opt.energy = (c - ID_ENERGY) as u8;
+                    apply_day_settings(&mut self.pet, &self.settings);
                 }
                 ID_GRAVITY => {
                     let on = !self.pet.opt.gravity;
