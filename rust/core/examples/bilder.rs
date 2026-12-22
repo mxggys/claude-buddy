@@ -50,9 +50,14 @@ fn main() {
         ("orangi:original", "dance", 400.0, 12.0),
         ("monsti:original", "handstand", 600.0, 7.0),
         ("kuschel:original", "cheer", 300.0, 12.0),
+        ("claude:original", "feed", 500.0, 12.0),
+        ("igel:original", "feed", 1150.0, 12.0),
+        ("orangi:original", "feed", 1500.0, 12.0),
+        ("monsti:original", "feed", 3000.0, 12.0),
+        ("kuschel:original", "feed", 4200.0, 12.0),
     ];
     let (cw, ch) = ((300.0 * dpr * size.max(1.0)) as usize, (200.0 * dpr * size.max(1.0)) as usize);
-    let mut sheet = Canvas::new(cw * 5, ch * 2);
+    let mut sheet = Canvas::new(cw * 5, ch * shots.len().div_ceil(5));
     for (i, (key, what, since, hour)) in shots.iter().enumerate() {
         let mut p = Pet::new(
             buddy_core::settings::figure_for(key.split(':').next().unwrap(), "original", size),
@@ -74,6 +79,11 @@ fn main() {
         p.action = None;
         if *what == "sleep" {
             p.state = buddy_core::pet::State::Sleep;
+        } else if *what == "feed" {
+            p.feed(t - since, 1);
+            for k in 0..((since / 16.0) as i32) {
+                p.update(0.016, t - since + k as f64 * 16.0);
+            }
         } else if *what != "idle" {
             let name = buddy_core::pet::action(what).unwrap().name;
             if name == "cheer" || name == "dizzy" {

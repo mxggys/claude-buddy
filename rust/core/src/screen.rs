@@ -286,6 +286,48 @@ impl Screen {
                     let q = js_round(px * 0.8).max(2.0);
                     self.rect(js_round(p.x), js_round(p.y), q, q, [255, 255, 255], 0.9 * alpha);
                 }
+                Kind::Confetti => {
+                    let turn = (p.life * 30.0 + p.seed).sin();
+                    let (x, y) = (js_round(p.x), js_round(p.y));
+                    match p.shape {
+                        0 => self.rect(x, y, js_round((px + 1.0) * turn.abs()).max(1.0), px * 2.0, p.color, 1.0),
+                        1 => self.rect(x, y, px + 1.0, px + 1.0, p.color, 1.0),
+                        _ => {
+                            self.rect(x, y, px, px, p.color, 1.0);
+                            self.rect(js_round(p.x + px * if turn > 0.0 { 1.0 } else { -1.0 }), js_round(p.y + px), px, px, p.color, 1.0);
+                        }
+                    }
+                }
+                Kind::Crumb => {
+                    let q = (px - 1.0).max(1.0);
+                    self.rect(js_round(p.x), js_round(p.y), q, q, p.color, p.life.max(0.0));
+                }
+                Kind::Peel => {
+                    if let Some(rows) = pet.fig.props.get("PEEL").map(|r| r.rows.clone()) {
+                        self.small(pet, &rows, p.x, p.y, px * 2.0, 1.0);
+                    }
+                }
+                Kind::Food => {
+                    let Some(rows) = pet.fig.props.get(p.food).map(|r| r.rows.clone()) else { continue };
+                    let fp = px * 2.0;
+                    let (w, h) = (rows.first().map_or(0, |r| r.chars().count()) as f64 * fp, rows.len() as f64 * fp);
+                    // heller Schein dahinter
+                    let (cx, cy) = self.px(p.x, p.y - h / 2.0);
+                    let r = w.max(h) * self.dpr;
+                    let (x0, y0) = self.px(p.x - w, p.y - h * 1.5);
+                    let (x1, y1) = self.px(p.x + w, p.y + h * 0.5);
+                    for yy in y0.floor() as i32..y1.ceil() as i32 {
+                        for xx in x0.floor() as i32..x1.ceil() as i32 {
+                            let d = (xx as f64 + 0.5 - cx).hypot(yy as f64 + 0.5 - cy) / r.max(0.1);
+                            if d < 1.0 {
+                                self.img.blend(xx, yy, [255, 250, 220], 0.45 * (1.0 - d));
+                            }
+                        }
+                    }
+                    let flip = (p.spin.floor() as i64) % 2 == 1;
+                    let rows: Vec<String> = if flip { rows.iter().map(|r| r.chars().rev().collect()).collect() } else { rows };
+                    self.small(pet, &rows, p.x - w / 2.0, p.y - h, fp, 1.0);
+                }
                 Kind::Steam => {
                     let q = js_round(px * (1.6 - p.life)).max(1.0);
                     self.rect(js_round(p.x + (p.life * 9.0).sin() * 2.0), js_round(p.y), q, q, [235, 228, 220], 0.55 * p.life * alpha);

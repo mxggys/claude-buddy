@@ -56,6 +56,8 @@ mod win {
     const WM_TRAY: u32 = WM_APP + 1;
     /// eine Taste wurde gedrückt (vom Tastatur-Hook; nur DASS, nie welche)
     const WM_KEYHIT: u32 = WM_APP + 2;
+    /// rechte Maustaste gedrückt bzw. losgelassen (Streicheln; keine Position)
+    const WM_RIGHTBUTTON: u32 = WM_APP + 3;
     const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     const RUN_NAME: PCWSTR = w!("ClaudeBuddyRust");
 
@@ -73,6 +75,7 @@ mod win {
     const ID_AUTOSTART: usize = 440;
     const ID_RESET: usize = 450;
     const ID_QUIT: usize = 499;
+    const ID_FEED: usize = 460;
 
     /// Bildpuffer für UpdateLayeredWindow (bleibt bestehen, solange die Größe gleich ist)
     struct Surface {
@@ -131,6 +134,19 @@ mod win {
                 let w = HOOK_WINDOW.with(|h| h.get());
                 unsafe {
                     let _ = PostMessageW(Some(w), WM_KEYHIT, WPARAM(0), LPARAM(0));
+                }
+            }
+        }
+        unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    }
+
+    unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if code == HC_ACTION as i32 {
+            let msg = wparam.0 as u32;
+            if msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP {
+                let w = HOOK_WINDOW.with(|h| h.get());
+                unsafe {
+                    let _ = PostMessageW(Some(w), WM_RIGHTBUTTON, WPARAM((msg == WM_RBUTTONDOWN) as usize), LPARAM(0));
                 }
             }
         }
@@ -295,12 +311,13 @@ mod win {
             SetTimer(Some(window), TRIM, 5_000, None);
             HOOK_WINDOW.with(|h| h.set(window));
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(key_hook), Some(instance.into()), 0).ok();
+            let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), Some(instance.into()), 0).ok();
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
-            if let Some(h) = hook {
+            for h in [hook, mouse].into_iter().flatten() {
                 let _ = UnhookWindowsHookEx(h);
             }
             with(|app| {
@@ -319,6 +336,8 @@ mod win {
         pet.day.auto_rest = s.bool_or("autoRuhe", true);
         pet.day.symbols = s.bool_or("symbole", true);
         pet.day.name = s.str_or("name", "").to_string();
+        pet.care.mood_on = s.bool_or("launeAn", true);
+        pet.care.mood_value = s.num("laune").unwrap_or(70.0);
     }
 
     fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -380,6 +399,15 @@ mod win {
 
         /// Wünsche der Figur ausführen (Stammplatz speichern, Menü, Größe)
         fn handle_requests(&mut self, t: f64) {
+            for d in std::mem::take(&mut self.pet.care.want_mood) {
+                stats::change_mood(&mut self.settings, d, epoch_ms());
+                self.pet.care.mood_value = self.settings.num("laune").unwrap_or(70.0);
+            }
+            for key in std::mem::take(&mut self.pet.care.want_stat) {
+                if stats::count_stat(&mut self.settings, key, &day_key()) {
+                    self.pet.celebrate_badge(t);
+                }
+            }
             if let Some((x, bottom)) = self.pet.save_home.take() {
                 self.settings.set("homeX", json!(x));
                 self.settings.set("homeBottom", bottom.map_or(serde_json::Value::Null, |b| json!(b)));
@@ -515,10 +543,7 @@ mod win {
             self.pet.on_key(t, day);
             for ev in stats::count_key(&mut self.settings, &day_key()) {
                 match ev {
-                    KeyEvent::Badge(_) => {
-                        self.pet.react("cheer", t);
-                        self.pet.sparkle(3);
-                    }
+                    KeyEvent::Badge(_) => self.pet.celebrate_badge(t),
                     KeyEvent::Record => self.pet.react("cheer", t),
                 }
             }
@@ -654,8 +679,12 @@ mod win {
                     let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
                 };
                 let current = cat.iter().find(|c| c.id == s.figur());
-                let title = format!("{} · Rust-Vorschau", current.map_or("Claude Desktop Buddy", |c| c.name.as_str()));
+                let figure = current.map_or("Claude Desktop Buddy", |c| c.name.as_str());
+                let name = if s.str_or("name", "").is_empty() { figure.to_string() } else { format!("{} ({figure})", s.str_or("name", "")) };
+                let title = if s.bool_or("launeAn", true) { format!("{name} · {}", stats::mood_word(s.num("laune").unwrap_or(70.0))) } else { name };
                 let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 1, &HSTRING::from(title));
+                sep(menu);
+                item(menu, ID_FEED, "Füttern", false);
                 sep(menu);
                 if let Ok(m) = CreatePopupMenu() {
                     for (i, c) in cat.iter().enumerate() {
@@ -774,6 +803,7 @@ mod win {
                 }
                 ID_AUTOSTART => set_autostart(!autostart_on()),
                 ID_RESET => self.pet.reset(t),
+                ID_FEED => self.pet.feed(t, local_day()),
                 ID_QUIT => unsafe { PostQuitMessage(0) },
                 _ => {}
             }
@@ -807,7 +837,10 @@ mod win {
                     with(|app| {
                         app.pet.opt.on_battery = on_battery();
                         app.pet.hour = local_hour();
-                        // Zähler und Zeiten gesammelt speichern
+                        // Laune sinkt ohne Beachtung; Zähler und Zeiten gesammelt speichern
+                        if stats::decay_mood(&mut app.settings, epoch_ms()) {
+                            app.pet.care.mood_value = app.settings.num("laune").unwrap_or(70.0);
+                        }
                         app.settings.flush();
                     });
                 }
@@ -881,6 +914,12 @@ mod win {
             }
             WM_KEYHIT => {
                 with(|app| app.on_key());
+            }
+            WM_RIGHTBUTTON => {
+                with(|app| {
+                    app.pet.set_right_button(wparam.0 == 1);
+                    app.kick();
+                });
             }
             WM_TRAY => {
                 let event = (lparam.0 & 0xffff) as u32;

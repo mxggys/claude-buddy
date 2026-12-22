@@ -4,8 +4,10 @@
 //! Zeiten in Millisekunden.
 
 mod alltag;
+mod pflege;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
+pub use pflege::FOODS;
 
 use crate::scene::{Scene, js_round};
 use crate::sprites::Figure;
@@ -63,6 +65,7 @@ pub static ACTIONS: &[Action] = &[
     a("newspaper", &["idle"], 400.0, 5200.0),
     a("fart", &["idle", "wink", "wink", "idle"], 380.0, 1520.0),
     a("burp", &["quack", "happy"], 300.0, 900.0),
+    a("eat", &["chew1", "chew2"], 160.0, 2600.0),
     a("coffee", &["coffee", "coffee", "coffee", "sip", "sip", "coffee", "coffee", "sip", "coffee"], 600.0, 5400.0),
     a("greet", &["wave1", "wave2"], 220.0, 2200.0),
     p("tickle", &["cheer1", "happy", "cheer2", "happy"], 110.0, 1700.0),
@@ -106,8 +109,9 @@ impl Default for Options {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Kind {
+    #[default]
     Heart,
     Star,
     Dust,
@@ -117,9 +121,13 @@ pub enum Kind {
     Steam,
     Fizz,
     Tap,
+    Confetti,
+    Crumb,
+    Food,
+    Peel,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Particle {
     pub kind: Kind,
     pub x: f64,
@@ -132,6 +140,14 @@ pub struct Particle {
     pub grow: f64,
     /// grünliche Wolke (Pups)
     pub green: bool,
+    /// Konfetti und Krümel: Farbe und Form
+    pub color: [u8; 3],
+    pub shape: u8,
+    /// fliegendes Essen: Name im Zubehör, Drehung, Startzeit, schon geschnappt
+    pub food: &'static str,
+    pub spin: f64,
+    pub t0: f64,
+    pub hopped: bool,
 }
 
 /// später auszuführen (statt `setTimeout`)
@@ -147,6 +163,8 @@ enum Later {
     MorningWave,
     Greet,
     Hop,
+    Tickle(u8),
+    Roll,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -254,6 +272,8 @@ pub struct Pet {
     steam_acc: f64,
     /// Alltag: Tippen, Programme, Sprechblasen
     pub day: alltag::Alltag,
+    /// Pflege: Laune, Essen, Streicheln, Kitzeln
+    pub care: pflege::Care,
 }
 
 impl Pet {
@@ -328,6 +348,7 @@ impl Pet {
             tab_until: 0.0,
             steam_acc: 0.0,
             day: alltag::Alltag::default(),
+            care: pflege::Care::new(),
         };
         pet.apply_size(pet.opt.size);
         if !pet.opt.gravity && pet.rest_bottom.is_none() {
@@ -493,7 +514,7 @@ impl Pet {
         };
         let vx = if kind == Kind::Bang { 0.0 } else { self.rand(-35.0, 35.0) };
         let seed = self.rand(0.0, std::f64::consts::TAU);
-        self.particles.push(Particle { kind, x, y, vx, vy, life: 1.0, seed, r: 0.0, grow: 0.0, green: false });
+        self.particles.push(Particle { kind, x, y, vx, vy, life: 1.0, seed, r: 0.0, grow: 0.0, green: false, ..Default::default() });
     }
     fn hearts(&mut self, n: usize) {
         for _ in 0..n {
@@ -548,7 +569,19 @@ impl Pet {
                 let (mx, my) = self.mouth_point();
                 for _ in 0..3 {
                     let (vx, vy) = (self.rand(-20.0, 20.0), self.rand(-20.0, -8.0));
-                    self.particles.push(Particle { kind: Kind::Cloud, x: mx, y: my, vx, vy, life: 0.7, seed: 0.0, r: 2.0, grow: 6.0, green: false });
+                    self.particles.push(Particle {
+                        kind: Kind::Cloud,
+                        x: mx,
+                        y: my,
+                        vx,
+                        vy,
+                        life: 0.7,
+                        seed: 0.0,
+                        r: 2.0,
+                        grow: 6.0,
+                        green: false,
+                        ..Default::default()
+                    });
                 }
                 self.squash(1.1, 0.9, 140.0, t);
             }
@@ -591,7 +624,19 @@ impl Pet {
         let y = self.y + fr * self.scale;
         for _ in 0..10 {
             let (vx, vy) = (self.rand(-40.0, 40.0), self.rand(-120.0, -60.0));
-            self.particles.push(Particle { kind: Kind::Fizz, x, y, vx, vy, life: 1.0, seed: 0.0, r: 0.0, grow: 0.0, green: false });
+            self.particles.push(Particle {
+                kind: Kind::Fizz,
+                x,
+                y,
+                vx,
+                vy,
+                life: 1.0,
+                seed: 0.0,
+                r: 0.0,
+                grow: 0.0,
+                green: false,
+                ..Default::default()
+            });
         }
     }
 
@@ -639,6 +684,7 @@ impl Pet {
                 r: 0.0,
                 grow: 0.0,
                 green: false,
+                ..Default::default()
             });
         }
     }
@@ -669,6 +715,7 @@ impl Pet {
                         r: 0.0,
                         grow: 0.0,
                         green: false,
+                        ..Default::default()
                     });
                 }
             }
@@ -688,6 +735,7 @@ impl Pet {
                     r: 0.0,
                     grow: 0.0,
                     green: false,
+                    ..Default::default()
                 };
                 if !self.hard_save() {
                     self.particles.push(p);
@@ -721,6 +769,7 @@ impl Pet {
                         r,
                         grow,
                         green: true,
+                        ..Default::default()
                     });
                 }
                 self.squash(1.06, 0.95, 120.0, t);
@@ -745,6 +794,7 @@ impl Pet {
                             r: 0.0,
                             grow: 0.0,
                             green: false,
+                            ..Default::default()
                         });
                     }
                 }
@@ -766,6 +816,13 @@ impl Pet {
                 }
             }
             Later::Hop => self.start_action("hop", t),
+            Later::Tickle(i) => {
+                let odd = i % 2 == 1;
+                self.squash(if odd { 1.1 } else { 0.92 }, if odd { 0.92 } else { 1.1 }, 100.0, t);
+                let (x, y) = (self.x + self.dw * self.rand(0.1, 0.9), self.y + self.dh * self.rand(0.0, 0.4));
+                self.spawn(if odd { Kind::Heart } else { Kind::Star }, x, y);
+            }
+            Later::Roll => self.roll_start = t,
             Later::MorningWave => {
                 if !self.dnd(t) {
                     self.start_action(if self.front() { "wave" } else { "hop" }, t);
@@ -1053,6 +1110,8 @@ impl Pet {
         }
         self.frame_t += dt;
         self.update_particles(dt);
+        self.update_food(dt, t);
+        self.update_meal(t);
         self.pet_amount = (self.pet_amount - 500.0 * dt).max(0.0);
         if t > self.next_blink {
             let tired = self.mood(t) == "tired";
@@ -1154,6 +1213,7 @@ impl Pet {
                     r: 0.0,
                     grow: 0.0,
                     green: false,
+                    ..Default::default()
                 };
                 self.particles.push(p);
             }
@@ -1210,6 +1270,7 @@ impl Pet {
                 r: 0.0,
                 grow: 0.0,
                 green: false,
+                ..Default::default()
             });
         }
         if self.vx.abs() < 25.0 {
@@ -1320,6 +1381,8 @@ impl Pet {
             self.start_action("nap", t);
         } else if (18.0..21.0).contains(&h) && r < 0.18 {
             self.start_action("yawn", t);
+        } else if self.mood_action(r, t) {
+            // traurig oder überglücklich
         } else if !self.hard_save() && self.maybe_walk(t, r) {
             // läuft los
         } else if r < match self.opt.lively {
@@ -1372,7 +1435,15 @@ impl Pet {
                     }
                 }
                 Kind::Tap => p.vy += 400.0 * dt,
-                Kind::Bang | Kind::Steam | Kind::Fizz => {}
+                Kind::Confetti => {
+                    p.vy = (p.vy + 160.0 * dt).min(70.0);
+                    p.vx = p.vx * 0.98 + (p.life * 18.0 + p.seed).sin() * 40.0 * dt;
+                }
+                Kind::Crumb => {
+                    p.vy += 380.0 * dt;
+                    p.vx *= 0.97;
+                }
+                Kind::Bang | Kind::Steam | Kind::Fizz | Kind::Food | Kind::Peel => {}
             }
             p.life -= dt
                 * match p.kind {
@@ -1384,7 +1455,10 @@ impl Pet {
                     Kind::Drop => 0.3,
                     Kind::Steam => 0.7,
                     Kind::Fizz => 2.4,
-                    Kind::Tap => 2.2,
+                    Kind::Tap | Kind::Food => 2.2,
+                    Kind::Confetti => 0.35,
+                    Kind::Crumb => 1.4,
+                    Kind::Peel => 0.2,
                 };
         }
         self.particles.retain(|p| p.life > 0.0);
@@ -1456,8 +1530,12 @@ impl Pet {
         } else {
             self.mouse_reactions(x, y, t);
             self.track_circle(x, y, t, day);
+            self.check_tickle(x, y, t);
         }
         let moved = prev.map_or(f64::INFINITY, |(px, py)| (x - px).abs() + (y - py).abs());
+        if self.care.right_held && !self.dnd(t) && self.over(x, y) && prev.is_some() && moved > 0.0 {
+            self.rub(moved, t, day);
+        }
         if !self.dragging && !self.dnd(t) && self.over(x, y) && prev.is_some() {
             self.pet_amount += moved;
             if self.pet_amount > 600.0 {
@@ -1466,6 +1544,7 @@ impl Pet {
                 self.cheer_up(t);
                 self.wake(t, day);
                 self.hearts(2);
+                self.petted(t);
                 if self.fig.flag("cuddly") && !self.acting(t) {
                     self.start_action("nap", t);
                     self.until = t + 15000.0;
@@ -1621,7 +1700,9 @@ impl Pet {
 
     /// Rechtsklick auf die Figur
     pub fn right_click(&mut self, x: f64, y: f64) -> bool {
-        if self.over(x, y) {
+        // gerade mit gedrückter rechter Taste gestreichelt: kein Menü
+        let rubbed = std::mem::take(&mut self.care.right_rub) > 25.0;
+        if self.over(x, y) && !rubbed {
             self.want_menu = true;
             return true;
         }

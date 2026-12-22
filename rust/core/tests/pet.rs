@@ -161,3 +161,48 @@ fn programme_und_ruhe() {
     p.say("Pause? ☕", 3000.0, false, 2300.0);
     assert_eq!(p.label_now(2400.0).unwrap().0, "Pause? ☕");
 }
+
+#[test]
+fn fuettern_kitzeln_streicheln() {
+    for key in ["claude:original", "igel:original", "orangi:original", "monsti:original", "kuschel:original", "mokka:original"] {
+        let mut p = pet(key, Lively::Normal);
+        let mut screen = Screen::new(1.0, 1.25);
+        let mut t = 2000.0;
+        while t < 4000.0 {
+            p.update(1.0 / 60.0, t);
+            t += 1000.0 / 60.0;
+        }
+        p.feed(t, 1);
+        assert!(p.eating());
+        let end = t + 8000.0;
+        while t < end {
+            p.update(1.0 / 60.0, t);
+            screen.follow(&p);
+            screen.render(&mut p, t);
+            t += 1000.0 / 60.0;
+        }
+        assert!(!p.eating(), "{key}: isst noch");
+        assert_eq!(p.care.want_stat, vec!["gefuettert"], "{key}");
+        assert!(p.care.want_mood[0] >= 15.0);
+        p.care.want_stat.clear();
+        // kitzeln: schnell hin und her über der Figur
+        let (cx, cy) = (p.x + p.dw / 2.0, p.y + p.dh / 2.0);
+        for i in 0..12 {
+            let dx = if i % 2 == 0 { -p.dw * 0.3 } else { p.dw * 0.3 };
+            p.pointer_move(cx + dx, cy, t, 1);
+            t += 60.0;
+        }
+        assert_eq!(p.action, Some("tickle"), "{key}");
+        assert!(p.care.want_stat.contains(&"gestreichelt"));
+    }
+    // mit gedrückter rechter Taste streicheln
+    let mut p = pet("claude:original", Lively::Normal);
+    p.set_right_button(true);
+    let (cx, cy) = (p.x + p.dw / 2.0, p.y + p.dh / 2.0);
+    let mut t = 5000.0;
+    for i in 0..40 {
+        p.pointer_move(cx + (i % 4) as f64 * 3.0, cy + (i % 3) as f64 * 3.0, t, 1);
+        t += 400.0;
+    }
+    assert!(p.care.want_stat.contains(&"gestreichelt"));
+}

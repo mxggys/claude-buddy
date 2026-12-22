@@ -54,6 +54,82 @@ pub fn count_key(s: &mut Settings, day: &str) -> Vec<KeyEvent> {
     out
 }
 
+/// Spiel-Statistik (gefuettert, gestreichelt, …) mit Stufen-Abzeichen; `true`: neues Abzeichen
+pub fn count_stat(s: &mut Settings, key: &str, day: &str) -> bool {
+    let steps: &[u64] = match key {
+        "gefuettert" => &[10, 50, 100, 500],
+        "gestreichelt" => &[10, 50, 200, 1000],
+        "ball" => &[25, 100, 500, 2000],
+        "abgeklatscht" | "geworfen" => &[10, 50, 200],
+        "koerbe" => &[5, 25, 100, 500],
+        _ => return false,
+    };
+    match key {
+        "gestreichelt" => trait_point(s, "kuschel", 1.0, day),
+        "gefuettert" => trait_point(s, "kuschel", 2.0, day),
+        "ball" => trait_point(s, "spiel", 0.2, day),
+        "geworfen" => trait_point(s, "spiel", 0.5, day),
+        _ => trait_point(s, "spiel", 1.0, day),
+    }
+    let z = s.object_mut("spielzeit");
+    let n = num(z, key) as u64 + 1;
+    z.insert(key.into(), json!(n));
+    let tage = s.object_mut("tage");
+    let today = tage.entry(day).or_insert_with(|| json!({ "min": 0, "gefuettert": 0, "gestreichelt": 0, "ball": 0 }));
+    if let Some(o) = today.as_object_mut() {
+        if let Some(v) = o.get(key).and_then(|v| v.as_f64()) {
+            o.insert(key.into(), json!(v + 1.0));
+        }
+    }
+    let badge = format!("{key}:{n}");
+    let earned = s.data.get("spielAbzeichen").and_then(|a| a.get(&badge)).is_some();
+    if steps.contains(&n) && !earned {
+        s.object_mut("spielAbzeichen").insert(badge, json!(day));
+        return true;
+    }
+    false
+}
+
+/// Laune (0…100) ändern; `true`, wenn sich die gerundete Zahl geändert hat
+pub fn change_mood(s: &mut Settings, delta: f64, now_ms: f64) -> bool {
+    if !s.bool_or("launeAn", true) {
+        return false;
+    }
+    let before = s.num("laune").unwrap_or(70.0);
+    let after = (before + delta.clamp(-20.0, 20.0)).clamp(0.0, 100.0);
+    s.set_later("laune", json!(after));
+    if delta > 0.0 {
+        s.set_later("launeZeit", json!(now_ms));
+    }
+    before.round() != after.round()
+}
+
+/// ohne Beachtung sinkt die Laune: 3 Punkte je halbe Stunde (auch während das Programm aus war, höchstens 30)
+pub fn decay_mood(s: &mut Settings, now_ms: f64) -> bool {
+    if !s.bool_or("launeAn", true) {
+        return false;
+    }
+    let since = now_ms - s.num("launeZeit").filter(|v| *v > 0.0).unwrap_or(now_ms);
+    let steps = (since / 1_800_000.0).floor().min(10.0);
+    if steps < 1.0 {
+        return false;
+    }
+    s.set_later("launeZeit", json!(now_ms));
+    let before = s.num("laune").unwrap_or(70.0);
+    s.set_later("laune", json!((before - 3.0 * steps).clamp(0.0, 100.0)));
+    true
+}
+
+pub fn mood_word(v: f64) -> &'static str {
+    match v {
+        v if v >= 80.0 => "überglücklich",
+        v if v >= 60.0 => "fröhlich",
+        v if v >= 40.0 => "okay",
+        v if v >= 20.0 => "traurig",
+        _ => "sehr traurig",
+    }
+}
+
 /// Tage zwischen zwei „JJJJ-MM-TT“
 fn days_between(a: &str, b: &str) -> i64 {
     let n = |d: &str| {
@@ -163,6 +239,25 @@ mod tests {
         assert_eq!(back["zaehler"]["gesamt"], 1004);
         assert_eq!(back["abzeichen"]["1000"], "2026-12-22");
         assert!(back["charakter"]["fleiss"] == 1.0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn laune_und_spiel() {
+        let (mut s, dir) = temp();
+        s.set_later("laune", json!(50));
+        assert!(change_mood(&mut s, 15.0, 1000.0));
+        assert_eq!(s.num("laune"), Some(65.0));
+        assert!(decay_mood(&mut s, 1000.0 + 3.0 * 1_800_000.0));
+        assert_eq!(s.num("laune"), Some(56.0));
+        assert_eq!(mood_word(56.0), "okay");
+        let mut badge = false;
+        for _ in 0..10 {
+            badge = count_stat(&mut s, "gefuettert", "2026-12-22");
+        }
+        assert!(badge);
+        assert_eq!(s.data["tage"]["2026-12-22"]["gefuettert"], 10.0);
+        assert_eq!(s.data["charakter"]["kuschel"], 20.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

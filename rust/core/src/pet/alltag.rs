@@ -521,6 +521,7 @@ impl Pet {
                 r: 0.0,
                 grow: 0.0,
                 green: false,
+                ..Default::default()
             });
         }
     }
