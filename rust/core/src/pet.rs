@@ -1802,7 +1802,7 @@ impl Pet {
         self.particles.retain(|p| p.life > 0.0);
     }
 
-    /// Bilder pro Sekunde, die gerade nötig sind (wie `targetFps`)
+    /// Bilder pro Sekunde: ohne Energiesparen fest 60; mit Energiesparen je nach Stufe weniger (wie `targetFps`)
     pub fn target_fps(&self, t: f64) -> u32 {
         let busy = self.dragging
             || self.spiel.ball.on
@@ -1839,17 +1839,8 @@ impl Pet {
                 rest
             };
         }
-        let fast = self.dragging || self.sliding || !self.on_ground || self.walk_to.is_some();
-        if busy {
-            return if self.opt.on_battery || !fast { 30 } else { 60 };
-        }
-        if pointer {
-            30
-        } else if self.state == State::Sleep {
-            8
-        } else {
-            15
-        }
+        // ohne Energiesparen immer 60 Bilder pro Sekunde
+        60
     }
 
     // ---------- Maus ----------
