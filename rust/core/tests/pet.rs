@@ -1012,3 +1012,40 @@ fn claude_code_wiedersehen_aufraeumen_flora_mikrofon() {
     }
     assert!(playful > 0, "keine verspielten Bewegungen");
 }
+
+#[test]
+fn schere_stein_papier_und_flora_schirm() {
+    use buddy_core::pet::rps_result;
+    assert_eq!(rps_result(0, 2), 1, "Schere schlägt Papier");
+    assert_eq!(rps_result(1, 0), 1, "Stein schlägt Schere");
+    assert_eq!(rps_result(2, 1), 1, "Papier schlägt Stein");
+    assert_eq!(rps_result(2, 0), -1);
+    assert_eq!(rps_result(1, 1), 0);
+    let mut p = pet("claude:original", Lively::Normal);
+    p.hour = 16.0;
+    let mut t = 1000.0;
+    let mut screen = Screen::new_wide(1.0, 1.0, p.area_w);
+    p.update(1.0 / 30.0, t);
+    // Figur gewinnt: erst wippt die Faust, dann jubelt sie
+    p.play_rps(0, 1, t);
+    assert_eq!(p.action, Some("rps"));
+    assert!(screen.labels(&p, t + 100.0).iter().any(|l| l.ink && l.text == "Schnick"));
+    screen.follow(&p);
+    screen.render(&mut p, t);
+    let mut cheered = false;
+    for _ in 0..(5 * 30) {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+        cheered |= p.action == Some("cheer");
+        if p.spiel.rps.as_ref().is_some_and(|r| t - r.start > 1500.0 && t - r.start < 1600.0) {
+            let labels = screen.labels(&p, t);
+            assert!(labels.iter().any(|l| l.ink && l.text == "Ich gewinne!") && labels.iter().any(|l| l.text == "vs"));
+        }
+    }
+    assert!(cheered, "jubelt nicht beim Gewinnen");
+    assert!(p.spiel.rps.is_none(), "Blase bleibt stehen");
+    // DesktopFlora meldet Regen: Schirm
+    p.on_flora("rain", 0.0, 0.0, t);
+    let (scene, _) = p.scene(t);
+    assert!(scene.season.umbrella, "kein Schirm bei Flora-Regen");
+}

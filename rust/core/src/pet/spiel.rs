@@ -49,6 +49,31 @@ pub struct Spiel {
     pub want_wide: Option<bool>,
     /// Name der Figur für den Spielstand
     pub pet_name: String,
+    /// Schere, Stein, Papier: läuft gerade eine Runde
+    pub rps: Option<Rps>,
+}
+
+/// Schere, Stein, Papier (wie `playRps`): 0 = Schere, 1 = Stein, 2 = Papier
+#[derive(Clone, Debug)]
+pub struct Rps {
+    pub you: u8,
+    pub pet: u8,
+    /// 1 = du gewinnst, -1 = Figur gewinnt, 0 = unentschieden
+    pub result: i8,
+    pub start: f64,
+    reacted: bool,
+}
+
+/// wer gewinnt: 1 = `you`, -1 = `pet`, 0 = gleich
+pub fn rps_result(you: u8, pet: u8) -> i8 {
+    if you == pet {
+        0
+    } else if (you + 2) % 3 == pet {
+        // Schere schlägt Papier, Stein schlägt Schere, Papier schlägt Stein
+        1
+    } else {
+        -1
+    }
 }
 
 /// Korb: Mitte, Höhe des Rings, halbe Breite, Maßstab
@@ -554,6 +579,38 @@ impl Pet {
         if (self.x - self.home_x).abs() > 10.0 {
             let home = self.home_x;
             self.walk_to_forced(home, "");
+        }
+    }
+}
+
+impl Pet {
+    /// Runde Schere, Stein, Papier zeigen: Faust wippt, dann beide Zeichen und die Reaktion
+    pub fn play_rps(&mut self, you: u8, pet: u8, t: f64) {
+        if self.state == super::State::Sleep {
+            self.state = super::State::Idle;
+            self.until = t + 6000.0;
+        }
+        self.stop_walk();
+        self.spiel.rps = Some(Rps { you, pet, result: rps_result(you, pet), start: t, reacted: false });
+        self.start_action("rps", t);
+    }
+
+    pub(super) fn update_rps(&mut self, t: f64) {
+        let Some(r) = self.spiel.rps.as_mut() else { return };
+        let since = t - r.start;
+        if !r.reacted && since >= 1450.0 {
+            r.reacted = true;
+            match r.result {
+                -1 => self.react("cheer", t),
+                1 => {
+                    self.start_action("sad", t);
+                    self.action_until = t + 1800.0;
+                }
+                _ => self.start_action("wink", t),
+            }
+        }
+        if since >= 4200.0 {
+            self.spiel.rps = None;
         }
     }
 }

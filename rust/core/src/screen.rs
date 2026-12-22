@@ -101,6 +101,49 @@ impl Screen {
         self.particles(pet, fx);
         self.hoop(pet);
         self.ball(pet);
+        self.rps(pet, t, fx);
+    }
+
+    /// Schere, Stein, Papier: helle Blase über dem Kopf mit wippender Faust, dann beide Zeichen (wie `drawRps`)
+    fn rps(&mut self, pet: &Pet, t: f64, fx: f64) {
+        let Some(r) = pet.spiel.rps.as_ref() else { return };
+        let since = t - r.start;
+        let px = fx * 1.5;
+        let cx = pet.x + pet.dw / 2.0;
+        let top = pet.y - 14.0 * px;
+        let (bw, bh) = (34.0 * px, 12.0 * px);
+        let line = (px / 2.0).max(1.0);
+        let rad = 4.0 * px;
+        // Rand, dann Fläche (runde Ecken angenähert)
+        self.round_box((cx - bw / 2.0 - line / 2.0, top - line / 2.0, bw + line, bh + line), rad, [0x2a, 0x2c, 0x33], 1.0);
+        self.round_box((cx - bw / 2.0 + line / 2.0, top + line / 2.0, bw - line, bh - line), (rad - line).max(0.0), [255, 255, 255], 0.95);
+        let sign = |k: u8| ["RPS_SCHERE", "RPS_STEIN", "RPS_PAPIER"][k.min(2) as usize];
+        let rows = |name: &str| pet.fig.props.get(name).map(|p| p.rows.clone()).unwrap_or_default();
+        if since < 1400.0 {
+            let bob = if (since / 220.0).floor() as i64 % 2 == 1 { 0.0 } else { px * 2.0 };
+            self.small(pet, &rows("RPS_STEIN"), cx - 3.5 * px, top + 2.5 * px - bob, px, 1.0);
+            return;
+        }
+        self.small(pet, &rows(sign(r.you)), cx - 15.0 * px, top + 2.5 * px, px, 1.0);
+        self.small(pet, &rows(sign(r.pet)), cx + 8.0 * px, top + 2.5 * px, px, 1.0);
+    }
+
+    /// Rechteck mit runden Ecken aus Zeilen (Pixelpuffer hat keine Pfade)
+    fn round_box(&mut self, (x, y, w, h): (f64, f64, f64, f64), r: f64, rgb: [u8; 3], a: f64) {
+        let step = (1.0 / self.dpr).max(0.5);
+        let mut yy = 0.0;
+        while yy < h {
+            let dy = if yy < r {
+                r - yy - step / 2.0
+            } else if yy > h - r {
+                yy + step / 2.0 - (h - r)
+            } else {
+                0.0
+            };
+            let inset = if dy > 0.0 { r - (r * r - dy * dy).max(0.0).sqrt() } else { 0.0 };
+            self.rect(x + inset, y + yy, w - inset * 2.0, step.min(h - yy), rgb, a);
+            yy += step;
+        }
     }
 
     /// Korb: Brett, Netz, Ring (wie `drawHoop`; Spielstand als Schild über `labels`)
@@ -875,6 +918,8 @@ pub struct LabelBox {
     /// Spielstand am Korb (dunkles Schild) und „Korb!“ (gelbe Schrift ohne Schild)
     pub score: bool,
     pub flash: bool,
+    /// dunkle Schrift ohne Schild (Schere, Stein, Papier)
+    pub ink: bool,
 }
 
 impl Screen {
@@ -920,6 +965,40 @@ impl Screen {
     /// alle Schilder: Sprechblase oder Pausen-Schild, dazu am Korb Spielstand und „Korb!“
     pub fn labels(&self, pet: &Pet, t: f64) -> Vec<LabelBox> {
         let mut out: Vec<LabelBox> = self.label(pet, t).into_iter().collect();
+        if let Some(r) = pet.spiel.rps.as_ref() {
+            let since = t - r.start;
+            let px = js_round(2.0 * pet.opt.size.min(1.5)).max(1.0) * 1.5;
+            let cx = pet.x + pet.dw / 2.0;
+            let top = pet.y - 14.0 * px;
+            let head = if since < 1400.0 {
+                ["Schnick", "Schnack", "Schnuck"][((since / 470.0).floor() as usize).min(2)]
+            } else {
+                match r.result {
+                    1 => "Du gewinnst!",
+                    -1 => "Ich gewinne!",
+                    _ => "Unentschieden",
+                }
+            };
+            let mut text = |s: &str, y: f64| {
+                let (x, y) = self.px(cx, y);
+                out.push(LabelBox {
+                    text: s.to_string(),
+                    cx: x,
+                    cy: y,
+                    font: js_round(4.0 * px) * self.dpr,
+                    height: js_round(6.0 * px) * self.dpr,
+                    alpha: 1.0,
+                    pop: 1.0,
+                    ink: true,
+                    ..Default::default()
+                });
+            };
+            // Grundlinie wie `fillText` → Mitte etwa eine halbe Schrifthöhe höher
+            text(head, top - 2.0 * px - 1.5 * px);
+            if since >= 1400.0 {
+                text("vs", top + 7.5 * px - 1.5 * px);
+            }
+        }
         let hoop = &pet.spiel.hoop;
         if hoop.on && pet.spiel.ball.on {
             let h = pet.hoop_pos();

@@ -117,7 +117,8 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   Zweite Figur mit eigenem Fenster, Zurückwinken, Grüßen und Duo-Spielen (`core/pet/freunde.rs`).
   Claude-Code-Begleiter, Wiedersehensfreude, Morgengruß, Feierabend, Persönlichkeit, Desktop aufräumen,
   neue Datei, Downloads, DesktopFlora (`core/pet/umwelt.rs`, `core/claude.rs`, `windows/umwelt.rs`),
-  Mund zum Mikrofon (WASAPI, nur Lautstärke, `windows/mikrofon.rs`).
+  Mund zum Mikrofon (WASAPI, nur Lautstärke, `windows/mikrofon.rs`), Schere-Stein-Papier, „Neu in Version“,
+  Schirm bei DesktopFlora-Regen. Changelog abgeglichen: Etappe 3 vollständig, fehlt nur der Test auf echtem Windows.
 - Nach jeder Änderung an `src/sprites.js`: `node tools/export-sprites.js` und die Rust-Tests laufen lassen.
 
 **Etappe 0 – Grundgerüst**

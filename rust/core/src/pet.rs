@@ -21,6 +21,7 @@ pub use freunde::{DuoKind, DuoPlan, FriendState};
 pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 pub use rauchen::SMOKES;
+pub use spiel::rps_result;
 pub use termine::{FocusEvent, Phase, minutes_text, minutes_until, parse_clock, parse_minutes, phase_minutes};
 pub use umwelt::{Claude, Trait};
 
@@ -59,6 +60,7 @@ pub static ACTIONS: &[Action] = &[
     a("idea", &[], 400.0, 2200.0),
     a("hop", &[], 400.0, 400.0),
     a("sad", &["sad"], 400.0, 3500.0),
+    a("rps", &["shake1", "shake2"], 220.0, 1400.0),
     a("peck", &["peck", "idle", "peck", "idle"], 260.0, 1600.0),
     a("shake", &["shake1", "shake2"], 90.0, 720.0),
     a("waddle", &["step1", "step2"], 230.0, 1840.0),
@@ -1325,6 +1327,7 @@ impl Pet {
         self.update_particles(dt);
         // Ball fliegt auch weiter, während man die Figur hält
         self.update_ball(dt, t);
+        self.update_rps(t);
         self.update_food(dt, t);
         self.update_meal(t);
         self.update_gift(dt, t);
@@ -1803,6 +1806,7 @@ impl Pet {
     pub fn target_fps(&self, t: f64) -> u32 {
         let busy = self.dragging
             || self.spiel.ball.on
+            || self.spiel.rps.is_some()
             || self.win.perch.is_some_and(|p| p.climbing)
             || self.sliding
             || self.walk_to.is_some()

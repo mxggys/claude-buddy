@@ -230,6 +230,8 @@ mod win {
         update_checked: f64,
         update_busy: bool,
         report_copied: bool,
+        /// letzte Runde Schere, Stein, Papier (für die Startseite)
+        rps_last: String,
         /// Wetter: zuletzt geholt (ms), läuft gerade, Problem als Text
         weather_at: f64,
         weather_busy: bool,
@@ -494,6 +496,7 @@ mod win {
                     update_checked: 0.0,
                     update_busy: false,
                     report_copied: false,
+                    rps_last: String::new(),
                     weather_at: 0.0,
                     weather_busy: false,
                     weather_problem: String::new(),
@@ -811,6 +814,7 @@ mod win {
                 ball_on: self.pet.ball_on(),
                 cc_hooks: umwelt::hooks_installed(),
                 cc_error: self.cc_error.clone(),
+                rps_last: self.rps_last.clone(),
                 colors2: cat.iter().find(|c| c.id == s.str_or("zweiteFigur", "")).map(|e| e.farben.clone()).unwrap_or_default(),
             })
         }
@@ -940,6 +944,8 @@ mod win {
                 A::Extra(k) => self.toggle_extra(k),
                 A::Ball => self.command(ID_BALL, &cat),
                 A::Hoop => self.command(ID_HOOP, &cat),
+                A::Rps(you) => self.rps(you, t),
+                A::NewsSeen => self.settings.set("gesehenVersion", json!(env!("CARGO_PKG_VERSION"))),
                 A::Preview => self.pet.start_preview(t),
                 A::WeatherNow => self.weather_refresh(),
                 A::SecondFigure(id) => {
@@ -1417,6 +1423,35 @@ mod win {
         }
 
         /// zurück am PC: Wiedersehensfreude je nach Abwesenheit
+        /// Schere, Stein, Papier: Figur wählt zufällig, Spielstand und Laune wie in Electron
+        fn rps(&mut self, you: u8, t: f64) {
+            use std::hash::{BuildHasher, Hasher};
+            let pick = (std::collections::hash_map::RandomState::new().build_hasher().finish() % 3) as u8;
+            let result = buddy_core::pet::rps_result(you, pick);
+            let key = match result {
+                1 => "du",
+                -1 => "buddy",
+                _ => "gleich",
+            };
+            let mut score = self.settings.data.get("schnick").cloned().unwrap_or_else(|| json!({ "du": 0, "buddy": 0, "gleich": 0 }));
+            let n = score.get(key).and_then(|n| n.as_u64()).unwrap_or(0) + 1;
+            score[key] = json!(n);
+            self.settings.set("schnick", score);
+            let names = ["Schere", "Stein", "Papier"];
+            let pet_name = self.settings.str_or("name", "");
+            let pet_name = if pet_name.is_empty() { "Buddy".to_string() } else { pet_name.to_string() };
+            let outcome = match result {
+                1 => "Du gewinnst!",
+                -1 => "Verloren!",
+                _ => "Unentschieden",
+            };
+            self.rps_last = format!("Du: {} · {pet_name}: {} – {outcome}", names[you as usize % 3], names[pick as usize]);
+            self.pet.play_rps(you, pick, t);
+            if result != -1 {
+                stats::change_mood(&mut self.settings, 2.0, epoch_ms());
+            }
+        }
+
         fn welcome(&mut self) {
             let away = if self.away_since > 0.0 { epoch_ms() - self.away_since } else { 0.0 };
             self.away_since = 0.0;

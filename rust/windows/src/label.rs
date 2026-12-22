@@ -145,6 +145,14 @@ impl Labels {
                 layout.SetMaxHeight(h)?;
                 target.DrawTextLayout(Vector2 { X: -w / 2.0, Y: -h / 2.0 + 1.0 }, &layout, &ink, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
                 target.SetTransform(&Matrix3x2::identity());
+            } else if b.ink {
+                // dunkle fette Schrift ohne Schild
+                let w = (tw + fs).round();
+                let (x, y) = ((b.cx as f32 - w / 2.0).round(), (b.cy as f32 - h / 2.0).round());
+                let ink = target.CreateSolidColorBrush(&color(0x2a as f32 / 255.0, 0x2c as f32 / 255.0, 0x33 as f32 / 255.0, a), None)?;
+                layout.SetMaxWidth(w)?;
+                layout.SetMaxHeight(h)?;
+                target.DrawTextLayout(Vector2 { X: x, Y: y }, &layout, &ink, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
             } else if b.score || b.flash {
                 // Korb: Spielstand auf dunklem Schild, „Korb!“ in Gelb ohne Schild
                 let w = (tw + fs * 1.1).round();

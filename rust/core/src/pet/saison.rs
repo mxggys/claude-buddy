@@ -123,7 +123,7 @@ impl Pet {
             night,
             egg: preview == Some("easter") || (e.ostern && self.saison.date.easter()),
             glasses: self.sunny(t) && awake,
-            umbrella: self.rainy(t),
+            umbrella: self.rainy(t) || matches!(self.env.flora_weather.as_str(), "rain" | "hail"),
             snowcap: self.saison.snow.cap > 0.5,
         }
     }

@@ -88,6 +88,10 @@ pub enum Action {
     Extra(&'static str),
     Ball,
     Hoop,
+    /// Schere, Stein, Papier: 0 = Schere, 1 = Stein, 2 = Papier
+    Rps(u8),
+    /// „Neu in Version“ gelesen
+    NewsSeen,
     Birthday,
     Place,
     Preview,
@@ -152,7 +156,18 @@ pub struct View {
     /// Claude-Code-Hooks eingetragen, Fehler beim Eintragen
     pub cc_hooks: bool,
     pub cc_error: String,
+    /// letzte Runde Schere, Stein, Papier
+    pub rps_last: String,
 }
+
+/// Neuigkeiten, einmal nach jedem Update auf der Startseite (wie `CHANGELOG`)
+pub const NEWS: &[&str] = &[
+    "Neu gebaut: braucht viel weniger Speicher und startet schneller, sieht aber genauso aus",
+    "Fenster-Parkour: klettert auf deine Fenster, springt von Fenster zu Fenster und sitzt oben drauf",
+    "Claude Code: tippt mit, solange Claude arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet",
+    "Zwei Figuren spielen zusammen: High-Five, Fangen, Snack teilen, kurzer Streit um einen Keks",
+    "Persönlichkeit, Wiedersehensfreude, Desktop aufräumen, Saison-Teile und Laterne wie bisher",
+];
 
 impl View {
     /// Schalter; fehlt er, gilt die Vorgabe (wie im Programm: Herumlaufen und Vollbild aus, alles andere an)
@@ -768,6 +783,38 @@ impl Painter<'_> {
                 y,
             )?;
         }
+        if v.data.get("gesehenVersion").and_then(|x| x.as_str()) != Some(v.version) {
+            let line = 20.0;
+            let height = 52.0 + NEWS.len() as f32 * line + 12.0;
+            let c = self.frame(left, right, *y, height)?;
+            self.label(
+                &format!("Neu in Version {}", v.version),
+                rect(c.left + 20.0, c.top + 12.0, c.right - 140.0, c.top + 38.0),
+                14.0,
+                true,
+                self.colors.ink,
+                1.0,
+                LEADING,
+            )?;
+            let b = rect(c.right - 116.0, c.top + 10.0, c.right - 16.0, c.top + 40.0);
+            self.fill(b, 5.0, self.colors.ink, 0.08)?;
+            self.outline(b, 5.0, self.colors.ink, 0.12, 1.0)?;
+            self.hit(b, Hit::App(Action::NewsSeen), 5.0)?;
+            self.label("Gelesen", b, 12.5, false, self.colors.ink, 1.0, CENTER)?;
+            for (i, n) in NEWS.iter().enumerate() {
+                let top = c.top + 48.0 + i as f32 * line;
+                self.label(
+                    &format!("• {n}"),
+                    rect(c.left + 20.0, top, c.right - 20.0, top + line),
+                    12.0,
+                    false,
+                    self.colors.ink,
+                    self.colors.muted,
+                    LEADING,
+                )?;
+            }
+            *y += height + GAP;
+        }
         // große Karte mit der Figur
         let c = self.frame(left, right, *y, 150.0)?;
         self.picture_at("figur:gross", c.left + 20.0, c.top + 15.0, 120.0, 120.0)?;
@@ -795,6 +842,21 @@ impl Painter<'_> {
             "Korbwerfen",
             "Ball in den Korb werfen: ziehen und loslassen. Die Figur wirft auch mit.",
             Control::Button(if v.ball_on { "Beenden" } else { "Starten" }.into(), Action::Hoop, false),
+            left,
+            right,
+            y,
+        )?;
+        let score = |k: &str| v.data.get("schnick").and_then(|s| s.get(k)).and_then(|n| n.as_u64()).unwrap_or(0);
+        let name = if v.name.is_empty() { "Buddy" } else { v.name.as_str() };
+        let detail = if v.rps_last.is_empty() {
+            format!("Du {} · {name} {} · Unentschieden {}", score("du"), score("buddy"), score("gleich"))
+        } else {
+            v.rps_last.clone()
+        };
+        self.card(
+            "Schere, Stein, Papier",
+            &detail,
+            Control::Choices(vec!["Schere".into(), "Stein".into(), "Papier".into()], None, vec![Action::Rps(0), Action::Rps(1), Action::Rps(2)]),
             left,
             right,
             y,

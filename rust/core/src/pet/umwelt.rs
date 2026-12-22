@@ -41,7 +41,7 @@ pub struct Umwelt {
     /// Wiedersehen: läuft entgegen, dann freuen (bis, Stufe)
     welcome: Option<(f64, u8)>,
     // DesktopFlora
-    flora_weather: String,
+    pub(super) flora_weather: String,
     flora_snow: f64,
     flora_leaves: f64,
     flora_at: f64,
