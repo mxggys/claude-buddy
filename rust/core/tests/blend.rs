@@ -79,6 +79,21 @@ fn mischfarben_wie_in_electron() {
                 s.since = parts[1].parse().unwrap();
                 s.frame = leak(parts[2]);
             }
+            n if n.starts_with("beg:") => {
+                let parts: Vec<&str> = n.split(':').collect();
+                s.items.buddy = Some(leak(parts[1]));
+                s.action = Some(leak(parts[2]));
+                s.since = parts[3].parse().unwrap();
+                s.frame = leak(parts[4]);
+            }
+            "snus" => {
+                s.items.buddy = Some("SNUSCAN");
+                s.snus = true;
+            }
+            "zippo" => {
+                s.items.buddy = Some("ZIPPO");
+                s.zippo_open = true;
+            }
             "hunger" => s.munchies = true,
             "goldumriss" => s.items.effect = Some("GOLDOUTLINE"),
             "gold:CROWN" => {

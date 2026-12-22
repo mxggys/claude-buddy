@@ -127,6 +127,18 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
           grab(`anzuenden:${since}`, () => { clear(); mouthItem = 'CIGARETTE'; duck.action = 'relight'; duck.actionUntil = T + ACTIONS.relight.ms - since; fr = frameName(T); return T; });
           const k = `${key}|anzuenden:${since}`; blend[`${k}:${fr}`] = blend[k]; delete blend[k];
         }
+        // Begleiter benutzen: beg:<Teil>:<Aktion>:<ms>:<Pose>
+        for (const [item, action] of [['BONG', 'bong'], ['ENERGYCAN', 'energy'], ['ORANGECAN', 'energy'], ['BUBBLETEA', 'boba'], ['FRIDGE', 'fridge'], ['SNUSCAN', 'snus']]) {
+          for (const since of [100, 800]) {
+            let fr = 'idle';
+            grab(`beg:${item}:${action}:${since}`, () => { clear(); buddyItem = item; duck.action = action; duck.actionUntil = T + ACTIONS[action].ms - since; fr = frameName(T); return T; });
+            const k = `${key}|beg:${item}:${action}:${since}`; blend[`${k}:${fr}`] = blend[k]; delete blend[k];
+          }
+        }
+        grab('snus', () => { clear(); buddyItem = 'SNUSCAN'; snusUntil = T + 1000; return T; });
+        snusUntil = 0;
+        grab('zippo', () => { clear(); buddyItem = 'ZIPPO'; zippoOpenUntil = T + 1000; return T; });
+        zippoOpenUntil = 0;
         if (CHAR.props.COOKIE && ANCHORS.idea) grab('hunger', () => { clear(); munchiesUntil = T + 1000; return T; });
         munchiesUntil = 0;
         grab('goldumriss', () => { clear(); effectItem = 'GOLDOUTLINE'; return T; });

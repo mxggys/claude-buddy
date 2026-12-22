@@ -452,7 +452,10 @@ pub(super) fn side(p: &mut Painter, s: &Scene) {
         }
         "SNUSCAN" => p.at(if doing("snus") { "SNUSCAN_OPEN" } else { "SNUSCAN" }, &[]),
         "CIGPACK" => p.at(if doing("relight") && s.since < 1400.0 { "CIGPACK_OPEN" } else { "CIGPACK" }, &[]),
-        "ZIPPO" => p.at("ZIPPO", &[]),
+        "ZIPPO" => {
+            let map: &[(char, char)] = if s.zippo_open && (t / 90.0).floor() as i64 % 2 == 1 { &[('8', '7'), ('7', '8')] } else { &[] };
+            p.at(if s.zippo_open { "ZIPPO_OPEN" } else { "ZIPPO" }, map);
+        }
         _ => {}
     }
     if item == "ASHTRAY" {
@@ -475,6 +478,24 @@ pub(super) fn hand(p: &mut Painter, s: &Scene, mug: (i32, i32), frame: &str) {
     let fine = p.fig.flag_list("hires").iter().any(|k| k == "DRINK");
     let map: &[(char, char)] = if !fine && (s.t / 500.0).floor() as i64 % 6 == 0 { &[('C', 'a')] } else { &[] };
     p.prop("DRINK", mug.0 + pm, mug.1 + pm - if sip { 4 * pm } else { 0 }, map);
+}
+
+/// Bong, Dose oder Bubble-Tea in der Hand (beim Schlürfen an den Mund)
+pub(super) fn sip(p: &mut Painter, s: &Scene, mug: (i32, i32), frame: &str) {
+    let Some(action) = s.action.filter(|a| matches!(*a, "bong" | "energy" | "boba")) else { return };
+    if p.fig.anchor("mug").is_none() {
+        return;
+    }
+    let pm = p.fig.pm.max(1);
+    let name = match action {
+        "bong" => "BONG",
+        "boba" => "BUBBLETEA",
+        _ => s.items.buddy.filter(|c| matches!(*c, "ORANGECAN" | "LIMECAN" | "BLACKCAN")).unwrap_or("ENERGYCAN"),
+    };
+    let (w, h) = p.prop_size(name);
+    let lift = if frame == "sip" { 3 * pm } else { 0 };
+    let map: &[(char, char)] = if action == "bong" && frame == "sip" { &[('R', '7')] } else { &[] };
+    p.prop(name, mug.0 + 8 * pm - w, mug.1 - lift - if h > 10 * pm { 4 * pm } else { 0 }, map);
 }
 
 /// Hals, Mund und Kopf (nach den Aktions-Teilen)
@@ -515,25 +536,30 @@ pub(super) fn head(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
 }
 
 fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
-    let Some(item) = s.items.mouth else { return };
     let fig = p.fig;
     let (w, h, pm) = (fig.width as i32, fig.height as i32, fig.pm.max(1));
     let t = s.t;
-    let Some(art) = mouth_art(item) else { return };
     let Some((mx, my)) = fig.anchor("mouth") else { return };
     if s.sleep {
         return;
     }
+    let item = s.items.mouth.unwrap_or("");
     // Teile, die sich nur am Mund zeigen
     if item == "GRILLZ" && (s.grin || GRIN_FRAMES.contains(&frame)) {
         let map: &[(char, char)] = if (t / 300.0).floor() as i64 % 3 == 0 { &[('i', 'I'), ('I', 'i')] } else { &[] };
         p.prop("GRILLZ", mx - 3 * pm, my + off_y, map);
+    }
+    if s.snus {
+        // Beutel unter der Lippe
+        let pouch = fig.up(&["hhhh", "wwww"]);
+        p.paint(&pouch, mx - 3 * pm, my - 2 * pm + off_y, &[], None, false);
     }
     if item == "HOSE" {
         let piece = fig.up(&["jj"]);
         p.paint(&piece, mx, my - pm + off_y, &[], None, false);
         p.hose((mx + 2 * pm, my - pm + off_y), (w + 4 * pm, h - pm + off_y), 4.0 * pm as f64);
     }
+    let Some(art) = mouth_art(item) else { return };
     if matches!(art, "GRILLZ" | "CHEW" | "HOSE") || s.action == Some("eat") {
         return;
     }

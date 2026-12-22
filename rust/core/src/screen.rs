@@ -81,6 +81,16 @@ impl Screen {
         self.particles(pet, fx);
     }
 
+    /// gerade Linie mit Breite (deckend)
+    fn line(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, lw: f64, rgb: [u8; 3]) {
+        let n = ((x1 - x0).hypot(y1 - y0) * self.dpr).ceil().max(1.0) as i32;
+        for i in 0..=n {
+            let k = i as f64 / n as f64;
+            let (x, y) = (x0 + (x1 - x0) * k - lw / 2.0, y0 + (y1 - y0) * k - lw / 2.0);
+            self.rect(x, y, lw, lw, rgb, 1.0);
+        }
+    }
+
     /// weicher runder Schein: Farbe in der Mitte, nach außen durchsichtig
     fn glow(&mut self, cx: f64, cy: f64, r: f64, rgb: [u8; 3], a: f64) {
         let (pcx, pcy) = self.px(cx, cy);
@@ -524,6 +534,28 @@ impl Screen {
                 Kind::Bokeh => {
                     let c = hsl(p.grow, 0.9, 0.8);
                     self.glow(p.x, p.y, p.r, c, 0.45 * p.life.max(0.0));
+                }
+                Kind::Bubble => {
+                    let q = js_round(px * 0.9).max(2.0);
+                    let (x, y) = (js_round(p.x), js_round(p.y));
+                    let c = [255, 255, 255];
+                    self.rect(x, y, q + 1.0, 1.0, c, 0.85);
+                    self.rect(x, y + q, q + 1.0, 1.0, c, 0.85);
+                    self.rect(x, y + 1.0, 1.0, q - 1.0, c, 0.85);
+                    self.rect(x + q, y + 1.0, 1.0, q - 1.0, c, 0.85);
+                }
+                Kind::Spark => {
+                    // Zickzack-Blitz nach außen
+                    let c = if (p.seed + p.life * 20.0).floor() as i64 % 2 == 1 { [255, 255, 255] } else { [0x8f, 0xe3, 0xff] };
+                    let lw = (px * 0.8).max(1.0);
+                    let (mut x, mut y) = (p.x, p.y);
+                    for i in 1..=3 {
+                        let s = if i % 2 == 1 { 1.0 } else { -1.0 };
+                        let nx = x + p.spin.cos() * 4.0 * px + s * 2.0 * px;
+                        let ny = y + p.spin.sin() * 4.0 * px - s * 2.0 * px;
+                        self.line(x, y, nx, ny, lw, c);
+                        (x, y) = (nx, ny);
+                    }
                 }
                 Kind::Snow => self.rect(js_round(p.x), js_round(p.y), px, px, [255, 255, 255], 1.0),
                 Kind::Confetti => {

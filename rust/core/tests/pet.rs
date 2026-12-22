@@ -293,3 +293,68 @@ fn rauchen_und_effekte() {
         step(&mut p, &mut screen, &mut t, 2500.0);
     }
 }
+
+#[test]
+fn begleiter_benutzen() {
+    use buddy_core::pet::Kind;
+    let mut p = pet("claude:original", Lively::Ruhig);
+    p.smoke.by_itself = false;
+    let mut screen = Screen::new(1.0, 1.5);
+    let mut t = 2000.0;
+    let step = |p: &mut Pet, screen: &mut Screen, t: &mut f64, ms: f64| {
+        let end = *t + ms;
+        while *t < end {
+            p.update(1.0 / 30.0, *t);
+            screen.follow(p);
+            screen.render(p, *t);
+            *t += 1000.0 / 30.0;
+        }
+    };
+    step(&mut p, &mut screen, &mut t, 1000.0);
+    // ohne Begleiter: nichts zu tun
+    assert!(!p.use_buddy(t));
+    // Bong: blubbern, Wolke, rote Augen, danach Heißhunger
+    p.items.buddy = Some("BONG");
+    p.action = None;
+    assert!(p.use_buddy(t));
+    assert_eq!(p.action, Some("bong"));
+    step(&mut p, &mut screen, &mut t, 1200.0);
+    assert!(p.particles.iter().any(|q| q.kind == Kind::Bubble), "keine Blasen");
+    step(&mut p, &mut screen, &mut t, 1000.0);
+    assert!(p.particles.iter().any(|q| q.kind == Kind::Cloud), "keine Wolke");
+    assert!(p.smoke.stoned_until > t);
+    step(&mut p, &mut screen, &mut t, 7500.0);
+    assert!(p.smoke.munchies_until > t, "kein Heißhunger");
+    // Kühlschrank: auf, Dose trinken, danach Hüpfer
+    p.items.buddy = Some("FRIDGE");
+    p.action = None;
+    assert!(p.use_buddy(t));
+    assert_eq!(p.action, Some("fridge"));
+    step(&mut p, &mut screen, &mut t, 1300.0);
+    assert_eq!(p.action, Some("energy"));
+    step(&mut p, &mut screen, &mut t, 2500.0);
+    // Energy-Dose: danach kurz hyper mit Funken
+    p.items.buddy = Some("ENERGYCAN");
+    p.action = None;
+    assert!(p.use_buddy(t));
+    step(&mut p, &mut screen, &mut t, 2000.0);
+    assert!(p.particles.iter().any(|q| q.kind == Kind::Spark), "keine Funken");
+    // Snus unter die Lippe
+    p.items.buddy = Some("SNUSCAN");
+    p.action = None;
+    step(&mut p, &mut screen, &mut t, 1500.0);
+    assert!(p.use_buddy(t));
+    step(&mut p, &mut screen, &mut t, 1000.0);
+    assert!(p.smoke.snus_until > t);
+    // von selbst: irgendwann benutzt er den Begleiter
+    p.items.buddy = Some("ZIPPO");
+    p.smoke.by_itself = true;
+    p.smoke.rate = 2.2;
+    p.action = None;
+    let mut opened = false;
+    for _ in 0..60 {
+        step(&mut p, &mut screen, &mut t, 1000.0);
+        opened |= p.smoke.zippo_open_until > t;
+    }
+    assert!(opened, "Zippo nie von selbst geöffnet");
+}

@@ -4,6 +4,7 @@
 //! Zeiten in Millisekunden.
 
 mod alltag;
+mod begleiter;
 mod geschenk;
 mod pflege;
 mod rauchen;
@@ -72,6 +73,11 @@ pub static ACTIONS: &[Action] = &[
     a("eat", &["chew1", "chew2"], 160.0, 2600.0),
     a("drag", &["smokeHold", "smokeUp", "smokeUp", "smokeUp", "idle", "idle", "happy", "happy"], 275.0, 2200.0),
     a("relight", &["happy", "idle", "idle", "idle", "smokeUp", "smokeUp", "smokeUp", "smokeUp", "happy"], 350.0, 3100.0),
+    a("bong", &["coffee", "sip", "sip", "sip", "sip", "coffee", "happy"], 350.0, 2450.0),
+    a("energy", &["coffee", "sip", "sip", "sip", "coffee"], 380.0, 1900.0),
+    a("snus", &["idle", "smokeHold", "smokeHold", "happy"], 400.0, 1600.0),
+    a("boba", &["coffee", "sip", "sip", "sip", "coffee", "happy"], 380.0, 2280.0),
+    a("fridge", &["idle", "happy", "happy"], 400.0, 1200.0),
     a("shisha", &["idle", "smokeUp", "smokeUp", "smokeUp", "smokeUp", "idle", "happy", "happy"], 300.0, 2400.0),
     a("coffee", &["coffee", "coffee", "coffee", "sip", "sip", "coffee", "coffee", "sip", "coffee"], 600.0, 5400.0),
     a("greet", &["wave1", "wave2"], 220.0, 2200.0),
@@ -138,6 +144,8 @@ pub enum Kind {
     Crystal,
     Bokeh,
     Snow,
+    Bubble,
+    Spark,
     Confetti,
     Crumb,
     Food,
@@ -201,6 +209,13 @@ enum Later {
     CalmDown,
     CigReset,
     RelightExhale,
+    BuddyHeart,
+    FridgeCan,
+    BounceAfter,
+    Bubble(bool),
+    BuddyCloud(bool),
+    Hyper,
+    Snus,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -894,6 +909,10 @@ impl Pet {
             | Later::CalmDown
             | Later::CigReset
             | Later::RelightExhale) => self.smoke_later(w, t),
+            w
+            @ (Later::BuddyHeart | Later::FridgeCan | Later::BounceAfter | Later::Bubble(_) | Later::BuddyCloud(_) | Later::Hyper | Later::Snus) => {
+                self.buddy_later(w, t)
+            }
             Later::MorningWave => {
                 if !self.dnd(t) {
                     self.start_action(if self.front() { "wave" } else { "hop" }, t);
@@ -1108,6 +1127,8 @@ impl Pet {
             grin: self.smoke.grin_until > t,
             stoned: self.smoke.stoned_until > t,
             munchies: self.smoke.munchies_until > t,
+            snus: self.smoke.snus_until > t,
+            zippo_open: self.smoke.zippo_open_until > t,
             ..Scene::plain(frame, flip)
         };
         (scene, frame)
@@ -1192,6 +1213,7 @@ impl Pet {
         self.update_meal(t);
         self.update_gift(dt, t);
         self.update_mouth(dt, t);
+        self.update_buddy(t);
         self.pet_amount = (self.pet_amount - 500.0 * dt).max(0.0);
         if t > self.next_blink {
             let tired = self.mood(t) == "tired";
@@ -1545,6 +1567,8 @@ impl Pet {
                         p.life = 0.0;
                     }
                 }
+                Kind::Bubble => p.vx = (p.life * 12.0).sin() * 6.0,
+                Kind::Spark => {}
                 Kind::Glint | Kind::Diamond | Kind::Crystal | Kind::Bokeh => {}
                 Kind::Confetti => {
                     p.vy = (p.vy + 160.0 * dt).min(70.0);
@@ -1580,6 +1604,8 @@ impl Pet {
                     Kind::Crystal => 0.5,
                     Kind::Snow => 0.2,
                     Kind::Bokeh => 0.35,
+                    Kind::Bubble => 2.2,
+                    Kind::Spark => 4.0,
                 };
         }
         self.particles.retain(|p| p.life > 0.0);
@@ -1799,7 +1825,7 @@ impl Pet {
                 }
             }
             // mit Mund-Teil: Klick benutzt es
-            if self.use_mouth_item(t) {
+            if self.use_mouth_item(t) || (self.items.mouth.is_none() && self.use_buddy(t)) {
                 self.vy = 0.0;
                 self.on_ground = true;
                 return;

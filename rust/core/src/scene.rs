@@ -48,6 +48,9 @@ pub struct Scene<'a> {
     pub grin: bool,
     pub stoned: bool,
     pub munchies: bool,
+    /// Snus unter der Lippe, Sturmfeuerzeug offen
+    pub snus: bool,
+    pub zippo_open: bool,
 }
 
 impl Scene<'_> {
@@ -76,6 +79,8 @@ impl Scene<'_> {
             grin: false,
             stoned: false,
             munchies: false,
+            snus: false,
+            zippo_open: false,
         }
     }
 }
@@ -335,6 +340,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         let low = if since > 2600.0 && since < 3600.0 { 3 * pm } else { 0 };
         p.prop("NEWSPAPER", js_round(w as f64 / 2.0 - nw as f64 / 2.0) as i32, js_round(h as f64 * 0.42) as i32 + low, &[]);
     }
+    zubehoer::sip(&mut p, s, mug, frame_name);
     zubehoer::head(&mut p, s, frame_name, eye_dy);
     app_props(&mut p, s, frame_name, eye_dy);
     if let (Some(k), Some((hx, hy))) = (s.sweat, fig.anchor("hat")) {
