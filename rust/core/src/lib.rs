@@ -14,5 +14,6 @@ pub mod sha256;
 pub mod sprites;
 pub mod stats;
 pub mod uebersicht;
+pub mod umstieg;
 pub mod update;
 pub mod wetter;

@@ -1,12 +1,18 @@
-//! Updates der Rust-Vorschau und der Fehlerbericht, plattformunabhängig: die Antwort von GitHub lesen,
+//! Updates aus den GitHub-Releases und der Fehlerbericht, plattformunabhängig: die Antwort von GitHub lesen,
 //! Prüfsummen vergleichen, Base64 für den gespeicherten Schlüssel, Schlüssel aus Texten entfernen.
 
 use serde_json::Value;
 
-/// Repository und Release der Vorschau (die .exe wird bei jedem Build ersetzt)
+/// Repository; Updates kommen aus dem neuesten Release (`/releases/latest`)
 pub const REPOSITORY: &str = "clavicular-alt/claude-buddy";
-pub const RELEASE_TAG: &str = "rust-vorschau";
-pub const ASSET: &str = "ClaudeBuddy-Rust-Vorschau.exe";
+/// Name der .exe im Release: App und Installer in einem, z. B. `Claude-Desktop-Buddy-Setup-2.0.0.exe`
+pub const SETUP_PREFIX: &str = "Claude-Desktop-Buddy-Setup-";
+
+/// ist das der Name der Installer-.exe?
+pub fn is_setup_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with(&SETUP_PREFIX.to_ascii_lowercase()) && lower.ends_with(".exe")
+}
 
 /// die .exe im Release
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,10 +25,26 @@ pub struct Asset {
     pub size: u64,
 }
 
-/// die Vorschau-.exe aus der Antwort auf `/releases/tags/rust-vorschau`
-pub fn preview_asset(json: &str) -> Option<Asset> {
+/// Vorschau-Release (vor dem ersten Rust-Release die Quelle für Updates) und seine .exe
+pub const PREVIEW_TAG: &str = "rust-vorschau";
+pub const PREVIEW_ASSET: &str = "ClaudeBuddy-Rust-Vorschau.exe";
+
+/// Release der Rust-Fassung? (`v2.0.0` und neuer; `v1.…` sind Electron-Installer)
+pub fn is_rust_release(json: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<Value>(json) else { return false };
+    let tag = v.get("tag_name").and_then(|t| t.as_str()).unwrap_or("");
+    tag.trim_start_matches('v').split('.').next().and_then(|m| m.parse::<u32>().ok()).is_some_and(|m| m >= 2)
+}
+
+/// die .exe aus der Antwort auf `/releases/latest` (nur Rust-Releases) oder `/releases/tags/rust-vorschau`
+pub fn release_asset(json: &str) -> Option<Asset> {
     let v: Value = serde_json::from_str(json).ok()?;
-    let a = v.get("assets")?.as_array()?.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(ASSET))?;
+    let rust = is_rust_release(json);
+    let a = v
+        .get("assets")?
+        .as_array()?
+        .iter()
+        .find(|a| a.get("name").and_then(|n| n.as_str()).is_some_and(|n| if rust { is_setup_name(n) } else { n == PREVIEW_ASSET }))?;
     let url = a.get("url")?.as_str()?.to_string();
     if !url.starts_with("https://api.github.com/") || !url.contains("/releases/assets/") {
         return None;
@@ -110,19 +132,27 @@ mod tests {
 
     #[test]
     fn release_lesen() {
-        let json = r#"{"tag_name":"rust-vorschau","assets":[
-            {"name":"other.zip","url":"https://api.github.com/repos/a/b/releases/assets/1"},
-            {"name":"ClaudeBuddy-Rust-Vorschau.exe","url":"https://api.github.com/repos/a/b/releases/assets/2",
+        let json = r#"{"tag_name":"v2.0.0","assets":[
+            {"name":"latest.yml","url":"https://api.github.com/repos/a/b/releases/assets/1"},
+            {"name":"Claude-Desktop-Buddy-Setup-2.0.0.exe","url":"https://api.github.com/repos/a/b/releases/assets/2",
              "digest":"sha256:ABCDEF","updated_at":"2026-12-22T10:00:00Z","size":1234}]}"#;
-        let a = preview_asset(json).unwrap();
+        let a = release_asset(json).unwrap();
         assert_eq!(a.url, "https://api.github.com/repos/a/b/releases/assets/2");
         assert_eq!(a.digest.as_deref(), Some("abcdef"));
         assert_eq!(a.size, 1234);
         assert!(differs(&a, "123456"));
         assert!(!differs(&a, "ABCDEF"));
         // fremde Adresse: nicht nehmen
-        assert!(preview_asset(&json.replace("api.github.com/repos/a/b/releases/assets/2", "evil.example/x")).is_none());
-        assert!(preview_asset("{}").is_none());
+        assert!(release_asset(&json.replace("api.github.com/repos/a/b/releases/assets/2", "evil.example/x")).is_none());
+        assert!(release_asset("{}").is_none());
+        assert!(is_setup_name("claude-desktop-buddy-setup-2.0.1.EXE") && !is_setup_name("ClaudeBuddy.exe"));
+        // Electron-Release: nicht nehmen; Vorschau: nur die Vorschau-.exe
+        let electron = json.replace("v2.0.0", "v1.71.0");
+        assert!(!is_rust_release(&electron) && release_asset(&electron).is_none());
+        let preview = r#"{"tag_name":"rust-vorschau","assets":[
+            {"name":"Claude-Desktop-Buddy-Setup-Vorschau.exe","url":"https://api.github.com/repos/a/b/releases/assets/3"},
+            {"name":"ClaudeBuddy-Rust-Vorschau.exe","url":"https://api.github.com/repos/a/b/releases/assets/4","digest":"sha256:aa"}]}"#;
+        assert_eq!(release_asset(preview).unwrap().url, "https://api.github.com/repos/a/b/releases/assets/4");
         assert_eq!(split_url("https://api.github.com/repos/x"), Some(("api.github.com", "/repos/x")));
     }
 

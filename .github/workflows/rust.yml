@@ -1,5 +1,8 @@
-# Rust-Fassung (rust/): auf Windows prüfen und bauen, die Vorschau-.exe als Vorab-Release „rust-vorschau“ ablegen.
-# Die installierte Electron-App beachtet Vorab-Releases nicht, ihr Update bleibt unberührt.
+# Baut Claude Desktop Buddy (rust/) auf Windows, prüft alles und veröffentlicht:
+# - die Vorschau-.exe im Vorab-Release „rust-vorschau“ (jeder Build),
+# - ein neues Release v<Version> (Version aus rust/windows/Cargo.toml) nur von Hand: Actions → Rust → Run workflow,
+#   „veroeffentlichen“ anhaken. Die .exe darin ist App und Installer zugleich; latest.yml lässt auch die alte
+#   Electron-Fassung (electron-updater) darauf umsteigen.
 name: Rust
 
 on:
@@ -7,6 +10,11 @@ on:
     branches: [main]
     paths: ['rust/**', '.github/workflows/rust.yml']
   workflow_dispatch:
+    inputs:
+      veroeffentlichen:
+        description: 'Neues Release v<Version> veröffentlichen (alle Nutzer bekommen es als Update)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -33,4 +41,21 @@ jobs:
         run: |
           cp target/release/ClaudeBuddy.exe ClaudeBuddy-Rust-Vorschau.exe
           gh release view rust-vorschau >/dev/null 2>&1 || gh release create rust-vorschau --prerelease --title "Rust-Vorschau" --notes "Vorschau der nativen Rust-Fassung. Nicht installieren, einfach starten. Rechtsklick auf die Figur oder das Tray-Symbol öffnet das Menü (dort auch Beenden)."
-          gh release upload rust-vorschau ClaudeBuddy-Rust-Vorschau.exe --clobber
+          # derselbe Build als Installer zum Ausprobieren des Umstiegs
+          cp target/release/ClaudeBuddy.exe Claude-Desktop-Buddy-Setup-Vorschau.exe
+          gh release upload rust-vorschau ClaudeBuddy-Rust-Vorschau.exe Claude-Desktop-Buddy-Setup-Vorschau.exe --clobber
+      - name: Release veröffentlichen (neue Version)
+        if: github.event_name == 'workflow_dispatch' && inputs.veroeffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(grep -m1 '^version' windows/Cargo.toml | cut -d'"' -f2)
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V gibt es schon"; exit 0; fi
+          F="Claude-Desktop-Buddy-Setup-$V.exe"
+          cp target/release/ClaudeBuddy.exe "$F"
+          SHA=$(openssl dgst -sha512 -binary "$F" | base64 | tr -d '\n')
+          SIZE=$(wc -c < "$F" | tr -d ' ')
+          printf "version: %s\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\nreleaseDate: '%s'\n" \
+            "$V" "$F" "$SHA" "$SIZE" "$F" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" > latest.yml
+          cat latest.yml
+          gh release create "v$V" "$F" latest.yml --title "$V" --notes-file ../docs/release-notes.md

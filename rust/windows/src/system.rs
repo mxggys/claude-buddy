@@ -93,3 +93,44 @@ pub fn windows_version() -> String {
     .is_ok();
     if ok { format!("Build {}", String::from_utf16_lossy(&buf[..(size as usize / 2).saturating_sub(1)])) } else { "unbekannt".into() }
 }
+
+/// AES-256-GCM entschlüsseln (für den Update-Schlüssel der Electron-Fassung) über Windows' BCrypt
+pub fn aes_gcm_decrypt(key: &[u8], nonce: &[u8], cipher: &[u8], tag: &[u8]) -> Option<Vec<u8>> {
+    use windows::Win32::Security::Cryptography::{
+        BCRYPT_AES_ALGORITHM, BCRYPT_ALG_HANDLE, BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO, BCRYPT_CHAIN_MODE_GCM, BCRYPT_CHAINING_MODE, BCRYPT_FLAGS,
+        BCRYPT_HANDLE, BCRYPT_KEY_HANDLE, BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS, BCryptCloseAlgorithmProvider, BCryptDecrypt, BCryptDestroyKey,
+        BCryptGenerateSymmetricKey, BCryptOpenAlgorithmProvider, BCryptSetProperty,
+    };
+    unsafe {
+        let mut alg = BCRYPT_ALG_HANDLE::default();
+        if BCryptOpenAlgorithmProvider(&mut alg, BCRYPT_AES_ALGORITHM, PCWSTR::null(), BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0)).is_err() {
+            return None;
+        }
+        let mode: Vec<u8> = BCRYPT_CHAIN_MODE_GCM.as_wide().iter().chain([&0u16]).flat_map(|c| c.to_le_bytes()).collect();
+        let result = (|| {
+            BCryptSetProperty(BCRYPT_HANDLE(alg.0), BCRYPT_CHAINING_MODE, &mode, 0).ok().ok()?;
+            let mut handle = BCRYPT_KEY_HANDLE::default();
+            BCryptGenerateSymmetricKey(alg, &mut handle, None, key, 0).ok().ok()?;
+            let mut nonce = nonce.to_vec();
+            let mut tag = tag.to_vec();
+            let info = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
+                cbSize: size_of::<BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO>() as u32,
+                dwInfoVersion: 1,
+                pbNonce: nonce.as_mut_ptr(),
+                cbNonce: nonce.len() as u32,
+                pbTag: tag.as_mut_ptr(),
+                cbTag: tag.len() as u32,
+                ..Default::default()
+            };
+            let mut out = vec![0u8; cipher.len()];
+            let mut written = 0u32;
+            let status = BCryptDecrypt(handle, Some(cipher), Some((&raw const info).cast()), None, Some(&mut out), &mut written, BCRYPT_FLAGS(0));
+            let _ = BCryptDestroyKey(handle);
+            status.ok().ok()?;
+            out.truncate(written as usize);
+            Some(out)
+        })();
+        let _ = BCryptCloseAlgorithmProvider(alg, 0);
+        result
+    }
+}

@@ -11,7 +11,14 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
-    win::run();
+    use buddy_core::umstieg::{Start, start_mode};
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let name = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
+    match start_mode(&name, &args) {
+        Start::Install { silent, run } => install::install(silent, run),
+        Start::Uninstall { silent } => install::uninstall(silent),
+        Start::App => win::run(),
+    }
 }
 
 #[cfg(windows)]
@@ -21,6 +28,8 @@ mod einstellungen;
 #[cfg(windows)]
 #[macro_use]
 mod log;
+#[cfg(windows)]
+mod install;
 #[cfg(windows)]
 mod label;
 #[cfg(windows)]
@@ -81,8 +90,8 @@ mod win {
     const WM_RIGHTBUTTON: u32 = WM_APP + 3;
     /// Eingabefenster öffnen (außerhalb des Menüs): 0 = Minuten, 1 = Wecker
     const WM_ASK: u32 = WM_APP + 4;
-    const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    const RUN_NAME: PCWSTR = w!("ClaudeBuddyRust");
+    const RUN_KEY: PCWSTR = crate::install::RUN;
+    const RUN_NAME: PCWSTR = crate::install::RUN_NAME;
 
     // Menü-Einträge
     const ID_FIGURE: usize = 100;
@@ -1164,7 +1173,7 @@ mod win {
                 }
                 UpdateMsg::Checked(update::Check::Newer(asset)) => {
                     let when = asset.updated.get(..10).unwrap_or("").to_string();
-                    self.update_text = format!("Neue Vorschau vom {when} ist bereit.");
+                    self.update_text = format!("Neue Version vom {when} ist bereit.");
                     if self.update_asset.is_none() {
                         self.balloon("Claude Desktop Buddy", "Eine neue Version ist bereit. Rechtsklick auf die Figur → installieren.");
                     }
@@ -1199,7 +1208,7 @@ mod win {
         fn report(&self) -> String {
             let s = &self.settings;
             let text = [
-                format!("Claude Desktop Buddy {} (Rust-Vorschau) · Windows {}", env!("CARGO_PKG_VERSION"), system::windows_version()),
+                format!("Claude Desktop Buddy {} · Windows {}", env!("CARGO_PKG_VERSION"), system::windows_version()),
                 format!(
                     "Figur {} · Farbe {} · Größe {} · Energiesparen {} · lebhaft {} · Update: {}",
                     s.figur(),
@@ -1761,7 +1770,7 @@ mod win {
                 hIcon: self.icon,
                 ..Default::default()
             };
-            for (d, c) in nid.szTip.iter_mut().zip("Claude Desktop Buddy (Rust-Vorschau)".encode_utf16()) {
+            for (d, c) in nid.szTip.iter_mut().zip("Claude Desktop Buddy".encode_utf16()) {
                 *d = c;
             }
             nid

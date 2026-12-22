@@ -1,4 +1,4 @@
-//! Updates der Rust-Vorschau über WinHttp (Grundlage aus DesktopFlora): fragt GitHub nach der Vorschau-.exe,
+//! Updates über WinHttp (Grundlage aus DesktopFlora): fragt GitHub nach der .exe im neuesten Release,
 //! vergleicht ihre Prüfsumme mit der laufenden .exe, lädt sie, prüft sie und tauscht die Datei aus.
 //! Der Schlüssel kommt aus DPAPI (nie aus dem Code) und geht nur an GitHubs API.
 
@@ -6,7 +6,7 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 
 use buddy_core::sha256;
-use buddy_core::update::{ASSET, Asset, RELEASE_TAG, REPOSITORY, differs, preview_asset, split_url};
+use buddy_core::update::{Asset, PREVIEW_TAG, REPOSITORY, SETUP_PREFIX, differs, is_rust_release, release_asset, split_url};
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_QUERY_FLAG_NUMBER,
     WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
@@ -22,7 +22,7 @@ const MAX_DOWNLOAD: usize = 64 * 1024 * 1024;
 pub enum Check {
     /// schon aktuell
     Current,
-    /// neue Vorschau da
+    /// neue Version da
     Newer(Asset),
     /// Schlüssel fehlt, abgelaufen oder ohne Zugriff
     Key(&'static str),
@@ -37,13 +37,27 @@ pub fn own_digest() -> Option<String> {
 
 pub fn check(token: Option<&str>) -> Check {
     let Some(token) = token.filter(|t| !t.trim().is_empty()) else { return Check::Key("Kein Update-Schlüssel eingetragen.") };
-    let body = match fetch(API, &format!("/repos/{REPOSITORY}/releases/tags/{RELEASE_TAG}"), "application/vnd.github+json", Some(token.trim())) {
-        Ok(b) => b,
-        Err(Fail::Status(401)) => return Check::Key("Update-Schlüssel abgelaufen oder ungültig."),
-        Err(Fail::Status(403 | 404)) => return Check::Key("Update-Schlüssel hat keinen Zugriff auf claude-buddy."),
-        Err(e) => return Check::Failed(e.text()),
+    let get = |path: String| match fetch(API, &path, "application/vnd.github+json", Some(token.trim())) {
+        Ok(b) => Ok(String::from_utf8_lossy(&b).into_owned()),
+        Err(Fail::Status(401)) => Err(Check::Key("Update-Schlüssel abgelaufen oder ungültig.")),
+        Err(Fail::Status(403)) => Err(Check::Key("Update-Schlüssel hat keinen Zugriff auf claude-buddy.")),
+        Err(Fail::Status(404)) => Err(Check::Failed("Noch keine Version veröffentlicht.".into())),
+        Err(e) => Err(Check::Failed(e.text())),
     };
-    let Some(asset) = preview_asset(&String::from_utf8_lossy(&body)) else { return Check::Failed(format!("{ASSET} fehlt im Release")) };
+    // erst das neueste Release; ist das noch die Electron-Fassung, die Vorschau
+    let latest = match get(format!("/repos/{REPOSITORY}/releases/latest")) {
+        Ok(b) => b,
+        Err(c) => return c,
+    };
+    let body = if is_rust_release(&latest) {
+        latest
+    } else {
+        match get(format!("/repos/{REPOSITORY}/releases/tags/{PREVIEW_TAG}")) {
+            Ok(b) => b,
+            Err(c) => return c,
+        }
+    };
+    let Some(asset) = release_asset(&body) else { return Check::Failed(format!("{SETUP_PREFIX}….exe fehlt im Release")) };
     let Some(own) = own_digest() else { return Check::Failed("eigene Datei nicht lesbar".into()) };
     if differs(&asset, &own) { Check::Newer(asset) } else { Check::Current }
 }

@@ -143,11 +143,17 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   `figures.json`), Wiedersehensfreude, Persönlichkeit, Desktop aufräumen, Downloads, Mikrofon (WASAPI).
 - Fertig, wenn: jede Funktion aus dem Changelog da ist und die Bildvergleiche grün sind.
 
-**Umstieg**
-- Die letzte Electron-Version lädt als Update den Rust-Installer. Er beendet die Electron-App, übernimmt die
-  Einstellungen (`%APPDATA%\claude-buddy\einstellungen.json`, Update-Schlüssel per DPAPI), entfernt die Electron-
-  Version und richtet Autostart neu ein.
-- Danach baut GitHub Actions nur noch die Rust-Version. Der Electron-Code wird archiviert.
+**Umstieg** (gebaut, wartet auf deinen Test)
+- Eine .exe ist App und Installer (`windows/install.rs`). Als `Claude-Desktop-Buddy-Setup-….exe` gestartet oder von
+  electron-updater mit `--updated`: beendet laufende Figuren, übernimmt Einstellungen und Update-Schlüssel
+  (Electron `safeStorage` → AES-GCM mit DPAPI-Schlüssel aus „Local State“ → DPAPI), entfernt die Electron-Fassung mit
+  ihrem eigenen Deinstaller, installiert nach `%LOCALAPPDATA%\Programs\ClaudeDesktopBuddy`, Startmenü, Autostart,
+  „Apps“-Eintrag (`--uninstall`), startet.
+- Electron 1.71 braucht kein letztes Update: das Release v2.0.0 enthält `latest.yml`, electron-updater lädt den
+  Installer wie ein normales Update.
+- GitHub Actions baut nur noch Rust. Release v<Version> nur von Hand (Actions → Rust → Run workflow →
+  „veroeffentlichen“); bis dahin liegt der Installer zum Testen als `Claude-Desktop-Buddy-Setup-Vorschau.exe` in
+  „rust-vorschau“.
 
 ## Ersatz für Electron- und Node-Bausteine
 
