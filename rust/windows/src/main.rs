@@ -260,6 +260,8 @@ mod win {
         Installed(Result<std::path::PathBuf, String>),
     }
     static UPDATE_RESULT: std::sync::Mutex<Option<UpdateMsg>> = std::sync::Mutex::new(None);
+    /// funktionierender Ersatz-Schlüssel aus der Electron-Fassung, wird beim nächsten Ergebnis gespeichert
+    static FOUND_TOKEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
     // Tastatur-Hook: gedrückt gehaltene Tasten (Wiederholung) nur einmal zählen
     thread_local! {
@@ -1133,9 +1135,21 @@ mod win {
             self.update_checked = epoch_ms();
             self.update_text = "Suche nach Updates …".into();
             let token = self.token();
+            // Schlüssel der Electron-Fassung als Ersatz, falls der gespeicherte abgelaufen ist (nur im Speicher)
+            let electron = crate::install::electron_token_now().filter(|e| Some(e) != token.as_ref());
             let window = self.window.0 as usize;
             std::thread::spawn(move || {
-                let r = update::check(token.as_deref());
+                let mut r = update::check(token.as_deref());
+                if let (update::Check::Key(_), Some(alt)) = (&r, electron) {
+                    let second = update::check(Some(&alt));
+                    if !matches!(second, update::Check::Key(_)) {
+                        log!("update: gespeicherter schlüssel abgelehnt, nehme den der electron-fassung");
+                        if let Ok(mut m) = FOUND_TOKEN.lock() {
+                            *m = Some(alt);
+                        }
+                        r = second;
+                    }
+                }
                 if let Ok(mut m) = UPDATE_RESULT.lock() {
                     *m = Some(UpdateMsg::Checked(r));
                 }
@@ -1166,6 +1180,9 @@ mod win {
 
         fn update_done(&mut self, msg: UpdateMsg) {
             self.update_busy = false;
+            if let Some(t) = FOUND_TOKEN.lock().ok().and_then(|mut m| m.take()) {
+                self.set_token(&t);
+            }
             match msg {
                 UpdateMsg::Checked(update::Check::Current) => {
                     self.update_asset = None;

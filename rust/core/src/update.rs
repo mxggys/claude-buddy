@@ -4,7 +4,8 @@
 use serde_json::Value;
 
 /// Repository; Updates kommen aus dem neuesten Release (`/releases/latest`)
-pub const REPOSITORY: &str = "clavicular-alt/claude-buddy";
+/// der echte Name bei GitHub (`clavicular-alt/claude-buddy` leitet nur weiter, Weiterleitungen mit Schlüssel folgen wir nicht)
+pub const REPOSITORY: &str = "mxggys/claude-buddy";
 /// Name der .exe im Release: App und Installer in einem, z. B. `Claude-Desktop-Buddy-Setup-2.0.0.exe`
 pub const SETUP_PREFIX: &str = "Claude-Desktop-Buddy-Setup-";
 

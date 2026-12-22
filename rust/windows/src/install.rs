@@ -200,16 +200,16 @@ fn migrate() -> Result<(), String> {
     }
     let mut merged = source.clone();
     let obj = merged.as_object_mut().ok_or("Electron-Einstellungen kein Objekt")?;
-    // Schlüssel der Vorschau behalten, sonst den aus Electron übernehmen
+    // Schlüssel aus Electron übernehmen (der war zuletzt in Gebrauch), sonst den der Vorschau behalten
     let rust_token = current.as_ref().and_then(|c| c.get(RUST_TOKEN)).and_then(|v| v.as_str()).filter(|t| !t.is_empty()).map(str::to_string);
-    match rust_token {
-        Some(t) => {
-            obj.insert(RUST_TOKEN.into(), t.into());
+    match electron_token(&source_dir, &source).and_then(|t| crate::system::protect(t.as_bytes())) {
+        Some(blob) => {
+            obj.insert(RUST_TOKEN.into(), base64_encode(&blob).into());
+            log!("installer: update-schlüssel übernommen");
         }
         None => {
-            if let Some(blob) = electron_token(&source_dir, &source).and_then(|t| crate::system::protect(t.as_bytes())) {
-                obj.insert(RUST_TOKEN.into(), base64_encode(&blob).into());
-                log!("installer: update-schlüssel übernommen");
+            if let Some(t) = rust_token {
+                obj.insert(RUST_TOKEN.into(), t.into());
             }
         }
     }
@@ -220,6 +220,15 @@ fn migrate() -> Result<(), String> {
     std::fs::rename(&staged, &target).map_err(|e| e.to_string())?;
     log!("installer: einstellungen übernommen");
     Ok(())
+}
+
+/// Update-Schlüssel der Electron-Fassung aus ihrem Datenordner, falls noch da
+pub fn electron_token_now() -> Option<String> {
+    let roaming = known_folder(&FOLDERID_RoamingAppData)?;
+    ELECTRON_DIRS.iter().map(|d| roaming.join(d)).find_map(|dir| {
+        let text = std::fs::read_to_string(dir.join("einstellungen.json")).ok()?;
+        electron_token(&dir, &serde_json::from_str(&text).ok()?)
+    })
 }
 
 /// Update-Schlüssel der Electron-Fassung entschlüsseln (nur im Speicher; geht sofort wieder in DPAPI)

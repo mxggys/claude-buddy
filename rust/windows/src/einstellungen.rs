@@ -1374,7 +1374,7 @@ impl Painter<'_> {
         } else {
             Control::Button("Nach Updates suchen".into(), Action::UpdateCheck, false)
         };
-        self.card(&format!("Claude Desktop Buddy {} (Rust-Vorschau)", v.version), &v.update, control, left, right, y)?;
+        self.card(&format!("Claude Desktop Buddy {}", v.version), &v.update, control, left, right, y)?;
         let detail = if v.has_token {
             "Ist gespeichert (mit Windows verschlüsselt, nur für dein Konto lesbar)."
         } else {
