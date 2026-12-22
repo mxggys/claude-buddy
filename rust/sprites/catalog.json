@@ -1,0 +1,250 @@
+[
+ {
+  "id": "claude",
+  "name": "Mini-Claude",
+  "farben": [
+   [
+    "original",
+    "Original"
+   ],
+   [
+    "blau",
+    "Blau"
+   ],
+   [
+    "gruen",
+    "Grün"
+   ],
+   [
+    "lila",
+    "Lila"
+   ],
+   [
+    "rosa",
+    "Rosa"
+   ],
+   [
+    "gold",
+    "Gold"
+   ],
+   [
+    "mitternacht",
+    "Mitternacht"
+   ]
+  ]
+ },
+ {
+  "id": "kuschel",
+  "name": "Kuschel (Koala)",
+  "farben": [
+   [
+    "original",
+    "Original"
+   ],
+   [
+    "blau",
+    "Blau"
+   ],
+   [
+    "gruen",
+    "Grün"
+   ],
+   [
+    "lila",
+    "Lila"
+   ],
+   [
+    "rosa",
+    "Rosa"
+   ],
+   [
+    "gold",
+    "Gold"
+   ],
+   [
+    "mitternacht",
+    "Mitternacht"
+   ]
+  ]
+ },
+ {
+  "id": "igel",
+  "name": "Stachel (Igel)",
+  "farben": [
+   [
+    "original",
+    "Original"
+   ],
+   [
+    "blau",
+    "Blau"
+   ],
+   [
+    "gruen",
+    "Grün"
+   ],
+   [
+    "lila",
+    "Lila"
+   ],
+   [
+    "rosa",
+    "Rosa"
+   ],
+   [
+    "gold",
+    "Gold"
+   ],
+   [
+    "mitternacht",
+    "Mitternacht"
+   ]
+  ]
+ },
+ {
+  "id": "mokka",
+  "name": "Mokka (Kaffeetasse)",
+  "farben": [
+   [
+    "original",
+    "Original"
+   ],
+   [
+    "blau",
+    "Blau"
+   ],
+   [
+    "gruen",
+    "Grün"
+   ],
+   [
+    "lila",
+    "Lila"
+   ],
+   [
+    "rosa",
+    "Rosa"
+   ],
+   [
+    "gold",
+    "Gold"
+   ],
+   [
+    "mitternacht",
+    "Mitternacht"
+   ]
+  ]
+ },
+ {
+  "id": "orangi",
+  "name": "Orangi (Kong Strong)",
+  "farben": [
+   [
+    "original",
+    "Urban Classic (Orange)"
+   ],
+   [
+    "sugarfree",
+    "Sugar Free"
+   ],
+   [
+    "colossus",
+    "Colossus Zero Sugar"
+   ],
+   [
+    "light",
+    "Light"
+   ],
+   [
+    "watermelon",
+    "Zero Watermelon"
+   ],
+   [
+    "quitte",
+    "Zero Sugar Quitte"
+   ],
+   [
+    "lychee",
+    "Zero Sugar Lychee"
+   ],
+   [
+    "citrus",
+    "Citrus Sugar Free"
+   ]
+  ]
+ },
+ {
+  "id": "monsti",
+  "name": "Monsti (Monster Ultra)",
+  "farben": [
+   [
+    "original",
+    "Ultra White"
+   ],
+   [
+    "paradise",
+    "Ultra Paradise"
+   ],
+   [
+    "rosa",
+    "Ultra Rosá"
+   ],
+   [
+    "fiesta",
+    "Ultra Fiesta Mango"
+   ],
+   [
+    "gold",
+    "Ultra Gold"
+   ],
+   [
+    "watermelon",
+    "Ultra Watermelon"
+   ],
+   [
+    "violet",
+    "Ultra Violet"
+   ],
+   [
+    "red",
+    "Ultra Red"
+   ],
+   [
+    "blue",
+    "Ultra Blue"
+   ],
+   [
+    "black",
+    "Ultra Black"
+   ],
+   [
+    "peachy",
+    "Ultra Peachy Keen"
+   ],
+   [
+    "strawberry",
+    "Ultra Strawberry Dreams"
+   ],
+   [
+    "ruby",
+    "Ultra Fantasy Ruby Red"
+   ],
+   [
+    "sunrise",
+    "Ultra Sunrise"
+   ],
+   [
+    "guava",
+    "Ultra Vice Guava"
+   ],
+   [
+    "hawaiian",
+    "Ultra Blue Hawaiian"
+   ],
+   [
+    "passion",
+    "Ultra Wild Passion"
+   ]
+  ]
+ }
+]

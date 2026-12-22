@@ -1,0 +1,221 @@
+//! Das Figurbild, so wie `paintFigure` in Electron es malt: Pose, bewegliche Augen und das Zubehör der
+//! Leerlauf-Aktionen (Lupe, Glühbirne, Pilz, Kaffee, Handy, Zeitung), Zubehör mit Licht und Schatten, Tageszeit-Tönung.
+
+use std::collections::HashMap;
+
+use crate::canvas::Canvas;
+use crate::sprites::{Figure, hex};
+
+/// Was gerade zu malen ist (Zeiten in Millisekunden)
+#[derive(Clone, Debug)]
+pub struct Scene<'a> {
+    pub frame: &'a str,
+    pub flip: bool,
+    /// Pupillen-Versatz −1…1
+    pub look: (i32, i32),
+    /// laufende Aktion und wie lange sie schon läuft
+    pub action: Option<&'a str>,
+    pub since: f64,
+    pub t: f64,
+    /// Tönung (r, g, b, Deckkraft) über alle gemalten Punkte, z. B. abends
+    pub tint: Option<([u8; 3], f64)>,
+    pub flash: bool,
+}
+
+/// `Math.round` aus JavaScript (bei .5 aufrunden)
+pub fn js_round(v: f64) -> f64 {
+    (v + 0.5).floor()
+}
+
+/// Licht und Schatten je Bildpunkt eines Zubehör-Bilds (wie `shadeMap`)
+pub fn shade_map(rows: &[String]) -> Vec<Vec<f64>> {
+    let h = rows.len() as i32;
+    let b: Vec<&[u8]> = rows.iter().map(|r| r.as_bytes()).collect();
+    let ch = |x: i32, y: i32| -> u8 {
+        if y < 0 || y >= h || x < 0 {
+            return b'.';
+        }
+        *b[y as usize].get(x as usize).unwrap_or(&b'.')
+    };
+    let edge = |c: u8| c == b'.' || c == b'X' || c == b'x';
+    (0..h)
+        .map(|y| {
+            (0..b[y as usize].len() as i32)
+                .map(|x| {
+                    if edge(ch(x, y)) {
+                        return 0.0;
+                    }
+                    let (up1, left1, dn1, right1) = (edge(ch(x, y - 1)), edge(ch(x - 1, y)), edge(ch(x, y + 1)), edge(ch(x + 1, y)));
+                    if up1 && left1 && !dn1 && !right1 {
+                        return 1.6;
+                    }
+                    if up1 || left1 {
+                        return if dn1 || right1 { 0.3 } else { 1.0 };
+                    }
+                    if dn1 || right1 {
+                        return -1.0;
+                    }
+                    if edge(ch(x, y - 2)) || edge(ch(x - 2, y)) {
+                        return 0.45;
+                    }
+                    if edge(ch(x, y + 2)) || edge(ch(x + 2, y)) {
+                        return -0.45;
+                    }
+                    let (mut a, mut bb) = (0, 0);
+                    while a < 12 && !edge(ch(x, y - a - 1)) {
+                        a += 1;
+                    }
+                    while bb < 12 && !edge(ch(x, y + bb + 1)) {
+                        bb += 1;
+                    }
+                    if a + bb > 3 { 0.45 - 0.9 * (a as f64 / (a + bb) as f64) } else { 0.0 }
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Farbe aufhellen (f > 0) oder abdunkeln (f < 0), wie `DuckSprites.tone`
+pub fn tone(c: [u8; 3], f: f64) -> [u8; 3] {
+    let f = js_round(f * 20.0) / 20.0;
+    if f == 0.0 {
+        return c;
+    }
+    let mix = |v: u8| {
+        let v = v as f64;
+        js_round(if f > 0.0 { (v + (255.0 - v) * 0.34 * f).min(255.0) } else { v * (1.0 + 0.28 * f) }) as u8
+    };
+    [mix(c[0]), mix(c[1]), mix(c[2])]
+}
+
+struct Painter<'f> {
+    fig: &'f Figure,
+    out: Canvas,
+    pad: i32,
+    flip: bool,
+}
+
+impl Painter<'_> {
+    /// wie `paint(rows, col, row, flip, map, pal)`: Spalte/Zeile im Figurraster (ohne Rand)
+    fn paint(&mut self, rows: &[String], col: i32, row: i32, map: &[(char, char)], pal: Option<&HashMap<String, String>>, shaded: bool) {
+        let shade = shaded.then(|| shade_map(rows));
+        let width = self.fig.width as i32;
+        for (r, line) in rows.iter().enumerate() {
+            for (c, mut ch) in line.chars().enumerate() {
+                if let Some(&(_, to)) = map.iter().find(|(from, _)| *from == ch) {
+                    ch = to;
+                }
+                let mut buf = [0u8; 4];
+                let k: &str = ch.encode_utf8(&mut buf);
+                let own = pal.and_then(|p| p.get(k)).filter(|_| ch != 'X' && ch != 'x');
+                let Some(rgb) = own.or_else(|| self.fig.prop_palette.get(k)).and_then(|h| hex(h)) else { continue };
+                let f = shade.as_ref().map_or(0.0, |s| s[r][c]);
+                let rgb = if f != 0.0 { tone(rgb, f) } else { rgb };
+                let x = if self.flip { self.pad + width - 1 - col - c as i32 } else { self.pad + col + c as i32 };
+                self.out.set(x, self.pad + row + r as i32, rgb);
+            }
+        }
+    }
+    fn prop(&mut self, name: &str, col: i32, row: i32, map: &[(char, char)]) {
+        let fig = self.fig;
+        let Some(p) = fig.props.get(name) else { return };
+        let shaded = name != "GLASSES" && !name.ends_with('_');
+        self.paint(&p.rows, col, row, map, p.pal.as_ref(), shaded);
+    }
+    fn prop_size(&self, name: &str) -> (i32, i32) {
+        self.fig.props.get(name).map_or((0, 0), |p| (p.rows.first().map_or(0, |r| r.len()) as i32, p.rows.len() as i32))
+    }
+}
+
+/// das Figurbild (Breite + 2·Rand × Höhe + 2·Rand), unskaliert
+pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
+    let pad = fig.pad.max(0);
+    let (w, h) = (fig.width as i32, fig.height as i32);
+    let pm = fig.pm.max(1);
+    let mut p = Painter { fig, out: Canvas::new(fig.width + pad as usize * 2, fig.height + pad as usize * 2), pad, flip: s.flip };
+    let frame_name = if fig.frames.contains_key(s.frame) { s.frame } else { "idle" };
+    let Some(frame) = fig.frames.get(frame_name) else { return p.out };
+    let moving_eye = frame.iter().any(|r| r.contains('E'));
+    let eye_bg = fig.flag_str("eyeBg").and_then(|v| v.chars().next());
+    let map: Option<HashMap<char, char>> = match (moving_eye, eye_bg) {
+        (true, Some(bg)) => Some(HashMap::from([('E', bg)])),
+        _ => None,
+    };
+    let body = fig.paint_frame(frame, s.flip, map.as_ref());
+    p.out.draw(&body, pad, pad);
+    let eye_dy = fig.eye_dy.get(frame_name).copied().unwrap_or(0);
+    if moving_eye {
+        let pattern = fig.eye.pattern.clone();
+        for pos in fig.eye.positions.clone() {
+            p.paint(&pattern, pos[0] + s.look.0, pos[1] + eye_dy + s.look.1, &[], None, false);
+        }
+    }
+    let doing = |a: &str| s.action == Some(a);
+    let (t, since) = (s.t, s.since);
+    if doing("look") {
+        if let Some((x, y)) = fig.anchor("lens") {
+            p.prop("LENS", x, y, &[]);
+        }
+    }
+    if doing("idea") {
+        if let Some((x, y)) = fig.anchor("idea") {
+            let lit = since > 700.0 || (since / 120.0).floor() as i64 % 2 == 1;
+            let map: &[(char, char)] = if lit { &[] } else { &[('i', 'j'), ('I', 'j')] };
+            p.prop("IDEA", x, y + js_round((t / 250.0).sin()) as i32, map);
+        }
+    }
+    if doing("mushroom") {
+        if let Some((x, y)) = fig.anchor("mushroom") {
+            p.prop("MUSHROOM", x, y, &[]);
+        }
+    }
+    if doing("coffee") {
+        if let Some((mx, my)) = fig.anchor("mug") {
+            let y = my - if frame_name == "sip" { 3 * pm } else { 0 };
+            let mug = fig.flag_list("mug");
+            let map: Vec<(char, char)> = match (mug.first().and_then(|m| m.chars().next()), mug.get(1).and_then(|m| m.chars().next())) {
+                (Some(a), Some(b)) => vec![('=', a), ('#', b)],
+                _ => vec![],
+            };
+            p.prop("MUG", mx, y, &map);
+            for i in 0..3 {
+                let k = (t / 380.0 + i as f64 * 1.4) % 4.2;
+                if k > 3.6 {
+                    continue;
+                }
+                let sx = mx + (2 + js_round((t / 500.0 + i as f64 * 2.0).sin() * 1.2) as i32 + i * 2) * pm;
+                p.prop("STEAM_", sx, y - (1 + (k * 1.5).floor() as i32) * pm, &[]);
+            }
+            if fig.flag("laptop") {
+                let (_, lh) = p.prop_size("LAPTOP_MINI");
+                p.prop("LAPTOP_MINI", w, h - lh + 1, &[]);
+            }
+        }
+    }
+    let mug = fig.anchor("mug").unwrap_or((-9, js_round(h as f64 * 0.45) as i32));
+    if doing("phone") {
+        let map: &[(char, char)] = if (t / 300.0).floor() as i64 % 3 != 0 { &[] } else { &[('c', 'a')] };
+        p.prop("PHONE", mug.0 + 3 * pm, mug.1 + pm, map);
+    }
+    if doing("selfie") {
+        let map: &[(char, char)] = if s.flash { &[('b', 'a'), ('c', 'a')] } else { &[] };
+        p.prop("PHONE", w - 2 * pm, -4 * pm, map);
+    }
+    if doing("newspaper") {
+        let (nw, _) = p.prop_size("NEWSPAPER");
+        let low = if since > 2600.0 && since < 3600.0 { 3 * pm } else { 0 };
+        p.prop("NEWSPAPER", js_round(w as f64 / 2.0 - nw as f64 / 2.0) as i32, js_round(h as f64 * 0.42) as i32 + low, &[]);
+    }
+    if let Some((rgb, a)) = s.tint {
+        // nur auf schon gemalte Punkte (source-atop)
+        for px in p.out.data.chunks_exact_mut(4) {
+            if px[3] == 0 {
+                continue;
+            }
+            for i in 0..3 {
+                px[i] = js_round(rgb[i] as f64 * a + px[i] as f64 * (1.0 - a)) as u8;
+            }
+        }
+    }
+    p.out
+}

@@ -24,7 +24,7 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       if (S.CHARACTERS[id].small) jobs.push({ id, farbe, size: 0.7 });
     }
   }
-  const out = await p.evaluate((jobs) => {
+  const out = await p.evaluate(([jobs, S_ORDER]) => {
     const props = {}; // Inhalt → Schlüssel (gleiche Teile nur einmal)
     const propKey = (rows, pal) => {
       const k = JSON.stringify([rows, pal || null]);
@@ -34,7 +34,18 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       return key;
     };
     const hash = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) { h ^= data[i]; h = Math.imul(h, 16777619) >>> 0; } return h; };
-    const figures = [], refs = {};
+    const figures = [], refs = {}, scenes = {};
+    // Szenen (Pose + Zubehör der Leerlauf-Aktionen) ohne Tageszeit, Feiertage und Wetter
+    window.duckConfig.hour = 12;
+    extras = { weihnachten: false, ostern: false, halloween: false, winterschnee: false, silvester: false, saison: false, laterne: false, outfits: false, geburtstag: false };
+    weather = null;
+    cursor.x = -1;
+    const SCENES = [
+      ['idle', null, 0], ['look', 'look', 300], ['idea-aus', 'idea', 130], ['idea', 'idea', 900], ['mushroom', 'mushroom', 1600],
+      ['coffee', 'coffee', 200], ['coffee-sip', 'coffee', 1900], ['phone', 'phone', 400], ['newspaper', 'newspaper', 900],
+      ['newspaper-tief', 'newspaper', 3000], ['selfie', 'selfie', 100], ['wave', 'wave', 230], ['sleep', 'sleep', 0], ['dizzy', 'dizzy', 50],
+    ];
+    const T = 100000;
     for (const job of jobs) {
       CONFIG.farbe = job.farbe;
       SIZE = job.size;
@@ -45,16 +56,34 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       for (const [k, v] of Object.entries(CHAR)) if (['boolean', 'number', 'string'].includes(typeof v) || (Array.isArray(v) && v.every((x) => typeof x !== 'object'))) flags[k] = v;
       const propsOf = {};
       for (const [name, rows] of Object.entries(CHAR.props)) if (Array.isArray(rows) && typeof rows[0] === 'string') propsOf[name] = propKey(rows, PROP_PAL_OF.get(rows));
+      propsOf.HEART_ = propKey(DuckSprites.HEART, null); // Herz-Effekt
+      propsOf.STEAM_ = propKey(upscale(lit(['&'])), null); // Kaffeedampf (ohne Licht und Schatten)
       figures.push({ key, id: job.id, farbe: job.farbe, small: Boolean(CHAR.isSmall), width: WIDTH, height: HEIGHT, scale: CHAR.scale, pm: PM, pad: PAD,
-        palette: PALETTE, propPalette: PROP_PALETTE, frames: FRAMES, eye: EYE, anchors: ANCHORS, flags, props: propsOf });
+        palette: PALETTE, propPalette: PROP_PALETTE, frames: FRAMES, eyeDy: Object.fromEntries(Object.entries(FRAMES).filter(([, f]) => f.eyeDy).map(([k, f]) => [k, f.eyeDy])), eye: EYE, anchors: ANCHORS, flags, props: propsOf });
+      // Szenen: was paintFigure ins Figurbild malt (Pose, Augen, Zubehör)
+      if (!['gold', 'mitternacht'].includes(job.farbe) || CHAR.sorte) {
+        for (const [name, action, since] of SCENES) for (const flip of [false, true]) {
+          duck.dir = flip ? -1 : 1;
+          duck.state = action === 'sleep' ? 'sleep' : 'idle';
+          duck.action = action === 'sleep' ? null : action;
+          duck.actionUntil = action && action !== 'sleep' ? T + ACTIONS[action].ms - since : 0;
+          duck.onGround = true; duck.dragging = false; duck.sliding = false; duck.walkTo = null;
+          duck.blinkUntil = 0; duck.happyUntil = 0; duck.beakUntil = 0; duck.frameT = 2; duck.lastKeyAt = -Infinity;
+          lastActivity = now();
+          paintFigure(T);
+          if (isFlipped() !== flip) continue; // Figur schaut immer nach vorn
+          refs[`${key}|@${name}|${flip ? 'f' : 'n'}`] = [sprite.width, sprite.height, hash(sctx.getImageData(0, 0, sprite.width, sprite.height).data)];
+        }
+      }
       // Prüfsummen: jede Pose, normal und gespiegelt
       for (const [name, frame] of Object.entries(FRAMES)) for (const flip of [false, true]) {
         const c = cachedFrame(frame, flip, null);
         refs[`${key}|${name}|${flip ? 'f' : 'n'}`] = [c.width, c.height, hash(c.getContext('2d').getImageData(0, 0, c.width, c.height).data)];
       }
     }
-    return { figures, props, refs };
-  }, jobs);
+    const catalog = S_ORDER.map((id) => ({ id, name: DuckSprites.CHARACTERS[id].name, sorten: (DuckSprites.CHARACTERS[id].sorten || null) }));
+    return { figures, props, refs, catalog };
+  }, [jobs, S.ORDER]);
   await b.close();
   // figures.bin: „BUDDYFIG1“, Anzahl, dann je Figur Schlüssel, Länge und ein mit Deflate gepacktes JSON (Figur samt ihren
   // Teilen). Die Rust-Version entpackt beim Start nur die gewählte Figur.
@@ -69,6 +98,10 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
   }
   fs.writeFileSync(path.join(dir, 'figures.bin'), Buffer.concat(parts));
   fs.writeFileSync(path.join(dir, 'refs.json'), JSON.stringify(out.refs));
+  // Figuren und Farben fürs Menü (Reihenfolge wie in der App)
+  const LABELS = { original: 'Original', blau: 'Blau', gruen: 'Grün', lila: 'Lila', rosa: 'Rosa', gold: 'Gold', mitternacht: 'Mitternacht' };
+  const catalog = out.catalog.map((c) => ({ id: c.id, name: c.name, farben: (c.sorten || COLORS.map(([k]) => [k, LABELS[k]])).map(([k, l]) => [k, l || LABELS[k] || k]) }));
+  fs.writeFileSync(path.join(dir, 'catalog.json'), JSON.stringify(catalog, null, 1));
   for (const old of ['figures.json']) fs.rmSync(path.join(dir, old), { force: true });
   console.log(`${out.figures.length} Figuren, ${Object.keys(out.props).length} Teile, ${Object.keys(out.refs).length} Posen`);
 })();

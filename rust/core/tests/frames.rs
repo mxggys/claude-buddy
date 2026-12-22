@@ -21,6 +21,6 @@ fn alle_posen_wie_in_electron() {
             }
         }
     }
-    assert_eq!(checked, refs.len(), "nicht alle Posen geprüft");
+    assert_eq!(checked, refs.keys().filter(|k| !k.contains("|@")).count(), "nicht alle Posen geprüft");
     assert!(wrong.is_empty(), "{} von {checked} Posen anders, z. B. {:?}", wrong.len(), &wrong[..wrong.len().min(5)]);
 }

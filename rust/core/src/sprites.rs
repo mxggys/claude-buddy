@@ -38,6 +38,9 @@ pub struct Figure {
     pub palette: HashMap<String, String>,
     pub prop_palette: HashMap<String, String>,
     pub frames: HashMap<String, Vec<String>>,
+    /// Posen, bei denen die Augen tiefer sitzen (z. B. geduckt)
+    #[serde(default)]
+    pub eye_dy: HashMap<String, i32>,
     pub eye: Eye,
     pub anchors: HashMap<String, serde_json::Value>,
     pub flags: HashMap<String, serde_json::Value>,
@@ -100,36 +103,20 @@ impl Figure {
 }
 
 impl Figure {
-    /// Pose mit Rand (PAD) und beweglichen Augen, wie `paintFigure` ohne Zubehör: Grundlage für die Vorschau.
-    /// `look` verschiebt die Pupillen (−1…1 Bildpunkte je Achse).
-    pub fn compose(&self, frame_name: &str, flip: bool, look: (i32, i32)) -> Canvas {
-        let pad = self.pad.max(0) as usize;
-        let mut out = Canvas::new(self.width + pad * 2, self.height + pad * 2);
-        let Some(frame) = self.frames.get(frame_name).or_else(|| self.frames.get("idle")) else { return out };
-        let moving_eye = frame.iter().any(|r| r.contains('E'));
-        let eye_bg = self.flags.get("eyeBg").and_then(|v| v.as_str()).and_then(|s| s.chars().next());
-        let map: Option<HashMap<char, char>> = match (moving_eye, eye_bg) {
-            (true, Some(bg)) => Some(HashMap::from([('E', bg)])),
-            _ => None,
-        };
-        let body = self.paint_frame(frame, flip, map.as_ref());
-        out.draw(&body, pad as i32, pad as i32);
-        if moving_eye {
-            let dy = self.flags.get("eyeDy").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            for p in &self.eye.positions {
-                let (col, row) = (p[0] + look.0, p[1] + look.1 + dy);
-                for (r, line) in self.eye.pattern.iter().enumerate() {
-                    for (c, ch) in line.chars().enumerate() {
-                        let mut buf = [0u8; 4];
-                        let Some(rgb) = self.prop_palette.get(ch.encode_utf8(&mut buf) as &str).and_then(|c| hex(c)) else { continue };
-                        let x = col + c as i32;
-                        let x = if flip { self.width as i32 - 1 - x } else { x };
-                        out.set(pad as i32 + x, pad as i32 + row + r as i32, rgb);
-                    }
-                }
-            }
-        }
-        out
+    /// Ankerpunkt (Spalte, Zeile) für Zubehör
+    pub fn anchor(&self, name: &str) -> Option<(i32, i32)> {
+        let v = self.anchors.get(name)?.as_array()?;
+        Some((v.first()?.as_f64()? as i32, v.get(1)?.as_f64()? as i32))
+    }
+    pub fn flag(&self, name: &str) -> bool {
+        self.flags.get(name).is_some_and(|v| v.as_bool().unwrap_or(false))
+    }
+    pub fn flag_str(&self, name: &str) -> Option<&str> {
+        self.flags.get(name).and_then(|v| v.as_str())
+    }
+    /// Liste aus den Eigenschaften der Figur (z. B. `idleActions`)
+    pub fn flag_list(&self, name: &str) -> Vec<String> {
+        self.flags.get(name).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
     }
 }
 
