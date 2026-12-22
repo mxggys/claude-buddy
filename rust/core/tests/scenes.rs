@@ -32,7 +32,7 @@ fn szenen_wie_in_electron() {
             "dizzy" => ("dizzy1", Some("dizzy"), 50.0, (0, 0)),
             _ => panic!("unbekannte Szene {name}"),
         };
-        let s = Scene { frame, flip: parts[2] == "f", look, action, since, t, tint: None, flash: false, fx: false, drops: Vec::new(), tab: false };
+        let s = Scene { look, action, since, t, fx: false, ..Scene::plain(frame, parts[2] == "f") };
         let c = paint_figure(fig, &s);
         checked += 1;
         if (c.width, c.height, c.hash()) != *r {

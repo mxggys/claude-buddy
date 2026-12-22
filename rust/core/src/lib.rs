@@ -9,3 +9,4 @@ pub mod scene;
 pub mod screen;
 pub mod settings;
 pub mod sprites;
+pub mod stats;

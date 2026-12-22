@@ -108,3 +108,56 @@ fn alle_figuren_eine_stunde_im_zeitraffer() {
     }
     assert!(actions.len() > 15, "zu wenige Aktionen: {actions:?}");
 }
+
+#[test]
+fn tippt_mit_und_stapelt_dosen() {
+    let mut p = pet("claude:original", Lively::Normal);
+    let mut t = 2000.0;
+    while t < 4000.0 {
+        p.update(1.0 / 60.0, t);
+        t += 1000.0 / 60.0;
+    }
+    // ruhig tippen: 3 Tasten pro Sekunde
+    for _ in 0..40 {
+        p.on_key(t, 1);
+        p.update(1.0 / 60.0, t);
+        t += 333.0;
+    }
+    assert!(p.is_typing(t - 300.0));
+    let (scene, frame) = p.scene(t - 300.0);
+    assert!(scene.typing.is_some());
+    assert!(frame.starts_with("tap") || frame.starts_with("type"), "Pose {frame}");
+    let screen = Screen::new(1.0, 1.0);
+    // nach der Pause wieder da: Freude und Sprechblase
+    t += 25.0 * 60000.0;
+    p.on_key(t, 1);
+    let label = screen.label(&p, t + 10.0).expect("Sprechblase");
+    assert_eq!(label.text, "👋");
+    assert!(label.symbol);
+
+    // Dose: alle 300 Tasten eine leer
+    let mut d = pet("orangi:original", Lively::Ruhig);
+    for i in 0..650 {
+        d.on_key(10000.0 + i as f64 * 400.0, 5);
+    }
+    assert_eq!(d.stack_now(5), 2);
+    assert_eq!(d.stack_now(6), 0);
+    let (scene, _) = d.scene(10000.0 + 649.0 * 400.0);
+    assert_eq!(scene.stack, 2);
+}
+
+#[test]
+fn programme_und_ruhe() {
+    let mut p = pet("claude:original", Lively::Lebhaft);
+    p.set_app(Some("meeting"), false, 1000.0);
+    assert!(p.calm_now());
+    p.say("Pause? ☕", 3000.0, false, 1100.0);
+    assert!(p.label_now(1200.0).is_none(), "im Meeting still");
+    p.set_app(Some("code"), false, 2000.0);
+    assert!(!p.calm_now());
+    p.say("Pause? ☕", 3000.0, false, 2100.0);
+    assert_eq!(p.label_now(2200.0).unwrap().0, "☕");
+    p.day.symbols = false;
+    p.say("Pause? ☕", 3000.0, false, 2300.0);
+    assert_eq!(p.label_now(2400.0).unwrap().0, "Pause? ☕");
+}

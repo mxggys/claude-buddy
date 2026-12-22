@@ -24,6 +24,7 @@ dependencies = [
  "buddy-core",
  "serde_json",
  "windows",
+ "windows-numerics",
 ]
 
 [[package]]

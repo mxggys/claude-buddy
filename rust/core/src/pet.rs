@@ -3,6 +3,10 @@
 //! Streicheln, Erschrecken, Schwindel, Effekte. Gerechnet wird wie in Electron in DIP (Bildschirmpunkte bei 100 %),
 //! Zeiten in Millisekunden.
 
+mod alltag;
+
+pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
+
 use crate::scene::{Scene, js_round};
 use crate::sprites::Figure;
 
@@ -112,6 +116,7 @@ pub enum Kind {
     Drop,
     Steam,
     Fizz,
+    Tap,
 }
 
 #[derive(Clone, Debug)]
@@ -247,6 +252,8 @@ pub struct Pet {
     next_drop: f64,
     tab_until: f64,
     steam_acc: f64,
+    /// Alltag: Tippen, Programme, Sprechblasen
+    pub day: alltag::Alltag,
 }
 
 impl Pet {
@@ -320,6 +327,7 @@ impl Pet {
             next_drop: 0.0,
             tab_until: 0.0,
             steam_acc: 0.0,
+            day: alltag::Alltag::default(),
         };
         pet.apply_size(pet.opt.size);
         if !pet.opt.gravity && pet.rest_bottom.is_none() {
@@ -493,7 +501,7 @@ impl Pet {
             self.spawn(Kind::Heart, x, y);
         }
     }
-    fn sparkle(&mut self, n: usize) {
+    pub fn sparkle(&mut self, n: usize) {
         for _ in 0..n {
             let (x, y) = (self.x + self.rand(0.0, self.dw), self.y + self.rand(0.0, self.dh * 0.4));
             self.spawn(Kind::Star, x, y);
@@ -837,6 +845,11 @@ impl Pet {
         if self.state == State::Sleep {
             return alt(1300.0, "sleep2", "sleep");
         }
+        if self.is_typing(t) {
+            if let Some(f) = self.typing_frame() {
+                return f;
+            }
+        }
         if self.walk_to.is_some() {
             return alt(200.0, "step1", "step2");
         }
@@ -856,9 +869,19 @@ impl Pet {
         if self.frame_t % 3.4 < 1.5 { "breathe" } else { base }
     }
 
+    /// Tipp-Pose (Flügel oben/unten); die Namen kommen aus der Figur
+    fn typing_frame(&self) -> Option<&'static str> {
+        let frames = self.fig.flag_list("typingFrames");
+        let name = frames.get(self.day.wing_down as usize)?;
+        TYPING_FRAMES.iter().find(|f| **f == name.as_str()).copied()
+    }
+
     /// Pupillen Richtung Mauszeiger (−1…1), mit kurzer Verzögerung
     pub fn look_offset(&mut self, t: f64, flip: bool) -> (i32, i32) {
         let alt = |ms: f64| if (t / ms).floor() as i64 % 2 == 1 { 1 } else { -1 };
+        if self.is_typing(t) {
+            return (if self.front() { 0 } else { 1 }, 1);
+        }
         if self.hard_save() {
             return (0, 0);
         }
@@ -932,8 +955,26 @@ impl Pet {
         let since = action.and_then(action_ms).map_or(0.0, |ms| t - (self.action_until - ms));
         let tint = if self.hard_save() { None } else { daylight_tint(self.hour) };
         let drops = self.drops.iter().map(|d| (d.0, d.1)).collect();
-        let scene =
-            Scene { frame, flip, look, action, since, t, tint, flash: self.flash_until > t, fx: !self.hard_save(), drops, tab: t < self.tab_until };
+        let typing = self.is_typing(t).then_some((self.day.wing_down, if self.day.pressed_until > t { self.day.pressed_key } else { None }));
+        let app = if self.day.app_reactions && self.state != State::Sleep && !self.hard_save() { self.day.app } else { None };
+        let sweat = (self.day.sweat_until > t).then(|| 1.0 - (self.day.sweat_until - t) / 2200.0);
+        let stack = self.stack_now(self.day.stack_day);
+        let scene = Scene {
+            look,
+            action,
+            since,
+            t,
+            tint,
+            flash: self.flash_until > t,
+            fx: !self.hard_save(),
+            drops,
+            tab: t < self.tab_until,
+            typing,
+            app,
+            sweat,
+            stack,
+            ..Scene::plain(frame, flip)
+        };
         (scene, frame)
     }
 
@@ -963,8 +1004,11 @@ impl Pet {
     }
 
     fn can_tilt(&self, t: f64) -> f64 {
-        if !self.fig.flag("fizzy") || self.fig.pm <= 1 || self.dragging || !self.on_ground || !self.acting(t) {
+        if !self.fig.flag("fizzy") || self.fig.pm <= 1 || self.dragging || !self.on_ground {
             return 0.0;
+        }
+        if !self.acting(t) {
+            return if self.day.pressed_until > t { if self.day.wing_down { 0.025 } else { -0.025 } } else { 0.0 };
         }
         CAN_SWAY.iter().find(|(n, _, _)| Some(*n) == self.action).map_or(0.0, |(_, amp, ms)| (t / ms * std::f64::consts::PI).sin() * amp)
     }
@@ -1018,6 +1062,7 @@ impl Pet {
         if self.dragging {
             return;
         }
+        self.update_app_life(t);
         self.update_walk(dt, t);
         let k = self.opt.size.max(0.6);
         if self.acting(t) && self.on_ground {
@@ -1055,7 +1100,12 @@ impl Pet {
             return;
         }
         self.y = self.ground_y();
+        self.update_focus_typing(dt, t);
         self.update_ambient(dt, t);
+        self.update_fizz(dt, t);
+        if self.is_typing(t) {
+            return;
+        }
         if self.state == State::Sleep && !self.front() && self.chance() < dt / 25.0 {
             self.turn_to(-self.dir, t);
         }
@@ -1193,7 +1243,7 @@ impl Pet {
             self.stop_walk();
             return;
         }
-        if self.priority_acting(t) {
+        if self.is_typing(t) || self.priority_acting(t) {
             return;
         }
         let d = to - self.x;
@@ -1250,6 +1300,9 @@ impl Pet {
             Lively::Lebhaft => self.rand(2500.0, 5500.0),
             Lively::Normal => self.rand(4000.0, 8000.0),
         };
+        if self.calm_now() {
+            return;
+        }
         let mut list = self.fig.flag_list("idleActions");
         if list.is_empty() {
             list = DUCK_ACTIONS.iter().map(|s| s.to_string()).collect();
@@ -1318,6 +1371,7 @@ impl Pet {
                         p.life = 0.0;
                     }
                 }
+                Kind::Tap => p.vy += 400.0 * dt,
                 Kind::Bang | Kind::Steam | Kind::Fizz => {}
             }
             p.life -= dt
@@ -1330,6 +1384,7 @@ impl Pet {
                     Kind::Drop => 0.3,
                     Kind::Steam => 0.7,
                     Kind::Fizz => 2.4,
+                    Kind::Tap => 2.2,
                 };
         }
         self.particles.retain(|p| p.life > 0.0);
@@ -1344,6 +1399,8 @@ impl Pet {
             || self.particles.iter().any(|p| !matches!(p.kind, Kind::Steam | Kind::Fizz | Kind::Drop))
             || self.acting(t)
             || self.happy_until > t
+            || self.is_typing(t)
+            || self.day.label.until > t
             || self.beak_until > t
             || t - self.squash.start < self.squash.ms
             || (self.hover_since > 0.0 && t - self.hover_since < 1200.0);
@@ -1617,6 +1674,16 @@ impl Pet {
         self.home_x = js_round(self.x);
         self.save_home = Some((self.home_x, None));
         self.wake(t, -1);
+    }
+}
+
+/// Tipp-Posen, die Figuren haben können
+const TYPING_FRAMES: &[&str] = &["tapL", "tapR", "type1", "type2", "typeL", "typeR", "tap1", "tap2"];
+
+impl Pet {
+    /// Fokus-Timer in der Arbeitsphase (kommt mit dem Fokus-Timer)
+    pub fn focus_work(&self) -> bool {
+        false
     }
 }
 

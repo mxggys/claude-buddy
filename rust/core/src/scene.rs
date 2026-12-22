@@ -25,6 +25,37 @@ pub struct Scene<'a> {
     /// Dosen: Kondenstropfen (Spalte, Zeile) und hochstehende Lasche
     pub drops: Vec<(i32, f64)>,
     pub tab: bool,
+    /// tippt gerade: Flügel unten, gedrückte Taste (Spalte, Zeile auf der Mini-Tastatur)
+    pub typing: Option<(bool, Option<(i32, i32)>)>,
+    /// Programm im Vordergrund (code, office, video, spiel, musik, chat …)
+    pub app: Option<&'a str>,
+    /// Schweißtropfen: Fortschritt 0…1
+    pub sweat: Option<f64>,
+    /// Dosenturm: leere Dosen neben der Figur
+    pub stack: u32,
+}
+
+impl Scene<'_> {
+    /// Szene nur mit Pose (alles andere aus)
+    pub fn plain(frame: &str, flip: bool) -> Scene<'_> {
+        Scene {
+            frame,
+            flip,
+            look: (0, 0),
+            action: None,
+            since: 0.0,
+            t: 0.0,
+            tint: None,
+            flash: false,
+            fx: true,
+            drops: Vec::new(),
+            tab: false,
+            typing: None,
+            app: None,
+            sweat: None,
+            stack: 0,
+        }
+    }
 }
 
 /// `Math.round` aus JavaScript (bei .5 aufrunden)
@@ -150,11 +181,40 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     p.out.draw(&body, pad, pad);
     can_fx(&mut p, s);
     color_fx(&mut p, s, frame);
+    can_stack(&mut p, s);
     let eye_dy = fig.eye_dy.get(frame_name).copied().unwrap_or(0);
     if moving_eye {
         let pattern = fig.eye.pattern.clone();
         for pos in fig.eye.positions.clone() {
             p.paint(&pattern, pos[0] + s.look.0, pos[1] + eye_dy + s.look.1, &[], None, false);
+        }
+    }
+    if let Some((wing_down, pressed)) = s.typing {
+        let laptop = fig.props.get("LAPTOP").map(|l| (l.rows[0].len() as i32, l.rows.len() as i32));
+        match (fig.flag("laptop"), fig.anchor("laptop"), laptop) {
+            (true, Some((lx, ly)), Some((lw, lh))) => {
+                // Laptop vor ihm: beim Tastendruck blinkt die Leuchte
+                p.prop("LAPTOP", lx, ly, &[]);
+                if pressed.is_some() {
+                    let lit = fig.up(&["i"]);
+                    p.paint(&lit, lx + lw - 4 * pm, ly + lh - 2 * pm, &[], None, false);
+                }
+            }
+            _ => {
+                if let (Some((kx, ky)), Some(kb)) = (fig.anchor("keyboard"), fig.props.get("KEYBOARD_")) {
+                    let kb = crate::sprites::smooth_scale(&kb.rows, pm as usize);
+                    p.paint(&kb, kx, ky, &[], None, false);
+                    if let Some((kc, kr)) = pressed {
+                        let lit = fig.up(&["I"]);
+                        p.paint(&lit, kx + kc * pm, ky + kr * pm, &[], None, false);
+                    }
+                }
+                if let (Some(up), Some(down), Some(wing)) = (fig.anchor("wingUp"), fig.anchor("wingDown"), fig.props.get("WING_")) {
+                    let (x, y) = if wing_down { down } else { up };
+                    let rows = wing.rows.clone();
+                    p.paint(&rows, x, y, &[], None, false);
+                }
+            }
         }
     }
     let doing = |a: &str| s.action == Some(a);
@@ -212,6 +272,11 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         let (nw, _) = p.prop_size("NEWSPAPER");
         let low = if since > 2600.0 && since < 3600.0 { 3 * pm } else { 0 };
         p.prop("NEWSPAPER", js_round(w as f64 / 2.0 - nw as f64 / 2.0) as i32, js_round(h as f64 * 0.42) as i32 + low, &[]);
+    }
+    app_props(&mut p, s, frame_name, eye_dy);
+    if let (Some(k), Some((hx, hy))) = (s.sweat, fig.anchor("hat")) {
+        let rows = fig.up(&[".b.", "bab", "bbb", ".b."]);
+        p.paint(&rows, hx + 6 * pm, hy + js_round(k * 4.0 * pm as f64) as i32, &[], None, false);
     }
     if let Some((rgb, a)) = s.tint {
         // nur auf schon gemalte Punkte (source-atop): Deckkraft bleibt
@@ -288,6 +353,106 @@ fn color_fx(p: &mut Painter, s: &Scene, frame: &[String]) {
                 p.out.fill(px, py, 1, 1, [235, 240, 255], alpha * 0.9);
             }
             break;
+        }
+    }
+}
+
+/// Dosenturm: alle 300 Tasten eine leere Dose mehr neben der Figur (wie `drawCanStack`)
+fn can_stack(p: &mut Painter, s: &Scene) {
+    let fig = p.fig;
+    if !fig.flag("fizzy") || fig.pm <= 1 || s.stack == 0 {
+        return;
+    }
+    let name = if fig.id == "orangi" { "STACKCAN_O" } else { "STACKCAN_M" };
+    let (w, h) = p.prop_size(name);
+    for i in 0..s.stack.min(6) as i32 {
+        let (col, row) = (i % 2, i / 2);
+        p.prop(name, -3 - (2 - col) * w, fig.height as i32 - (row + 1) * h + 1, &[]);
+    }
+}
+
+/// Programm im Vordergrund: Brille beim Coden / im Büro, Popcorn, Controller, Stift, Noten, Chat-Blase
+fn app_props(p: &mut Painter, s: &Scene, frame: &str, eye_dy: i32) {
+    let Some(app) = s.app else { return };
+    if !s.fx {
+        return;
+    }
+    let fig = p.fig;
+    let _ = frame;
+    let pm = fig.pm.max(1);
+    if app == "code" || app == "office" {
+        specs(p, s.flip, eye_dy, if app == "code" { [0x22, 0x24, 0x2c] } else { [0xb8, 0x86, 0x2a] });
+    }
+    let mug = fig.anchor("mug").unwrap_or((-9, js_round(fig.height as f64 * 0.45) as i32));
+    if s.action.is_none() {
+        if app == "video" && fig.props.contains_key("POPCORN") {
+            p.prop("POPCORN", mug.0 + pm, mug.1 + 2 * pm, &[]);
+        }
+        if app == "spiel" && fig.props.contains_key("CONTROLLER") {
+            p.prop("CONTROLLER", mug.0, mug.1 + 3 * pm, &[]);
+        }
+        if app == "office" {
+            let rows = fig.up(&["....b", "...j.", "..j..", ".j...", "k...."]);
+            p.paint(&rows, mug.0 + 3 * pm, mug.1 + pm, &[], None, false);
+        }
+    }
+    if let Some((ix, iy)) = fig.anchor("idea") {
+        if app == "musik" {
+            let note = fig.up(&["..kk", "..k.", "..k.", "kkk.", "kk.."]);
+            for i in 0..2 {
+                let k = (s.t / 2200.0 + i as f64 * 0.5) % 1.0;
+                let x = ix + if i == 1 { 7 } else { -5 } * pm + js_round((k * 6.0).sin() * pm as f64) as i32;
+                p.paint(&note, x, iy + js_round((1.0 - k) * 6.0 * pm as f64) as i32, &[], None, false);
+            }
+        }
+        if app == "chat" && s.typing.is_some() {
+            let rows = fig.up(&[".aaaaaaa.", "aakakakaa", ".aaaaaaa.", "..aa....."]);
+            p.paint(&rows, ix - 2 * pm, iy + 2 * pm, &[], None, false);
+        }
+    }
+}
+
+/// Brille über den Augen (wie `drawSpecs`): Glas, Rahmen, Glanz, Steg
+fn specs(p: &mut Painter, flip: bool, eye_dy: i32, rim: [u8; 3]) {
+    let fig = p.fig;
+    let ew = fig.eye.pattern.first().map_or(0, |r| r.len()) as i32;
+    let eh = fig.eye.pattern.len() as i32;
+    let xs: Vec<i32> = fig.eye.positions.iter().map(|q| q[0]).collect();
+    let Some(first) = fig.eye.positions.first() else { return };
+    let y0 = first[1] + eye_dy - 1;
+    let pm = fig.pm.max(1) as f64;
+    let th = js_round(pm / 2.0).max(1.0) as i32;
+    let gap = th;
+    let (pad, w) = (p.pad, fig.width as i32);
+    let mut put = |x: i32, y: i32, c: [u8; 3], a: f64| p.out.blend(pad + if flip { w - 1 - x } else { x }, pad + y, c, a);
+    let (top, bot) = (y0 + 1 - gap - th, y0 + eh + gap);
+    for &ex in &xs {
+        let (l, r) = (ex - gap - th, ex + ew + gap);
+        for y in top + th..bot + 1 {
+            for x in l + th..r {
+                put(x, y, [200, 230, 255], 0.22);
+            }
+        }
+        for x in l..r + th {
+            for k in 0..th {
+                put(x, top + k, rim, 1.0);
+                put(x, bot + k, rim, 1.0);
+            }
+        }
+        for y in top..bot + th {
+            for k in 0..th {
+                put(l + k, y, rim, 1.0);
+                put(r + k, y, rim, 1.0);
+            }
+        }
+        put(l + th, top + th, [255, 255, 255], 0.8);
+    }
+    let (Some(&mn), Some(&mx)) = (xs.iter().min(), xs.iter().max()) else { return };
+    let (a, b) = (mn + ew + gap + th, mx - gap - th - 1);
+    let mid = top + js_round((bot - top) as f64 / 2.0) as i32;
+    for x in a..=b {
+        for k in 0..th {
+            put(x, mid + k, rim, 1.0);
         }
     }
 }

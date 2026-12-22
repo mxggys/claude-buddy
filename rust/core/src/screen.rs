@@ -281,6 +281,7 @@ impl Screen {
                     self.rect(x, y + q * 6.0, q, q, [0xd4, 0x47, 0x1c], alpha);
                 }
                 Kind::Drop => self.rect(js_round(p.x), js_round(p.y), px, px + 1.0, [0x8f, 0xd0, 0xff], alpha),
+                Kind::Tap => self.rect(js_round(p.x), js_round(p.y), px + 1.0, px + 1.0, [0xff, 0xe2, 0x8a], alpha),
                 Kind::Fizz => {
                     let q = js_round(px * 0.8).max(2.0);
                     self.rect(js_round(p.x), js_round(p.y), q, q, [255, 255, 255], 0.9 * alpha);
@@ -345,4 +346,41 @@ fn nearest(c: [u8; 4], colors: &[[u8; 3]]) -> [u8; 3] {
         }
     }
     best
+}
+
+/// Sprechblase bzw. Namensschild zum Zeichnen (Text misst und zeichnet das Programm mit DirectWrite)
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabelBox {
+    pub text: String,
+    /// runde helle Blase mit Zeichen; sonst dunkles Schild mit Text
+    pub symbol: bool,
+    /// Mitte in Fenster-Pixeln
+    pub cx: f64,
+    pub cy: f64,
+    /// Schriftgröße und Höhe in Pixeln
+    pub font: f64,
+    pub height: f64,
+    pub alpha: f64,
+    pub pop: f64,
+}
+
+impl Screen {
+    pub fn label(&self, pet: &Pet, t: f64) -> Option<LabelBox> {
+        let (text, symbol, at) = pet.label_now(t)?;
+        let size = pet.opt.size;
+        if symbol {
+            let k = ((t - at) / 160.0).min(1.0);
+            let pop = if k < 1.0 { 0.6 + 0.5 * (k * std::f64::consts::FRAC_PI_2).sin() } else { 1.0 };
+            let alpha = ((pet.day.label.until - t) / 250.0).clamp(0.0, 1.0);
+            let fs = js_round(16.0 * (size + 0.3).min(1.6)).max(12.0);
+            let h = fs * 1.8;
+            let (cx, cy) = self.px(js_round(pet.x + pet.dw / 2.0 + pet.dw * 0.18), js_round(pet.y - h / 2.0 - 6.0 * size.max(0.6)));
+            return Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha, pop });
+        }
+        let fs = js_round(11.0 * (size + 0.3).min(1.5)).max(9.0);
+        let h = js_round(fs * 1.6);
+        let y = js_round(pet.y - h - 6.0 * size.max(0.6));
+        let (cx, cy) = self.px(pet.x + pet.dw / 2.0, y + h / 2.0);
+        Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0 })
+    }
 }

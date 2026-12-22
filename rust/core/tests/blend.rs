@@ -25,6 +25,10 @@ fn b64(s: &str) -> Vec<u8> {
     out
 }
 
+fn leak(s: &str) -> &'static str {
+    Box::leak(s.to_string().into_boxed_str())
+}
+
 #[test]
 fn mischfarben_wie_in_electron() {
     let packed = include_bytes!("../../sprites/refs-blend.bin");
@@ -35,19 +39,8 @@ fn mischfarben_wie_in_electron() {
     for (k, (w, h, data)) in &refs {
         let (key, name) = k.split_once('|').unwrap();
         let fig = Figure::load(key).unwrap();
-        let mut s = Scene {
-            frame: "idle",
-            flip: false,
-            look: (0, 0),
-            action: None,
-            since: 0.0,
-            t: t0,
-            tint: None,
-            flash: false,
-            fx: true,
-            drops: Vec::new(),
-            tab: false,
-        };
+        let fig = &fig;
+        let mut s = Scene { t: t0, ..Scene::plain("idle", false) };
         match name {
             "abend" => s.tint = daylight_tint(19.5),
             "nacht" => s.tint = daylight_tint(23.5),
@@ -57,9 +50,24 @@ fn mischfarben_wie_in_electron() {
                 s.tab = true;
             }
             g if g.starts_with("glitzer") => s.t = t0 + g[7..].parse::<f64>().unwrap(),
+            "schweiss" => s.sweat = Some(0.5),
+            n if n.starts_with("dosenturm:") => s.stack = n[10..].parse().unwrap(),
+            n if n.starts_with("tippen:") || n == "app:chat:tippen" => {
+                let parts: Vec<&str> = n.split(':').collect();
+                let wing = parts.get(1) == Some(&"1");
+                let pressed = parts.get(2).and_then(|k| k.split_once(',')).map(|(c, r)| (c.parse().unwrap(), r.parse().unwrap()));
+                let frames = fig.flag_list("typingFrames");
+                s.frame = frames.get(wing as usize).map(|f| leak(f)).unwrap_or("idle");
+                s.look = (if fig.flag("front") { 0 } else { 1 }, 1);
+                s.typing = Some((wing, if n.starts_with("app") { None } else { pressed }));
+                if n.starts_with("app") {
+                    s.app = Some("chat");
+                }
+            }
+            n if n.starts_with("app:") => s.app = Some(leak(&n[4..])),
             _ => panic!("{name}"),
         }
-        let c = paint_figure(&fig, &s);
+        let c = paint_figure(fig, &s);
         let want = b64(data);
         assert_eq!((c.width, c.height), (*w, *h), "{k}");
         let diff = c.data.iter().zip(&want).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap_or(0);

@@ -15,21 +15,55 @@ pub const SMALL_BELOW: f64 = 0.85;
 pub struct Settings {
     path: PathBuf,
     pub data: Map<String, Value>,
+    /// im Speicher geänderte Schlüssel, die beim nächsten `flush` geschrieben werden
+    touched: std::collections::BTreeSet<String>,
 }
 
 impl Settings {
     pub fn load(path: &Path) -> Settings {
         let data =
             std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
-        Settings { path: path.to_path_buf(), data }
+        Settings { path: path.to_path_buf(), data, touched: Default::default() }
     }
 
     /// einen Wert setzen und sofort speichern; vorher frisch einlesen, damit nichts anderes verloren geht
     pub fn set(&mut self, key: &str, value: Value) {
-        let mut fresh = Settings::load(&self.path).data;
-        fresh.insert(key.to_string(), value.clone());
-        self.data = fresh;
+        self.set_later(key, value);
+        self.flush();
+    }
+
+    /// nur im Speicher ändern (z. B. Zähler bei jedem Tastendruck), gespeichert wird mit `flush`
+    pub fn set_later(&mut self, key: &str, value: Value) {
         self.data.insert(key.to_string(), value);
+        self.touched.insert(key.to_string());
+    }
+
+    /// Wert zum Ändern (legt ein leeres Objekt an, wenn es fehlt) und für `flush` vormerken
+    pub fn object_mut(&mut self, key: &str) -> &mut Map<String, Value> {
+        self.touched.insert(key.to_string());
+        let v = self.data.entry(key.to_string()).or_insert_with(|| Value::Object(Map::new()));
+        if !v.is_object() {
+            *v = Value::Object(Map::new());
+        }
+        v.as_object_mut().expect("Objekt")
+    }
+
+    pub fn dirty(&self) -> bool {
+        !self.touched.is_empty()
+    }
+
+    /// geänderte Schlüssel in die frisch gelesene Datei übernehmen und speichern
+    pub fn flush(&mut self) {
+        if self.touched.is_empty() {
+            return;
+        }
+        let mut fresh = Settings::load(&self.path).data;
+        for k in std::mem::take(&mut self.touched) {
+            if let Some(v) = self.data.get(&k) {
+                fresh.insert(k, v.clone());
+            }
+        }
+        self.data = fresh;
         self.save();
     }
 
@@ -45,17 +79,17 @@ impl Settings {
         }
     }
 
-    fn str_or<'a>(&'a self, key: &str, or: &'a str) -> &'a str {
+    pub fn str_or<'a>(&'a self, key: &str, or: &'a str) -> &'a str {
         self.data.get(key).and_then(|v| v.as_str()).unwrap_or(or)
     }
     /// Schalter (fehlt = aus)
     pub fn flag(&self, key: &str) -> bool {
         self.bool_or(key, false)
     }
-    fn bool_or(&self, key: &str, or: bool) -> bool {
+    pub fn bool_or(&self, key: &str, or: bool) -> bool {
         self.data.get(key).and_then(|v| v.as_bool()).unwrap_or(or)
     }
-    fn num(&self, key: &str) -> Option<f64> {
+    pub fn num(&self, key: &str) -> Option<f64> {
         self.data.get(key).and_then(|v| v.as_f64())
     }
 

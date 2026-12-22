@@ -15,16 +15,20 @@ fn main() {
 }
 
 #[cfg(windows)]
+mod label;
+
+#[cfg(windows)]
 mod win {
     use std::cell::RefCell;
     use std::mem::size_of;
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     use buddy_core::canvas::Canvas;
-    use buddy_core::pet::{Lively, Pet};
+    use buddy_core::pet::{Lively, Pet, classify};
     use buddy_core::scene::{Scene, paint_figure};
     use buddy_core::screen::Screen;
     use buddy_core::settings::{SIZE_PRESETS, Settings, catalog, figure_for, lively_name};
+    use buddy_core::stats::{self, KeyEvent};
     use serde_json::json;
     use windows::Win32::Foundation::{COLORREF, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
     use windows::Win32::Graphics::Gdi::{
@@ -35,10 +39,10 @@ mod win {
     use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
     use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
-    use windows::Win32::System::SystemInformation::GetLocalTime;
+    use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
     use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
     use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, GetLastInputInfo, LASTINPUTINFO, ReleaseCapture, SetCapture, VK_CONTROL};
     use windows::Win32::UI::Shell::{
         NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, SHQueryUserNotificationState, Shell_NotifyIconW,
     };
@@ -50,6 +54,8 @@ mod win {
     const WATCH: usize = 4;
     const TRIM: usize = 3;
     const WM_TRAY: u32 = WM_APP + 1;
+    /// eine Taste wurde gedrückt (vom Tastatur-Hook; nur DASS, nie welche)
+    const WM_KEYHIT: u32 = WM_APP + 2;
     const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     const RUN_NAME: PCWSTR = w!("ClaudeBuddyRust");
 
@@ -96,6 +102,39 @@ mod win {
         surface: Option<Surface>,
         icon: HICON,
         taskbar_created: u32,
+        labels: Option<crate::label::Labels>,
+        /// Fenstertitel im Vordergrund (für Programm-Art und Wechsel) und letzte Zählung der PC-Zeit
+        fg_title: String,
+        pc_tick: f64,
+        full: bool,
+    }
+
+    // Tastatur-Hook: gedrückt gehaltene Tasten (Wiederholung) nur einmal zählen
+    thread_local! {
+        static HOOK_WINDOW: std::cell::Cell<HWND> = const { std::cell::Cell::new(HWND(std::ptr::null_mut())) };
+        static KEYS_DOWN: RefCell<[bool; 256]> = const { RefCell::new([false; 256]) };
+    }
+
+    unsafe extern "system" fn key_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if code == HC_ACTION as i32 {
+            let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+            let vk = (info.vkCode & 0xff) as usize;
+            let msg = wparam.0 as u32;
+            let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+            let fresh = KEYS_DOWN.with(|k| {
+                let mut k = k.borrow_mut();
+                let was = k[vk];
+                k[vk] = down;
+                down && !was
+            });
+            if fresh {
+                let w = HOOK_WINDOW.with(|h| h.get());
+                unsafe {
+                    let _ = PostMessageW(Some(w), WM_KEYHIT, WPARAM(0), LPARAM(0));
+                }
+            }
+        }
+        unsafe { CallNextHookEx(None, code, wparam, lparam) }
     }
 
     thread_local! { static APP: RefCell<Option<App>> = const { RefCell::new(None) }; }
@@ -110,6 +149,26 @@ mod win {
     fn local_day() -> i64 {
         let t = unsafe { GetLocalTime() };
         t.wYear as i64 * 400 + t.wMonth as i64 * 32 + t.wDay as i64
+    }
+    /// „2026-12-22“
+    fn day_key() -> String {
+        let t = unsafe { GetLocalTime() };
+        format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay)
+    }
+    /// Sekunden ohne Maus und Tastatur
+    fn idle_secs() -> f64 {
+        let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        unsafe {
+            if !GetLastInputInfo(&mut info).as_bool() {
+                return 0.0;
+            }
+            GetTickCount().wrapping_sub(info.dwTime) as f64 / 1000.0
+        }
+    }
+    fn window_title(w: HWND) -> String {
+        let mut buf = [0u16; 512];
+        let n = unsafe { GetWindowTextW(w, &mut buf) }.max(0) as usize;
+        String::from_utf16_lossy(&buf[..n])
     }
     fn settings_path() -> std::path::PathBuf {
         let base = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
@@ -192,6 +251,13 @@ mod win {
             let mut pet = Pet::new(settings.figure(), opt, aw, ah, settings.home_x(), bottom, t, seed);
             pet.hour = local_hour();
             pet.dnd_until = settings.dnd_until() - epoch_ms();
+            apply_day_settings(&mut pet, &settings);
+            if let Some(d) = settings.data.get("dosenturm") {
+                if d.get("day").and_then(|v| v.as_i64()) == Some(local_day()) {
+                    pet.day.stack_day = local_day();
+                    pet.day.stack_keys = d.get("keys").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                }
+            }
             let screen = Screen::new(pet.opt.size, dpr);
             let taskbar_created = RegisterWindowMessageW(w!("TaskbarCreated"));
             APP.with(|a| {
@@ -211,6 +277,10 @@ mod win {
                     surface: None,
                     icon: HICON::default(),
                     taskbar_created,
+                    labels: crate::label::Labels::new(),
+                    fg_title: String::new(),
+                    pc_tick: 0.0,
+                    full: false,
                 })
             });
             with(|app| {
@@ -223,13 +293,32 @@ mod win {
             SetTimer(Some(window), WATCH, 1_000, None);
             // nach dem Start einmal aufräumen: was nur beim Laden gebraucht wurde, gibt Windows wieder frei
             SetTimer(Some(window), TRIM, 5_000, None);
+            HOOK_WINDOW.with(|h| h.set(window));
+            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(key_hook), Some(instance.into()), 0).ok();
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
-            with(|app| app.remove_tray());
+            if let Some(h) = hook {
+                let _ = UnhookWindowsHookEx(h);
+            }
+            with(|app| {
+                app.save_stack();
+                app.settings.flush();
+                app.remove_tray();
+            });
         }
+    }
+
+    /// Alltags-Einstellungen (wie in der Electron-Version)
+    fn apply_day_settings(pet: &mut Pet, s: &Settings) {
+        pet.day.typing_on = s.bool_or("mittippen", true);
+        pet.day.app_reactions = s.bool_or("appReaktionen", true);
+        pet.day.pc_reactions = s.bool_or("pcZeit", true);
+        pet.day.auto_rest = s.bool_or("autoRuhe", true);
+        pet.day.symbols = s.bool_or("symbole", true);
+        pet.day.name = s.str_or("name", "").to_string();
     }
 
     fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -260,7 +349,7 @@ mod win {
             self.screen.follow(&self.pet);
             self.screen.render(&mut self.pet, t);
             if !self.hidden {
-                self.present();
+                self.present(t);
             }
             // Zeiger über der Figur: wieder ganz nach vorne (die Taskleiste schiebt sich sonst nach einem Klick darüber)
             if self.pet.over(cx, cy) && t - self.last_raise > 400.0 {
@@ -323,7 +412,8 @@ mod win {
             self.interval = 1;
         }
 
-        fn present(&mut self) {
+        fn present(&mut self, t: f64) {
+            let label = self.screen.label(&self.pet, t);
             let img = &self.screen.img;
             let (w, h) = (img.width, img.height);
             if w == 0 || h == 0 {
@@ -367,6 +457,9 @@ mod win {
                         d[2] = (c[0] as u32 * a / 255) as u8;
                         d[3] = c[3];
                     }
+                    if let (Some(b), Some(l)) = (&label, self.labels.as_mut()) {
+                        let _ = l.draw(s.dc, w as i32, h as i32, b);
+                    }
                     let blend =
                         BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
                     let pos = POINT {
@@ -391,8 +484,57 @@ mod win {
         }
 
         /// Spiel, Video oder Präsentation im Vollbild: Figur ausblenden (außer „Auch im Vollbild zeigen“)
+        /// jede Sekunde: Programm im Vordergrund, Zeit am PC, Tagesbilanz
+        fn watch_apps(&mut self) {
+            let t = self.now();
+            let fg = unsafe { GetForegroundWindow() };
+            if fg != self.window && !fg.is_invalid() {
+                let title = window_title(fg);
+                let cat = classify(&title, self.full);
+                if cat != self.pet.day.app || self.full != self.pet.day.app_full {
+                    self.pet.set_app(cat, self.full, t);
+                }
+                if title != self.fg_title {
+                    self.fg_title = title;
+                    self.pet.app_switch(t);
+                }
+            }
+            let dt = if self.pc_tick > 0.0 { ((t - self.pc_tick) / 1000.0).min(30.0) } else { 0.0 };
+            self.pc_tick = t;
+            let day = day_key();
+            stats::add_pc_time(&mut self.settings, &day, self.pet.day.app, dt, idle_secs());
+            if let Some(text) = stats::due_summary(&mut self.settings, &day, local_hour()) {
+                self.pet.show_summary(&text, t);
+                self.kick();
+            }
+        }
+
+        fn on_key(&mut self) {
+            let t = self.now();
+            let day = local_day();
+            self.pet.on_key(t, day);
+            for ev in stats::count_key(&mut self.settings, &day_key()) {
+                match ev {
+                    KeyEvent::Badge(_) => {
+                        self.pet.react("cheer", t);
+                        self.pet.sparkle(3);
+                    }
+                    KeyEvent::Record => self.pet.react("cheer", t),
+                }
+            }
+            if self.pet.day.stack_keys.is_multiple_of(25) {
+                self.save_stack();
+            }
+            self.kick();
+        }
+
+        fn save_stack(&mut self) {
+            self.settings.set_later("dosenturm", json!({ "day": self.pet.day.stack_day, "keys": self.pet.day.stack_keys }));
+        }
+
         fn watch_fullscreen(&mut self) {
             let full = unsafe { SHQueryUserNotificationState() }.is_ok_and(|q| q.0 == 2 || q.0 == 3 || q.0 == 4);
+            self.full = full;
             let hide = full && !self.settings.flag("imVollbild");
             if hide == self.hidden {
                 return;
@@ -445,19 +587,7 @@ mod win {
         /// Tray-Symbol aus der Figur (32 × 32)
         fn make_icon(&mut self) {
             let fig = &self.pet.fig;
-            let scene = Scene {
-                frame: "idle",
-                flip: false,
-                look: (0, 0),
-                action: None,
-                since: 0.0,
-                t: 0.0,
-                tint: None,
-                flash: false,
-                fx: true,
-                drops: Vec::new(),
-                tab: false,
-            };
+            let scene = Scene::plain("idle", false);
             let sprite = paint_figure(fig, &scene);
             let pad = fig.pad.max(0) as usize;
             let mut body = Canvas::new(fig.width, fig.height);
@@ -668,12 +798,17 @@ mod win {
                     with(|app| app.tick());
                 }
                 WATCH => {
-                    with(|app| app.watch_fullscreen());
+                    with(|app| {
+                        app.watch_fullscreen();
+                        app.watch_apps();
+                    });
                 }
                 POWER => {
                     with(|app| {
                         app.pet.opt.on_battery = on_battery();
                         app.pet.hour = local_hour();
+                        // Zähler und Zeiten gesammelt speichern
+                        app.settings.flush();
                     });
                 }
                 TRIM => unsafe {
@@ -743,6 +878,9 @@ mod win {
                     app.pet.wheel(x, y, up, ctrl, t, day);
                     app.kick();
                 });
+            }
+            WM_KEYHIT => {
+                with(|app| app.on_key());
             }
             WM_TRAY => {
                 let event = (lparam.0 & 0xffff) as u32;

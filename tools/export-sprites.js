@@ -57,6 +57,8 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       const propsOf = {};
       for (const [name, rows] of Object.entries(CHAR.props)) if (Array.isArray(rows) && typeof rows[0] === 'string') propsOf[name] = propKey(rows, PROP_PAL_OF.get(rows));
       propsOf.HEART_ = propKey(DuckSprites.HEART, null); // Herz-Effekt
+      propsOf.KEYBOARD_ = propKey(DuckSprites.KEYBOARD, null); // Mini-Tastatur (wird hochgerechnet)
+      propsOf.WING_ = propKey(DuckSprites.WING, null); // Flügel beim Tippen
       propsOf.STEAM_ = propKey(upscale(lit(['&'])), null); // Kaffeedampf (ohne Licht und Schatten)
       figures.push({ key, id: job.id, farbe: job.farbe, small: Boolean(CHAR.isSmall), width: WIDTH, height: HEIGHT, scale: CHAR.scale, pm: PM, pad: PAD,
         palette: PALETTE, propPalette: PROP_PALETTE, frames: FRAMES, eyeDy: Object.fromEntries(Object.entries(FRAMES).filter(([, f]) => f.eyeDy).map(([k, f]) => [k, f.eyeDy])), eye: EYE, anchors: ANCHORS, flags, props: propsOf });
@@ -64,7 +66,7 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       const grab = (name, setup, hourOverride) => {
         duck.dir = 1; duck.state = 'idle'; duck.action = null; duck.actionUntil = 0; duck.onGround = true;
         duck.blinkUntil = 0; duck.happyUntil = 0; duck.beakUntil = 0; duck.frameT = 2; lastActivity = now();
-        canFx.drops = []; canFx.tabUntil = 0;
+        canFx.drops = []; canFx.tabUntil = 0; appCat = null; sweatUntil = 0; stack.keys = 0; duck.lastKeyAt = -Infinity; duck.pressedKey = null;
         window.duckConfig.hour = hourOverride ?? 12;
         const t = setup ? setup() : T;
         paintFigure(t);
@@ -74,6 +76,18 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       if (job.size === 1 && ['gold', 'mitternacht'].includes(job.farbe) && !CHAR.sorte) for (const ms of [130, 325, 4100]) grab(`glitzer${ms}`, () => T + ms);
       if (job.size === 1 && job.farbe === 'original') { grab('abend', null, 19.5); grab('nacht', null, 23.5); grab('morgen', null, 7); }
       if (CHAR.fizzy && PM > 1 && job.farbe === 'original') grab('tropfen', () => { canFx.drops = [{ x: 6, y: 20.4 }, { x: 15, y: 40 }]; canFx.tabUntil = T + 500; return T; });
+      // Mittippen, Programme, Schweiß, Dosenturm (Name beschreibt die Szene, Rust liest sie daraus)
+      if (job.size === 1 || CHAR.isSmall) {
+        const typing = (wing, key) => () => { duck.lastKeyAt = T - 100; duck.wingDown = wing; duck.pressedKey = key; duck.pressedUntil = key ? T + 50 : 0; return T; };
+        const cells = KEY_CELLS;
+        grab('tippen:0:-', typing(false, null));
+        grab(`tippen:1:${cells[3][0]},${cells[3][1]}`, typing(true, cells[3]));
+        for (const cat of ['code', 'office', 'video', 'spiel', 'musik']) grab(`app:${cat}`, () => { appCat = cat; return T; });
+        grab('app:chat:tippen', () => { appCat = 'chat'; duck.lastKeyAt = T - 100; duck.wingDown = false; duck.pressedKey = null; return T; });
+        grab('schweiss', () => { sweatUntil = T + 1100; return T; });
+        if (CHAR.fizzy && PM > 1) grab('dosenturm:5', () => { stack.day = todayKey(); stack.keys = 5 * STACK_EVERY + 3; return T; });
+        appCat = null; sweatUntil = 0; stack.keys = 0; duck.lastKeyAt = -Infinity; duck.pressedKey = null;
+      }
       // Szenen: was paintFigure ins Figurbild malt (Pose, Augen, Zubehör)
       {
         for (const [name, action, since] of SCENES) for (const flip of [false, true]) {

@@ -108,6 +108,11 @@ impl Figure {
         let v = self.anchors.get(name)?.as_array()?;
         Some((v.first()?.as_f64()? as i32, v.get(1)?.as_f64()? as i32))
     }
+    /// kleines Bild auf die Zubehör-Auflösung der Figur bringen (wie `upscale`)
+    pub fn up(&self, rows: &[&str]) -> Vec<String> {
+        smooth_scale(&lines(rows), self.pm.max(1) as usize)
+    }
+
     /// Ankerpunkt mit Nachkommastellen
     pub fn anchor_f(&self, name: &str) -> Option<(f64, f64)> {
         let v = self.anchors.get(name)?.as_array()?;
@@ -123,6 +128,91 @@ impl Figure {
     pub fn flag_list(&self, name: &str) -> Vec<String> {
         self.flags.get(name).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
     }
+}
+
+/// Pixelbild glatt vergrößern (Scale2x/3x wie `DuckSprites.smoothScale`)
+pub fn smooth_scale(rows: &[String], n: usize) -> Vec<String> {
+    if n <= 1 {
+        return rows.to_vec();
+    }
+    let h = rows.len() as i32;
+    let w = rows.iter().map(|r| r.len()).max().unwrap_or(0) as i32;
+    let b: Vec<&[u8]> = rows.iter().map(|r| r.as_bytes()).collect();
+    let at = |x: i32, y: i32| -> u8 {
+        if y < 0 || y >= h || x < 0 || x >= w {
+            return b'.';
+        }
+        *b[y as usize].get(x as usize).unwrap_or(&b'.')
+    };
+    let s = |v: Vec<u8>| String::from_utf8(v).unwrap_or_default();
+    if n == 2 || n == 4 {
+        let mut out = Vec::new();
+        for y in 0..h {
+            let (mut a, mut c) = (Vec::new(), Vec::new());
+            for x in 0..w {
+                let (e, bb, d, f, hh) = (at(x, y), at(x, y - 1), at(x - 1, y), at(x + 1, y), at(x, y + 1));
+                if bb != hh && d != f {
+                    a.push(if d == bb { d } else { e });
+                    a.push(if bb == f { f } else { e });
+                    c.push(if d == hh { d } else { e });
+                    c.push(if hh == f { f } else { e });
+                } else {
+                    a.extend([e, e]);
+                    c.extend([e, e]);
+                }
+            }
+            out.push(s(a));
+            out.push(s(c));
+        }
+        return if n == 4 { smooth_scale(&out, 2) } else { out };
+    }
+    if n == 3 {
+        let mut out = Vec::new();
+        for y in 0..h {
+            let mut r = [Vec::new(), Vec::new(), Vec::new()];
+            for x in 0..w {
+                let (a, bb, c, d, e, f, g, hh, i) = (
+                    at(x - 1, y - 1),
+                    at(x, y - 1),
+                    at(x + 1, y - 1),
+                    at(x - 1, y),
+                    at(x, y),
+                    at(x + 1, y),
+                    at(x - 1, y + 1),
+                    at(x, y + 1),
+                    at(x + 1, y + 1),
+                );
+                if bb != hh && d != f {
+                    r[0].push(if d == bb { d } else { e });
+                    r[0].push(if (d == bb && e != c) || (bb == f && e != a) { bb } else { e });
+                    r[0].push(if bb == f { f } else { e });
+                    r[1].push(if (d == bb && e != g) || (d == hh && e != a) { d } else { e });
+                    r[1].push(e);
+                    r[1].push(if (bb == f && e != i) || (hh == f && e != c) { f } else { e });
+                    r[2].push(if d == hh { d } else { e });
+                    r[2].push(if (d == hh && e != i) || (hh == f && e != g) { hh } else { e });
+                    r[2].push(if hh == f { f } else { e });
+                } else {
+                    for row in r.iter_mut() {
+                        row.extend([e, e, e]);
+                    }
+                }
+            }
+            out.extend(r.into_iter().map(s));
+        }
+        return out;
+    }
+    rows.iter()
+        .flat_map(|r| {
+            let line: String = r.chars().flat_map(|c| std::iter::repeat_n(c, n)).collect();
+            std::iter::repeat_n(line, n)
+        })
+        .collect()
+}
+
+/// Zeilen aus Text-Literalen
+pub fn lines(rows: &[&str]) -> Vec<String> {
+    rows.iter().map(|r| r.to_string()).collect()
 }
 
 /// „#rrggbb“ → RGB
