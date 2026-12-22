@@ -112,6 +112,8 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   Begleiter, Fokus-Timer, Trinken, Pausen, Wecker, Einstellungsfenster (Direct2D), Updater (DPAPI), Fehlerbericht.
 - **Etappe 3 begonnen:** Feiertage, Saison-Teile, Uhrzeit-Outfits, Laterne, Wetter (Open-Meteo, WinHttp),
   Wetter-Schild, Schnee und Schneemann, Feierabend (`core/kalender.rs`, `core/wetter.rs`, `core/pet/saison.rs`).
+  Ball, Korbwerfen, Anschleichen, Fangen (`core/pet/spiel.rs`). Auf Fenster setzen, aufs aktive Fenster springen,
+  Fenster-Parkour, Klettern, Ausflug auf den Nachbar-Bildschirm (`core/pet/fenster.rs`, `windows/fenster.rs`).
 - Nach jeder Änderung an `src/sprites.js`: `node tools/export-sprites.js` und die Rust-Tests laufen lassen.
 
 **Etappe 0 – Grundgerüst**

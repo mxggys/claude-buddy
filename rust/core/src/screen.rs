@@ -66,8 +66,11 @@ impl Screen {
         self.snow(pet);
         // Schatten
         self.effect_lights(pet, t);
-        let (sx, sy, rx, ry, a) = pet.shadow();
-        self.ellipse(sx, sy, rx, ry, [20, 10, 15], a);
+        // hängt am Fenster: kein Boden darunter
+        if !pet.hanging() {
+            let (sx, sy, rx, ry, a) = pet.shadow();
+            self.ellipse(sx, sy, rx, ry, [20, 10, 15], a);
+        }
         // Figur
         let (scene, _) = pet.scene(t);
         let sprite = paint_figure(&pet.fig, &scene);

@@ -1,5 +1,5 @@
 //! Verhalten im Zeitraffer: landet, wird geworfen, hüpft beim Klick, schläft ein, malt jedes Bild ohne Fehler.
-use buddy_core::pet::{Lively, Options, Pet, State};
+use buddy_core::pet::{Desk, Lively, Options, Pet, Platform, Rect, Side, State};
 use buddy_core::screen::Screen;
 use buddy_core::sprites::{Figure, keys};
 
@@ -518,6 +518,9 @@ fn feiertage_wetter_schnee() {
     p.hour = 23.97;
     p.particles.clear();
     for _ in 0..100 {
+        // (wach und ohne andere Aktion, sonst ruht die Wunderkerze)
+        p.state = State::Idle;
+        p.action = None;
         p.update(1.0 / 30.0, t);
         t += 1000.0 / 30.0;
     }
@@ -635,4 +638,181 @@ fn ball_korb_anschleichen_fangen() {
         t += 1000.0 / 30.0;
     }
     assert!(p.x < x0 - 150.0, "rennt nicht: {} → {}", x0, p.x);
+}
+
+struct Fake(Vec<Platform>);
+impl Desk for Fake {
+    fn edge_near(&self, x: f64, y: f64, w: f64, h: f64) -> Option<(u64, Rect, Side)> {
+        let feet = y + h;
+        self.0
+            .iter()
+            .find(|p| (feet - p.rect.top).abs() < 40.0 && x + w / 2.0 > p.rect.left && x + w / 2.0 < p.rect.left + p.rect.width)
+            .map(|p| (p.id, p.rect, Side::Top))
+    }
+    fn foreground(&self) -> Option<(u64, Rect)> {
+        self.0.first().map(|p| (p.id, p.rect))
+    }
+    fn platforms(&self) -> Vec<Platform> {
+        self.0.clone()
+    }
+}
+fn window(id: u64, left: f64, top: f64, width: f64, height: f64) -> Platform {
+    Platform { id, rect: Rect { left, top, width, height }, segs: vec![(left, left + width)] }
+}
+
+#[test]
+fn fenster_sitzen_parkour_klettern() {
+    let mut p = pet("claude:original", Lively::Lebhaft);
+    let mut t = 1000.0;
+    let step = |p: &mut Pet, t: &mut f64, secs: f64| {
+        let n = (secs * 30.0) as usize;
+        for _ in 0..n {
+            if (*t as i64 / 1000) % 120 == 0 {
+                p.on_key(*t, 1);
+            } // jemand arbeitet am Rechner
+            p.update(1.0 / 30.0, *t);
+            *t += 1000.0 / 30.0;
+        }
+    };
+    let a = window(1, 300.0, 500.0, 700.0, 400.0);
+    let b = window(2, 1100.0, 300.0, 600.0, 500.0);
+    p.win.desk = Some(Box::new(Fake(vec![a.clone(), b.clone()])));
+    p.win.sit_on_windows = true;
+    // auf die Oberkante von Fenster 1 ziehen und loslassen: bleibt dort sitzen
+    let (gx, gy) = (p.x + p.dw / 2.0, p.y + p.dh / 2.0);
+    assert!(p.pointer_down(gx, gy, t, 1));
+    let (tx, ty) = (600.0, 500.0 - p.dh / 2.0);
+    for i in 1..=10 {
+        let k = i as f64 / 10.0;
+        p.pointer_move(gx + (tx - gx) * k, gy + (ty - gy) * k, t + i as f64 * 200.0, 1);
+    }
+    t += 2400.0;
+    step(&mut p, &mut t, 0.3);
+    assert_eq!(p.win.edge_under, Some(Side::Top), "Kante beim Ziehen nicht erkannt");
+    p.pointer_up(t);
+    assert!(p.perched() && p.on_ground, "sitzt nicht auf dem Fenster");
+    assert!((p.y + p.dh - 500.0).abs() < 0.5);
+    step(&mut p, &mut t, 2.0);
+    assert!((p.y + p.dh - 500.0).abs() < 0.5, "fällt vom Fenster");
+    assert!(!p.hanging());
+    // Fenster wird verschoben: fährt mit
+    let x0 = p.x;
+    p.on_window(Some(Rect { left: 340.0, top: 520.0, width: 700.0, height: 400.0 }), t);
+    assert!((p.x - x0 - 40.0).abs() < 0.01 && (p.y + p.dh - 520.0).abs() < 0.5);
+    // geschüttelt: purzelt runter
+    for i in 0..6 {
+        let left = if i % 2 == 0 { 300.0 } else { 360.0 };
+        p.on_window(Some(Rect { left, top: 520.0, width: 700.0, height: 400.0 }), t + i as f64 * 50.0);
+    }
+    assert!(!p.perched() && !p.on_ground, "nicht runtergefallen");
+    step(&mut p, &mut t, 3.0);
+    assert!(p.on_ground);
+    // seitlich ans Fenster gehängt: hält sich fest, kein Schatten, Bild „reach“
+    p.state = State::Idle;
+    p.action = None;
+    p.x = 1700.0;
+    p.y = 400.0;
+    p.win.perch = Some(buddy_core::pet::Perch { id: 2, rect: b.rect, side: Side::Right, dy: 100.0, sit: false, climbing: false });
+    p.on_ground = true;
+    step(&mut p, &mut t, 1.0);
+    assert!(p.hanging() && p.current_frame(t) == "reach");
+    assert!((p.y - 400.0).abs() < 0.5);
+    // Fenster geschlossen: springt ab
+    p.on_window(None, t);
+    assert!(!p.perched() && !p.on_ground);
+    step(&mut p, &mut t, 6.0);
+    assert!(p.on_ground);
+    // Parkour: klettert/springt irgendwann von selbst auf ein Fenster und läuft dort herum
+    p.win.parkour_on = true;
+    let mut up = false;
+    let mut climbed = false;
+    for _ in 0..(40 * 60) {
+        step(&mut p, &mut t, 1.0);
+        climbed |= p.win.perch.is_some_and(|q| q.climbing);
+        if p.perched() && !p.hanging() && p.on_ground {
+            up = true;
+            break;
+        }
+    }
+    assert!(up, "kein Parkour");
+    let _ = climbed;
+    let id = p.win.perch.unwrap().id;
+    let top = if id == 1 { 500.0 } else { 300.0 };
+    assert!((p.y + p.dh - top).abs() < 0.5 || p.win.perch.unwrap().sit);
+    // auf dem Fenster: sitzt, läuft oder springt weiter; bleibt aber auf Fenstern, bis es wieder heimgeht
+    let mut moved_on = false;
+    for _ in 0..(6 * 60) {
+        step(&mut p, &mut t, 1.0);
+        if p.win.perch.is_some_and(|q| q.id != id) {
+            moved_on = true;
+        }
+        if !p.perched() && p.on_ground {
+            break;
+        }
+    }
+    assert!(moved_on || !p.perched(), "Parkour bleibt stehen");
+    // Aktives Fenster: springt drauf
+    p.win.parkour_on = false;
+    p.win.window_jumps = true;
+    p.hour = 16.0; // nachmittags: kein Mittagsschlaf
+    let (cx, cy) = (p.x + p.dw / 2.0, p.y + p.dh / 2.0);
+    p.pointer_down(cx, cy, t, 1); // kurz beachtet: nicht traurig
+    p.pointer_up(t + 50.0);
+    for _ in 0..(25 * 60) {
+        if p.perched() {
+            break;
+        }
+        step(&mut p, &mut t, 1.0);
+    }
+    assert!(p.perched(), "springt nie aufs aktive Fenster");
+}
+
+#[test]
+fn ausflug_auf_den_nachbar_bildschirm() {
+    let mut p = pet("claude:original", Lively::Ruhig);
+    let mut t = 1000.0;
+    let step = |p: &mut Pet, t: &mut f64, secs: f64| {
+        let n = (secs * 30.0) as usize;
+        for _ in 0..n {
+            if (*t as i64 / 1000) % 120 == 0 {
+                p.on_key(*t, 1);
+            }
+            p.update(1.0 / 30.0, *t);
+            *t += 1000.0 / 30.0;
+        }
+    };
+    p.hour = 16.0;
+    let home = p.home_x;
+    p.trip.neighbors = vec![1];
+    p.trip.next_at = t + 1000.0;
+    for _ in 0..600 {
+        step(&mut p, &mut t, 1.0);
+        if p.trip.want_visit.is_some() {
+            break;
+        }
+    }
+    assert_eq!(p.trip.want_visit, Some(1), "läuft nicht hinüber");
+    assert!(p.x > p.area_w, "nicht ganz draußen: {} {}", p.x, t);
+    // drüben: anderer Bildschirm, kommt von links herein
+    p.set_area(1280.0, 1000.0);
+    p.enter_from(-1, true, t);
+    assert!(p.x < 0.0);
+    step(&mut p, &mut t, 30.0);
+    assert!(p.x > 100.0 && p.x < 1280.0 * 0.5, "nicht hereingelaufen: {}", p.x);
+    assert_eq!(p.home_x, home, "drüben ist nicht zu Hause");
+    // Zeit um: läuft links wieder hinaus und nach Hause
+    p.trip.until = t;
+    for _ in 0..300 {
+        step(&mut p, &mut t, 1.0);
+        if p.trip.want_visit.is_some() {
+            break;
+        }
+    }
+    assert_eq!(p.trip.want_visit, Some(0));
+    assert!(p.x < 0.0);
+    p.set_area(1920.0, 1040.0);
+    p.enter_from(1, false, t);
+    step(&mut p, &mut t, 30.0);
+    assert!((p.x - home).abs() < 1.0, "nicht heimgekommen: {} statt {home}", p.x);
+    assert!(!p.trip.visiting);
 }

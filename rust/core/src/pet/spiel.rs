@@ -117,6 +117,10 @@ impl Pet {
             self.stop_ball(t);
             return;
         }
+        if self.perched() {
+            self.release_perch();
+            self.on_ground = false;
+        }
         let side = if self.x + self.dw / 2.0 < self.area_w / 2.0 { 1.0 } else { -1.0 };
         let k = self.opt.size.max(0.6);
         self.spiel.ball = super::spiel::Ball {
@@ -509,6 +513,7 @@ impl Pet {
             || self.calm_now()
             || self.state != State::Idle
             || !self.on_ground
+            || self.perched()
             || self.spiel.ball.on
             || self.dragging
         {
@@ -532,13 +537,17 @@ impl Pet {
         }
     }
 
+    pub(super) fn set_return_home(&mut self, at: f64) {
+        self.spiel.return_home_at = at;
+    }
+
     /// nach Ausflügen (Anschleichen, Ball) wieder an den Stammplatz
     pub(super) fn update_return_home(&mut self, t: f64) {
         let at = self.spiel.return_home_at;
         if at == 0.0 || t < at {
             return;
         }
-        if !self.on_ground || self.spiel.ball.on || self.dragging || self.state == State::Sleep || self.walk_to.is_some() {
+        if !self.on_ground || self.perched() || self.spiel.ball.on || self.dragging || self.state == State::Sleep || self.walk_to.is_some() {
             return;
         }
         self.spiel.return_home_at = 0.0;

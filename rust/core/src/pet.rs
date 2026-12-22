@@ -5,6 +5,7 @@
 
 mod alltag;
 mod begleiter;
+mod fenster;
 mod geschenk;
 mod pflege;
 mod rauchen;
@@ -13,6 +14,7 @@ mod spiel;
 mod termine;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
+pub use fenster::{Desk, Perch, Platform, Rect, Side, Trip};
 pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 pub use rauchen::SMOKES;
@@ -352,6 +354,10 @@ pub struct Pet {
     pub saison: saison::Saison,
     /// Ball, Korb, Anschleichen, Fangen
     pub spiel: spiel::Spiel,
+    /// auf Fenstern sitzen, Parkour, Klettern
+    pub win: fenster::Fenster,
+    /// Ausflug auf den Nachbar-Bildschirm
+    pub trip: fenster::Trip,
     /// Uhr der Figur beim letzten update (ms)
     clock: f64,
     /// Teile in Gold (seltenes Geschenk)
@@ -438,6 +444,8 @@ impl Pet {
             when: termine::Termine::new(),
             saison: saison::Saison::default(),
             spiel: spiel::Spiel::default(),
+            win: fenster::Fenster::default(),
+            trip: fenster::Trip::default(),
             walk_run: false,
             walk_slow: false,
             clock: 0.0,
@@ -534,6 +542,9 @@ impl Pet {
         self.area_h - self.dh
     }
     pub fn ground_y(&self) -> f64 {
+        if let Some(g) = self.perch_ground() {
+            return g;
+        }
         match (self.opt.gravity, self.rest_bottom) {
             (false, Some(b)) => self.bottom_y().min((b - self.dh).max(0.0)),
             _ => self.bottom_y(),
@@ -1009,10 +1020,22 @@ impl Pet {
     pub fn current_frame(&self, t: f64) -> &'static str {
         let alt = |ms: f64, a: &'static str, b: &'static str| if (t / ms).floor() as i64 % 2 == 1 { a } else { b };
         if self.dragging {
+            if let Some(side) = self.win.edge_under {
+                return if side == Side::Top { "happy" } else { "reach" };
+            }
             return alt(140.0, "drag1", "drag2");
         }
         if self.sliding {
             return "slide";
+        }
+        if let Some(p) = self.win.perch.filter(|p| p.side != Side::Top) {
+            if self.action == Some("nap") && self.acting(t) {
+                return alt(1300.0, "sleep2", "sleep");
+            }
+            if p.climbing {
+                return alt(300.0, "reach", "drag1");
+            }
+            return "reach";
         }
         if self.priority_acting(t) {
             return self.action_frame(t);
@@ -1033,6 +1056,10 @@ impl Pet {
         }
         if self.walk_to.is_some() {
             return alt(200.0, "step1", "step2");
+        }
+        // sitzt auf einer Fensterkante und lässt die Beine baumeln
+        if self.win.perch.is_some_and(|p| p.sit) && !self.acting(t) && self.happy_until <= t {
+            return alt(650.0, "step1", "step2");
         }
         if self.happy_until > t {
             return "happy";
@@ -1260,11 +1287,16 @@ impl Pet {
             self.next_blink = if self.chance() < 0.15 { t + self.rand(260.0, 360.0) } else { t + self.rand(3000.0, 7000.0) };
         }
         if self.dragging {
+            self.probe_edge(t);
             return;
         }
+        self.check_perch_edge();
         self.update_pounce(dt, t);
         self.update_return_home(t);
         self.update_app_life(t);
+        self.update_trip(t);
+        self.update_parkour(t);
+        self.update_climb(dt, t);
         self.update_walk(dt, t);
         let k = self.opt.size.max(0.6);
         if self.acting(t) && self.on_ground {
@@ -1282,7 +1314,11 @@ impl Pet {
         }
         if !self.on_ground {
             self.vy += GRAVITY * dt;
+            let prev_y = self.y;
             self.y += self.vy * dt * self.opt.size.max(0.4);
+            if self.land_on_window(prev_y, t) {
+                return;
+            }
             if self.vx != 0.0 {
                 self.x += self.vx * dt;
                 let (lo, hi) = (self.edge(), (self.area_w - self.dw - self.edge()).max(self.edge()));
@@ -1325,6 +1361,7 @@ impl Pet {
     }
 
     fn land(&mut self, t: f64) {
+        self.win.falling = false;
         let fell = self.fall_start_y.map_or(0.0, |y| self.ground_y() - y);
         self.fall_start_y = None;
         self.y = self.ground_y();
@@ -1385,10 +1422,17 @@ impl Pet {
             return;
         }
         self.thrown = false;
+        // auf einem Fenster: Stammplatz bleibt
+        if self.perched() {
+            return;
+        }
         self.remember_home();
     }
 
     fn remember_home(&mut self) {
+        if self.trip.visiting {
+            return; // drüben ist nicht zu Hause
+        }
         if !self.opt.gravity {
             self.rest_bottom = Some(js_round(self.y.min(self.bottom_y()) + self.dh));
         }
@@ -1400,9 +1444,17 @@ impl Pet {
         self.x += self.vx * dt;
         self.vx *= (-1.4 * dt).exp();
         let (lo, hi) = (self.edge(), (self.area_w - self.dw - self.edge()).max(self.edge()));
-        if self.x < lo || self.x > hi {
+        if !self.perched() && (self.x < lo || self.x > hi) {
             self.x = self.x.clamp(lo, hi);
             self.vx *= -0.6;
+        }
+        // auf einem Fenster über die Kante gerutscht: fällt runter
+        if self.perched() {
+            self.check_perch_edge();
+            if !self.perched() {
+                self.sliding = false;
+                return;
+            }
         }
         if self.chance() < dt * 12.0 && !self.hard_save() {
             let x = self.x + if self.vx > 0.0 { 0.0 } else { self.dw };
@@ -1468,6 +1520,9 @@ impl Pet {
         let step = self.walk_speed() * dt;
         if d.abs() <= step {
             self.x = to;
+            if self.walked_out() {
+                return; // ganz draußen: das Programm wechselt den Bildschirm
+            }
             self.stop_walk();
             self.until = t + self.rand(3000.0, 8000.0);
         } else {
@@ -1476,6 +1531,7 @@ impl Pet {
     }
 
     fn stop_walk(&mut self) {
+        self.trip.exit_side = 0;
         self.walk_to = None;
         self.walk_forced = false;
         self.walk_run = false;
@@ -1483,14 +1539,15 @@ impl Pet {
     }
 
     fn maybe_walk(&mut self, t: f64, r: f64) -> bool {
-        if !self.opt.walking || self.state != State::Idle || !self.on_ground || self.mood(t) != "awake" {
+        if !self.opt.walking || self.trip.exit_side != 0 || self.hanging() || self.state != State::Idle || !self.on_ground || self.mood(t) != "awake"
+        {
             return false;
         }
-        let (lo, hi) = (self.edge(), self.area_w - self.dw - self.edge());
+        let (lo, hi) = self.walk_bounds();
         if hi - lo < 10.0 {
             return false;
         }
-        let to = if (self.x - self.home_x).abs() > 12.0 && r < 0.7 {
+        let to = if !self.perched() && (self.x - self.home_x).abs() > 12.0 && r < 0.7 {
             self.home_x
         } else if r < 0.32 {
             let dir = if self.chance() < 0.5 { -1.0 } else { 1.0 };
@@ -1519,7 +1576,7 @@ impl Pet {
             Lively::Lebhaft => self.rand(2500.0, 5500.0),
             Lively::Normal => self.rand(4000.0, 8000.0),
         };
-        if self.calm_now() {
+        if self.hanging() || self.calm_now() {
             return;
         }
         let mut list = self.fig.flag_list("idleActions");
@@ -1541,6 +1598,8 @@ impl Pet {
             self.start_action("yawn", t);
         } else if self.mood_action(r, t) {
             // traurig oder überglücklich
+        } else if !self.hard_save() && self.maybe_jump_to_window(t, r) {
+            // springt aufs Fenster
         } else if !self.hard_save() && self.maybe_walk(t, r) {
             // läuft los
         } else if r < match self.opt.lively {
@@ -1675,6 +1734,7 @@ impl Pet {
     pub fn target_fps(&self, t: f64) -> u32 {
         let busy = self.dragging
             || self.spiel.ball.on
+            || self.win.perch.is_some_and(|p| p.climbing)
             || self.sliding
             || self.walk_to.is_some()
             || !self.on_ground
@@ -1845,6 +1905,7 @@ impl Pet {
             return false;
         }
         self.spiel.ball.carried = false;
+        self.release_perch();
         self.dragging = true;
         self.on_ground = false;
         self.drag_dx = x - self.x;
@@ -1917,6 +1978,12 @@ impl Pet {
         self.fall_start_y = Some(self.y);
         self.vy = 0.0;
         self.clamp_x();
+        self.win.edge_under = None;
+        // auf einer Fensterkante losgelassen: dort sitzen bleiben (hat Vorrang vor dem Werfen)
+        if self.drop_on_window(t) {
+            self.fall_start_y = None;
+            return;
+        }
         if let (Some(first), Some(last)) = (self.drag_trail.first().copied(), self.drag_trail.last().copied()) {
             let span = (last.2 - first.2) / 1000.0;
             if self.opt.gravity && span > 0.01 && t - last.2 < 80.0 {
@@ -1981,6 +2048,7 @@ impl Pet {
     /// zurück an den Platz unten rechts
     pub fn reset(&mut self, t: f64) {
         self.dragging = false;
+        self.release_perch();
         self.sliding = false;
         self.stop_walk();
         self.rest_bottom = None;

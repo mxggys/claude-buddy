@@ -28,13 +28,15 @@ mod system;
 #[cfg(windows)]
 mod update;
 
+mod fenster;
+
 #[cfg(windows)]
 mod win {
     use std::cell::RefCell;
     use std::mem::size_of;
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-    use crate::{einstellungen, log, system, update};
+    use crate::{einstellungen, fenster, log, system, update};
     use buddy_core::canvas::Canvas;
     use buddy_core::pet::{self as pt, FocusEvent, Lively, Pet, Phase, classify};
     use buddy_core::scene::{Scene, paint_figure};
@@ -66,6 +68,8 @@ mod win {
     const POWER: usize = 2;
     const WATCH: usize = 4;
     const TRIM: usize = 3;
+    /// Fenster beobachten, auf dem die Figur sitzt
+    const PERCH: usize = 5;
     const WM_TRAY: u32 = WM_APP + 1;
     /// eine Taste wurde gedrückt (vom Tastatur-Hook; nur DASS, nie welche)
     const WM_KEYHIT: u32 = WM_APP + 2;
@@ -165,6 +169,10 @@ mod win {
         start: Instant,
         last: f64,
         interval: u32,
+        /// beobachtetes Fenster (sitzt drauf oder springt hin) und dessen letzte Lage
+        perch_watch: Option<(u64, Option<pt::Rect>)>,
+        /// auf Ausflug: Arbeitsbereich drüben und Seite, von der sie dort hereinkam
+        visit: Option<(RECT, i32)>,
         click_through: bool,
         /// über Spielen und Videos im Vollbild ausgeblendet
         hidden: bool,
@@ -403,6 +411,8 @@ mod win {
             pet.saison.date = local_date();
             pet.saison.started = Some(local_date());
             pet.dnd_until = settings.dnd_until() - epoch_ms();
+            pet.win.desk = Some(Box::new(fenster::Windows { area, dpr }));
+            pet.trip.neighbors = fenster::neighbors().into_iter().map(|n| n.0).collect();
             apply_day_settings(&mut pet, &settings);
             pet.gift.ready = stats::gift_ready(&settings, &day_key());
             pet.gift.gold = pet.gift.ready && stats::golden_today(&settings, &day_key());
@@ -425,6 +435,8 @@ mod win {
                     start: Instant::now(),
                     last: 0.0,
                     interval: 16,
+                    perch_watch: None,
+                    visit: None,
                     click_through: true,
                     hidden: false,
                     last_raise: 0.0,
@@ -487,9 +499,22 @@ mod win {
         list("goldTeile").into_iter().filter(|g| !off.contains(g)).collect()
     }
 
+    /// Schalter, die von Anfang an aus sind
+    fn default_on(key: &str) -> bool {
+        !matches!(key, "fangen" | "aufFenstern" | "fensterSpringen")
+    }
+
     fn apply_day_settings(pet: &mut Pet, s: &Settings) {
         pet.saison.extras = buddy_core::kalender::Extras::from_settings(s);
         pet.spiel.catch_on = s.bool_or("fangen", false);
+        pet.win.sit_on_windows = s.bool_or("aufFenstern", false);
+        pet.win.window_jumps = s.bool_or("fensterSpringen", false);
+        pet.win.parkour_on = s.bool_or("parkour", true);
+        // alles aus: losgelassen und fällt runter
+        if !pet.win.sit_on_windows && !pet.win.window_jumps && !pet.win.parkour_on && pet.perched() {
+            pet.win.perch = None;
+            pet.on_ground = false;
+        }
         pet.spiel.pet_name = s.str_or("name", "").to_string();
         pet.day.typing_on = s.bool_or("mittippen", true);
         pet.day.app_reactions = s.bool_or("appReaktionen", true);
@@ -614,7 +639,7 @@ mod win {
                     if let Some(id) = id {
                         self.command(id, &cat);
                     } else {
-                        let on = self.settings.bool_or(key, key != "fangen");
+                        let on = self.settings.bool_or(key, default_on(key));
                         self.settings.set(key, json!(!on));
                         apply_day_settings(&mut self.pet, &self.settings);
                     }
@@ -975,6 +1000,7 @@ mod win {
             self.pet.pointer_move(cx, cy, t, local_day());
             self.pet.update(dt, t);
             self.handle_requests(t);
+            self.watch_perch_timer();
             self.screen.follow(&self.pet);
             self.screen.render(&mut self.pet, t);
             if !self.hidden {
@@ -1007,8 +1033,64 @@ mod win {
             }
         }
 
+        /// Fenster-Beobachtung an- oder abschalten (alle 40 ms, beim harten Energiesparen 250 ms)
+        fn watch_perch_timer(&mut self) {
+            let id = self.pet.watched_window();
+            if id == self.perch_watch.map(|w| w.0) {
+                return;
+            }
+            unsafe {
+                match id {
+                    Some(id) => {
+                        let last = fenster::Windows { area: self.area, dpr: self.dpr }.rect_of(id);
+                        self.perch_watch = Some((id, last));
+                        SetTimer(Some(self.window), PERCH, if self.pet.opt.energy >= 3 { 250 } else { 40 }, None);
+                    }
+                    None => {
+                        self.perch_watch = None;
+                        let _ = KillTimer(Some(self.window), PERCH);
+                    }
+                }
+            }
+        }
+        /// Fenster unter der Figur bewegt, geschlossen oder minimiert?
+        fn watch_perch(&mut self) {
+            let Some((id, last)) = self.perch_watch else { return };
+            if self.pet.watched_window() != Some(id) {
+                self.watch_perch_timer();
+                return;
+            }
+            let now = fenster::Windows { area: self.area, dpr: self.dpr }.rect_of(id);
+            if now == last {
+                return;
+            }
+            self.perch_watch = Some((id, now));
+            let t = self.now();
+            self.pet.on_window(now, t);
+            if now.is_none() {
+                self.watch_perch_timer();
+            }
+            self.tick();
+        }
+
         /// Wünsche der Figur ausführen (Stammplatz speichern, Menü, Größe)
         fn handle_requests(&mut self, t: f64) {
+            // Ausflug: ganz draußen angekommen, Bildschirm wechseln
+            if let Some(side) = self.pet.trip.want_visit.take() {
+                let enter = if side == 0 {
+                    // drüben links hinaus = daheim von rechts herein
+                    let from = self.visit.take().map_or(-1, |v| v.1);
+                    -from
+                } else if let Some(n) = fenster::neighbors().into_iter().find(|n| n.0 == side) {
+                    self.visit = Some((n.1, -side));
+                    log::line(if side < 0 { "ausflug links" } else { "ausflug rechts" });
+                    -side
+                } else {
+                    -side // Bildschirm inzwischen weg: wieder hereinlaufen
+                };
+                self.refresh_area();
+                self.pet.enter_from(enter, self.visit.is_some(), t);
+            }
             for d in std::mem::take(&mut self.pet.care.want_mood) {
                 stats::change_mood(&mut self.settings, d, epoch_ms());
                 self.pet.care.mood_value = self.settings.num("laune").unwrap_or(70.0);
@@ -1210,13 +1292,32 @@ mod win {
 
         /// Bildschirm oder Skalierung geändert
         fn refresh_area(&mut self) {
-            self.area = work_area();
-            let dpi = unsafe { GetDpiForWindow(self.window) };
-            if dpi > 0 {
-                self.dpr = dpi as f64 / 96.0;
+            let near = fenster::neighbors();
+            self.pet.trip.neighbors = near.iter().map(|n| n.0).collect();
+            // auf Ausflug: Bildschirm drüben noch da?
+            if let Some((_, from)) = self.visit {
+                let side = -from;
+                match near.iter().find(|n| n.0 == side) {
+                    Some(n) => self.visit = Some((n.1, from)),
+                    None => {
+                        self.visit = None;
+                        let t = self.now();
+                        self.pet.enter_from(1, false, t);
+                    }
+                }
+            }
+            self.area = self.visit.map_or_else(work_area, |v| v.0);
+            if let Some(dpr) = fenster::dpr_of(&self.area) {
+                self.dpr = dpr;
+            } else {
+                let dpi = unsafe { GetDpiForWindow(self.window) };
+                if dpi > 0 {
+                    self.dpr = dpi as f64 / 96.0;
+                }
             }
             let (aw, ah) = ((self.area.right - self.area.left) as f64 / self.dpr, (self.area.bottom - self.area.top) as f64 / self.dpr);
             self.pet.set_area(aw, ah);
+            self.pet.win.desk = Some(Box::new(fenster::Windows { area: self.area, dpr: self.dpr }));
             self.screen = self.make_screen();
         }
 
@@ -1647,7 +1748,7 @@ mod win {
                 ID_RING_DEMO => self.pet.ring(t),
                 ID_DRINK | ID_PAUSES => {
                     let key = if cmd == ID_DRINK { "trinken" } else { "pausen" };
-                    let on = self.settings.bool_or(key, key != "fangen");
+                    let on = self.settings.bool_or(key, default_on(key));
                     self.settings.set(key, json!(!on));
                     apply_day_settings(&mut self.pet, &self.settings);
                 }
@@ -1764,6 +1865,9 @@ mod win {
             WM_TIMER => match wparam.0 {
                 TICK => {
                     with(|app| app.tick());
+                }
+                PERCH => {
+                    with(|app| app.watch_perch());
                 }
                 WATCH => {
                     with(|app| {

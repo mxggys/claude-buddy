@@ -146,7 +146,7 @@ pub struct View {
 impl View {
     /// Schalter; fehlt er, gilt die Vorgabe (wie im Programm: Herumlaufen und Vollbild aus, alles andere an)
     fn on(&self, key: &str) -> bool {
-        self.data.get(key).and_then(|v| v.as_bool()).unwrap_or(!matches!(key, "laufen" | "imVollbild" | "fangen"))
+        self.data.get(key).and_then(|v| v.as_bool()).unwrap_or(!matches!(key, "laufen" | "imVollbild" | "fangen" | "aufFenstern" | "fensterSpringen"))
     }
     fn str(&self, key: &str) -> &str {
         self.data.get(key).and_then(|v| v.as_str()).unwrap_or("")
@@ -989,6 +989,15 @@ impl Painter<'_> {
         };
         sw(self, "Läuft herum", "Läuft ab und zu ein Stück an der Taskleiste entlang.", "laufen", y)?;
         sw(self, "Schwerkraft", "An: fällt nach unten. Aus: bleibt, wo du sie hinziehst.", "schwerkraft", y)?;
+        sw(self, "Auf Fenster setzen", "An den oberen Rand eines Fensters ziehen und loslassen.", "aufFenstern", y)?;
+        sw(self, "Springt aufs aktive Fenster", "Springt ab und zu auf das Fenster, in dem du arbeitest.", "fensterSpringen", y)?;
+        sw(
+            self,
+            "Fenster-Parkour",
+            "Klettert ab und zu auf deine Fenster, läuft auf den Kanten entlang, springt von Fenster zu Fenster und sitzt mit baumelnden Beinen oben drauf. Schiebst du ein Fenster schnell weg, fällt sie herunter.",
+            "parkour",
+            y,
+        )?;
         self.section("Mitmachen", left, right, y)?;
         sw(self, "Tippt mit", "Tippt auf der Mini-Tastatur, wenn du tippst.", "mittippen", y)?;
         sw(self, "Pausen-Erinnerung", "Nach 60 Minuten Tippen am Stück.", "pausen", y)?;
