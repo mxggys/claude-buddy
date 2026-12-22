@@ -34,6 +34,53 @@ impl Canvas {
         }
     }
 
+    /// Bildpunkt RGBA (durchsichtig außerhalb)
+    pub fn get(&self, x: i32, y: i32) -> [u8; 4] {
+        if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
+            return [0; 4];
+        }
+        let i = (y as usize * self.width + x as usize) * 4;
+        [self.data[i], self.data[i + 1], self.data[i + 2], self.data[i + 3]]
+    }
+
+    /// Mittelwert über ein Rechteck (sw × sh Bildpunkte) um (u, v): weiches Verkleinern
+    pub fn average(&self, u: f64, v: f64, sw: f64, sh: f64) -> [u8; 4] {
+        let (x0, x1) = ((u - sw / 2.0).floor() as i32, ((u + sw / 2.0).ceil() as i32).max((u - sw / 2.0).floor() as i32 + 1));
+        let (y0, y1) = ((v - sh / 2.0).floor() as i32, ((v + sh / 2.0).ceil() as i32).max((v - sh / 2.0).floor() as i32 + 1));
+        let (mut r, mut g, mut b, mut a, mut n) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let c = self.get(x, y);
+                let ca = c[3] as f64;
+                r += c[0] as f64 * ca;
+                g += c[1] as f64 * ca;
+                b += c[2] as f64 * ca;
+                a += ca;
+                n += 1.0;
+            }
+        }
+        if a == 0.0 {
+            return [0; 4];
+        }
+        [(r / a) as u8, (g / a) as u8, (b / a) as u8, (a / n) as u8]
+    }
+
+    /// Farbe mit Deckkraft `a` (0…1) darüberlegen (source-over)
+    pub fn blend(&mut self, x: i32, y: i32, rgb: [u8; 3], a: f64) {
+        if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height || a <= 0.0 {
+            return;
+        }
+        let i = (y as usize * self.width + x as usize) * 4;
+        let a = a.min(1.0);
+        let da = self.data[i + 3] as f64 / 255.0;
+        let oa = a + da * (1.0 - a);
+        for (k, v) in rgb.iter().enumerate() {
+            let c = (*v as f64 * a + self.data[i + k] as f64 * da * (1.0 - a)) / oa;
+            self.data[i + k] = c.round().clamp(0.0, 255.0) as u8;
+        }
+        self.data[i + 3] = (oa * 255.0).round() as u8;
+    }
+
     /// Deckkraft an einer Stelle (0 außerhalb)
     pub fn alpha(&self, x: i32, y: i32) -> u8 {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {

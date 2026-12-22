@@ -23,6 +23,8 @@ jobs:
       - run: rustup update stable && rustup default stable
       # Figuren müssen Pixel für Pixel wie in Electron aussehen
       - run: cargo test --release -p buddy-core
+      - run: cargo fmt --check
+      - run: cargo clippy --release -p buddy-core --tests --examples -- -D warnings
       - run: cargo clippy --release -p buddy-windows -- -D warnings
       - run: cargo build --release -p buddy-windows
       - name: Vorschau veröffentlichen
@@ -30,5 +32,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp target/release/ClaudeBuddy.exe ClaudeBuddy-Rust-Vorschau.exe
-          gh release view rust-vorschau >/dev/null 2>&1 || gh release create rust-vorschau --prerelease --title "Rust-Vorschau" --notes "Vorschau der nativen Rust-Fassung (Etappe 0). Nicht installieren, einfach starten; Rechtsklick auf die Figur beendet sie."
+          gh release view rust-vorschau >/dev/null 2>&1 || gh release create rust-vorschau --prerelease --title "Rust-Vorschau" --notes "Vorschau der nativen Rust-Fassung. Nicht installieren, einfach starten. Rechtsklick auf die Figur oder das Tray-Symbol öffnet das Menü (dort auch Beenden)."
           gh release upload rust-vorschau ClaudeBuddy-Rust-Vorschau.exe --clobber

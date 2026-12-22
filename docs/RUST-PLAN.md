@@ -97,10 +97,17 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
 
 ## Stand
 
-- **Etappe 0 läuft.** Fertig: Cargo-Workspace (`rust/core`, `rust/windows`), Figuren-Export (`node tools/export-sprites.js`
-  → `rust/sprites/figures.bin`, 78 Figuren/Farben/Sorten, 1,7 MB), Bildvergleich: alle 7.332 Posen pixelgleich
-  (`cargo test -p buddy-core`), Vorschau-.exe (Figur atmet, blinzelt, schaut zur Maus, ziehen und fallen lassen),
-  GitHub Actions baut sie als Vorab-Release „rust-vorschau“.
+- **Etappe 0 fertig:** Cargo-Workspace (`rust/core`, `rust/windows`), Figuren-Export (`node tools/export-sprites.js`
+  → `rust/sprites/figures.bin`, 78 Figuren/Farben/Sorten), alle 7.332 Posen pixelgleich, Build in GitHub Actions
+  (Vorab-Release „rust-vorschau“).
+- **Etappe 1 (Figur lebt) als Vorschau:** `core/scene.rs` malt Pose, Augen und das Zubehör der Leerlauf-Aktionen
+  (980 Szenen pixelgleich zu Electron), `core/pet.rs` (Aktionen, Blinzeln, Atmen, Müdigkeit, Schlaf, Schwerkraft,
+  Ziehen, Werfen, Hüpfen, Laufen, Streicheln, Erschrecken, Schwindel, Drehen am Mausrad, Strg + Mausrad = Größe),
+  `core/screen.rs` (Fenster folgt der Figur, Schatten, Drehen/Stauchen, z, Sterne, Herzen, Staub, Wolken),
+  `core/settings.rs` (gleiche `einstellungen.json`, fremde Schlüssel bleiben), `windows/` (Tray-Symbol aus der Figur,
+  Menü: Figur, Farbe/Sorte, Größe, wie lebhaft, Energiesparen, Schwerkraft, Laufen, Maus, Nicht stören, Autostart,
+  zurück an den Platz, Beenden; Bildrate wie in Electron, Akku-Erkennung, Bildschirm- und Skalierungswechsel).
+  Offen bis „fertig“: auf echtem Windows anfühlen und messen (Ziel unter 25 MB).
 - Nach jeder Änderung an `src/sprites.js`: `node tools/export-sprites.js` und die Rust-Tests laufen lassen.
 
 **Etappe 0 – Grundgerüst**

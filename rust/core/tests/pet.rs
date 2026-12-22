@@ -1,0 +1,110 @@
+//! Verhalten im Zeitraffer: landet, wird geworfen, hüpft beim Klick, schläft ein, malt jedes Bild ohne Fehler.
+use buddy_core::pet::{Lively, Options, Pet, State};
+use buddy_core::screen::Screen;
+use buddy_core::sprites::{Figure, keys};
+
+fn pet(key: &str, lively: Lively) -> Pet {
+    let opt = Options { lively, walking: true, ..Options::default() };
+    Pet::new(Figure::load(key).unwrap(), opt, 1920.0, 1040.0, None, None, 0.0, 7)
+}
+
+#[test]
+fn steht_unten_rechts_und_landet() {
+    let mut p = pet("claude:original", Lively::Normal);
+    assert!((p.y + p.dh - 1040.0).abs() < 0.01);
+    assert!(p.x > 1500.0);
+    // hochheben und loslassen: fällt zurück auf den Boden
+    let (gx, gy) = (p.x + p.dw / 2.0, p.y + p.dh / 2.0);
+    assert!(p.pointer_down(gx, gy, 1000.0, 1));
+    for i in 1..=10 {
+        p.pointer_move(gx, gy - 40.0 * i as f64, 1000.0 + i as f64 * 200.0, 1);
+    }
+    p.pointer_up(3100.0);
+    assert!(!p.on_ground);
+    let mut t = 3100.0;
+    while t < 6000.0 {
+        p.update(1.0 / 60.0, t);
+        t += 1000.0 / 60.0;
+    }
+    assert!(p.on_ground, "nicht gelandet");
+    assert!((p.y + p.dh - 1040.0).abs() < 0.01);
+    assert!(p.save_home.is_some(), "Stammplatz nicht gemerkt");
+}
+
+#[test]
+fn wurf_fliegt_seitwaerts() {
+    let mut p = pet("igel:original", Lively::Normal);
+    let (gx, gy) = (p.x + p.dw / 2.0, p.y + p.dh / 2.0);
+    let x0 = p.x;
+    p.pointer_down(gx, gy, 0.0, 1);
+    for i in 1..=6 {
+        p.pointer_move(gx - 30.0 * i as f64, gy - 30.0 * i as f64, i as f64 * 16.0, 1);
+    }
+    p.pointer_up(100.0);
+    assert!(p.vx < -250.0, "kein Wurf: vx {}", p.vx);
+    let mut t = 100.0;
+    while t < 3000.0 {
+        p.update(1.0 / 60.0, t);
+        t += 1000.0 / 60.0;
+    }
+    assert!(p.x < x0 - 200.0, "nicht weit geflogen");
+    assert!(p.on_ground);
+}
+
+#[test]
+fn klick_huepft() {
+    let mut p = pet("claude:original", Lively::Ruhig);
+    let (gx, gy) = (p.x + p.dw / 2.0, p.y + p.dh / 2.0);
+    p.pointer_down(gx, gy, 5000.0, 1);
+    p.pointer_up(5050.0);
+    assert!(p.vy < 0.0);
+    assert_eq!(p.current_frame(5060.0), "quack");
+}
+
+#[test]
+fn schlaeft_nach_pause_und_wacht_auf() {
+    let mut p = pet("claude:original", Lively::Ruhig);
+    p.hour = 14.5;
+    let mut t = 0.0;
+    while t < 13.0 * 60000.0 {
+        p.update(0.1, t);
+        t += 100.0;
+    }
+    assert_eq!(p.state, State::Sleep);
+    p.pointer_move(100.0, 100.0, t, 1);
+    p.pointer_move(400.0, 300.0, t + 50.0, 1);
+    assert_eq!(p.state, State::Idle);
+}
+
+#[test]
+fn alle_figuren_eine_stunde_im_zeitraffer() {
+    let mut actions = std::collections::HashSet::new();
+    for key in keys().into_iter().filter(|k| k.ends_with(":original")) {
+        let mut p = pet(&key, Lively::Lebhaft);
+        let mut s = Screen::new(1.0, 1.25);
+        let mut t: f64 = 0.0;
+        let mut frames = 0;
+        while t < 60.0 * 60000.0 {
+            // Maus kreist ab und zu, damit sie wach bleibt
+            if (t as i64 / 1000) % 40 == 0 {
+                let a = t / 300.0;
+                p.pointer_move(1600.0 + a.cos() * 300.0, 800.0 + a.sin() * 200.0, t, 1);
+            }
+            p.update(1.0 / 30.0, t);
+            if let Some(a) = p.action {
+                actions.insert(a);
+            }
+            if (t as i64) % 2000 < 34 {
+                s.follow(&p);
+                s.render(&mut p, t);
+                frames += 1;
+                assert!(s.img.data.chunks(4).any(|c| c[3] > 0), "{key}: leeres Bild bei {t}");
+            }
+            assert!(p.x.is_finite() && p.y.is_finite());
+            assert!(p.y + p.dh <= 1040.01, "{key}: unter dem Boden");
+            t += 1000.0 / 30.0;
+        }
+        assert!(frames > 100);
+    }
+    assert!(actions.len() > 15, "zu wenige Aktionen: {actions:?}");
+}

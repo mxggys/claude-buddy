@@ -1,12 +1,12 @@
-//! Claude Desktop Buddy (Rust), Vorschau aus Etappe 0: zeigt deine Figur unten rechts über der Taskleiste,
-//! sie atmet, blinzelt und schaut zur Maus. Ziehen mit der linken Maustaste, loslassen: fällt zurück auf die
-//! Taskleiste. Rechtsklick beendet. Liest Figur und Farbe aus den Einstellungen der Electron-Version.
-//! Zweck: zeigen, wie wenig Arbeitsspeicher die native Fassung braucht (Task-Manager).
+//! Claude Desktop Buddy (Rust), Etappe 1: die Figur lebt. Fenster folgt der Figur, Ziehen und Werfen,
+//! Leerlauf-Aktionen, Schlaf, Tray-Symbol mit Menü, Einstellungen im selben Format wie die Electron-Version,
+//! Autostart, Energiesparstufen, Bildrate nur so hoch wie nötig.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#![allow(clippy::collapsible_if)]
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("Die Vorschau läuft nur unter Windows.");
+    eprintln!("Claude Desktop Buddy (Rust) läuft nur unter Windows.");
 }
 
 #[cfg(windows)]
@@ -18,60 +18,130 @@ fn main() {
 mod win {
     use std::cell::RefCell;
     use std::mem::size_of;
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     use buddy_core::canvas::Canvas;
-    use buddy_core::sprites::Figure;
-    use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+    use buddy_core::pet::{Lively, Pet};
+    use buddy_core::scene::{Scene, paint_figure};
+    use buddy_core::screen::Screen;
+    use buddy_core::settings::{SIZE_PRESETS, Settings, catalog, figure_for, lively_name};
+    use serde_json::json;
+    use windows::Win32::Foundation::{COLORREF, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
     use windows::Win32::Graphics::Gdi::{
-        AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
-        DeleteDC, DeleteObject, GetDC, HGDIOBJ, ReleaseDC, SelectObject,
+        AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateBitmap, CreateCompatibleDC, CreateDIBSection,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HBITMAP, HDC, HGDIOBJ, ReleaseDC, SelectObject,
     };
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::ProcessStatus::{K32EmptyWorkingSet, K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
-    use windows::Win32::System::Threading::GetCurrentProcess;
-    use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, SetProcessDpiAwarenessContext};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+    use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
+    use windows::Win32::System::SystemInformation::GetLocalTime;
+    use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
+    use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL};
+    use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
     use windows::Win32::UI::WindowsAndMessaging::*;
-    use windows::core::w;
+    use windows::core::{HSTRING, PCWSTR, w};
 
-    const TICK_MS: u32 = 33;
+    const TICK: usize = 1;
+    const POWER: usize = 2;
+    const TRIM: usize = 3;
+    const WM_TRAY: u32 = WM_APP + 1;
+    const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    const RUN_NAME: PCWSTR = w!("ClaudeBuddyRust");
+
+    // Menü-Einträge
+    const ID_FIGURE: usize = 100;
+    const ID_COLOR: usize = 200;
+    const ID_SIZE: usize = 300;
+    const ID_LIVELY: usize = 400;
+    const ID_ENERGY: usize = 410;
+    const ID_GRAVITY: usize = 420;
+    const ID_WALK: usize = 421;
+    const ID_MOUSE: usize = 422;
+    const ID_DND: usize = 430;
+    const ID_AUTOSTART: usize = 440;
+    const ID_RESET: usize = 450;
+    const ID_QUIT: usize = 499;
+
+    /// Bildpuffer für UpdateLayeredWindow (bleibt bestehen, solange die Größe gleich ist)
+    struct Surface {
+        dc: HDC,
+        bitmap: HBITMAP,
+        old: HGDIOBJ,
+        bits: *mut u8,
+        w: usize,
+        h: usize,
+    }
 
     struct App {
         window: HWND,
-        fig: Figure,
-        scale: usize,
-        /// linke obere Ecke des Fensters (physische Pixel)
-        x: f64,
-        y: f64,
-        vy: f64,
-        on_ground: bool,
-        drag: Option<(i32, i32)>,
-        t: f64,
-        next_blink: f64,
-        blink_until: f64,
-        shown: String,
-        sprite: Canvas,
+        pet: Pet,
+        screen: Screen,
+        settings: Settings,
+        /// Arbeitsbereich in echten Pixeln
+        area: RECT,
+        dpr: f64,
+        start: Instant,
+        last: f64,
+        interval: u32,
         click_through: bool,
-        work: RECT,
+        surface: Option<Surface>,
+        icon: HICON,
+        taskbar_created: u32,
     }
 
     thread_local! { static APP: RefCell<Option<App>> = const { RefCell::new(None) }; }
 
-    /// Figur und Farbe aus %APPDATA%\claude-buddy\einstellungen.json (sonst Mini-Claude in Original)
-    fn chosen_figure() -> Figure {
-        let path = std::env::var("APPDATA").map(|a| std::path::Path::new(&a).join("claude-buddy").join("einstellungen.json"));
-        let settings: serde_json::Value =
-            path.ok().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let id = settings["figur"].as_str().unwrap_or("claude");
-        let farbe = settings["farbe"].as_str().unwrap_or("original");
-        Figure::load(&format!("{id}:{farbe}"))
-            .or_else(|| Figure::load(&format!("{id}:original")))
-            .or_else(|| Figure::load("claude:original"))
-            .expect("Figuren fehlen")
+    fn epoch_ms() -> f64 {
+        SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+    }
+    fn local_hour() -> f64 {
+        let t = unsafe { GetLocalTime() };
+        t.wHour as f64 + t.wMinute as f64 / 60.0
+    }
+    fn local_day() -> i64 {
+        let t = unsafe { GetLocalTime() };
+        t.wYear as i64 * 400 + t.wMonth as i64 * 32 + t.wDay as i64
+    }
+    fn settings_path() -> std::path::PathBuf {
+        let base = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
+        std::path::Path::new(&base).join("claude-buddy").join("einstellungen.json")
+    }
+    fn work_area() -> RECT {
+        let mut r = RECT::default();
+        unsafe {
+            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&mut r as *mut RECT).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        }
+        r
+    }
+    fn on_battery() -> bool {
+        let mut s = SYSTEM_POWER_STATUS::default();
+        unsafe { GetSystemPowerStatus(&mut s).is_ok() && s.ACLineStatus == 0 }
+    }
+
+    fn autostart_on() -> bool {
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME, RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
+    }
+    fn set_autostart(on: bool) {
+        unsafe {
+            if on {
+                let mut buf = [0u16; 1024];
+                let n = GetModuleFileNameW(None, &mut buf) as usize;
+                let cmd: Vec<u16> = format!("\"{}\"", String::from_utf16_lossy(&buf[..n])).encode_utf16().chain(Some(0)).collect();
+                let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME, REG_SZ.0, Some(cmd.as_ptr().cast()), (cmd.len() * 2) as u32);
+            } else {
+                let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME);
+            }
+        }
     }
 
     pub fn run() {
         unsafe {
+            // nur einmal starten
+            if CreateMutexW(None, true, w!("ClaudeBuddyRust.einmal")).is_ok() && GetLastError() == ERROR_ALREADY_EXISTS {
+                return;
+            }
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let instance = GetModuleHandleW(None).unwrap_or_default();
             let class = w!("ClaudeBuddyRust");
@@ -84,239 +154,570 @@ mod win {
                 ..Default::default()
             };
             RegisterClassExW(&wc);
-            let fig = chosen_figure();
-            let dpi = GetDpiForSystem().max(96) as f64 / 96.0;
-            let scale = ((fig.scale * dpi).round() as usize).max(1);
-            let mut work = RECT::default();
-            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&mut work as *mut RECT).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-            let pad = fig.pad.max(0) as usize;
-            let (ww, wh) = ((fig.width + pad * 2) * scale, (fig.height + pad * 2) * scale);
-            let x = (work.right - ww as i32 - 24) as f64;
-            let y = (work.bottom - wh as i32) as f64;
+            let settings = Settings::load(&settings_path());
+            let area = work_area();
+            let dpr = GetDpiForSystem().max(96) as f64 / 96.0;
             let window = CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
                 class,
                 w!("Claude Desktop Buddy (Rust) [flora-surface none]"),
                 WS_POPUP,
-                x as i32,
-                y as i32,
-                ww as i32,
-                wh as i32,
+                area.right - 300,
+                area.bottom - 200,
+                300,
+                200,
                 None,
                 None,
                 Some(instance.into()),
                 None,
             )
             .expect("Fenster");
-            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            let dpr = match GetDpiForWindow(window) {
+                0 => dpr,
+                d => d as f64 / 96.0,
+            };
+            let t = 0.0;
+            let mut opt = settings.options();
+            opt.on_battery = on_battery();
+            let (aw, ah) = ((area.right - area.left) as f64 / dpr, (area.bottom - area.top) as f64 / dpr);
+            let bottom = if opt.gravity { None } else { settings.home_bottom() };
+            let seed = epoch_ms() as u64;
+            let mut pet = Pet::new(settings.figure(), opt, aw, ah, settings.home_x(), bottom, t, seed);
+            pet.hour = local_hour();
+            pet.dnd_until = settings.dnd_until() - epoch_ms();
+            let screen = Screen::new(pet.opt.size, dpr);
+            let taskbar_created = RegisterWindowMessageW(w!("TaskbarCreated"));
             APP.with(|a| {
                 *a.borrow_mut() = Some(App {
                     window,
-                    fig,
-                    scale,
-                    x,
-                    y,
-                    vy: 0.0,
-                    on_ground: true,
-                    drag: None,
-                    t: 0.0,
-                    next_blink: 3.0,
-                    blink_until: 0.0,
-                    shown: String::new(),
-                    sprite: Canvas::new(1, 1),
+                    pet,
+                    screen,
+                    settings,
+                    area,
+                    dpr,
+                    start: Instant::now(),
+                    last: 0.0,
+                    interval: 16,
                     click_through: true,
-                    work,
+                    surface: None,
+                    icon: HICON::default(),
+                    taskbar_created,
                 })
             });
-            SetTimer(Some(window), 1, TICK_MS, None);
-            // nach dem Start einmal aufräumen: was beim Laden gebraucht wurde, gibt Windows wieder frei
-            SetTimer(Some(window), 2, 3000, None);
+            with(|app| {
+                app.add_tray();
+                app.tick();
+            });
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            SetTimer(Some(window), TICK, 16, None);
+            SetTimer(Some(window), POWER, 30_000, None);
+            // nach dem Start einmal aufräumen: was nur beim Laden gebraucht wurde, gibt Windows wieder frei
+            SetTimer(Some(window), TRIM, 5_000, None);
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            with(|app| app.remove_tray());
         }
     }
 
+    fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+        APP.with(|a| a.try_borrow_mut().ok().and_then(|mut b| b.as_mut().map(f)))
+    }
+
     impl App {
-        fn tick(&mut self) {
-            let dt = TICK_MS as f64 / 1000.0;
-            self.t += dt;
-            // Blinzeln alle 3–7 s, Atmen 1,5 s ein / 1,9 s aus
-            if self.t > self.next_blink {
-                self.blink_until = self.t + 0.14;
-                self.next_blink = self.t + 3.0 + (self.t * 7.31).sin().abs() * 4.0;
-            }
-            // Schwerkraft nach dem Loslassen
-            if self.drag.is_none() && !self.on_ground {
-                self.vy += 2200.0 * dt;
-                self.y += self.vy * dt;
-                let floor = (self.work.bottom - self.height()) as f64;
-                if self.y >= floor {
-                    self.y = floor;
-                    self.vy = 0.0;
-                    self.on_ground = true;
-                }
-            }
-            let frame = if self.drag.is_some() {
-                if (self.t / 0.14) as i64 % 2 == 1 { "drag1" } else { "drag2" }
-            } else if !self.on_ground {
-                "flap"
-            } else if self.blink_until > self.t {
-                "blink"
-            } else if self.t % 3.4 < 1.5 {
-                "breathe"
-            } else {
-                "idle"
-            };
-            let look = self.look();
-            let key = format!("{frame}{look:?}");
-            let mut cursor = POINT::default();
-            unsafe {
-                let _ = GetCursorPos(&mut cursor);
-            }
-            if key != self.shown {
-                self.shown = key;
-                self.sprite = self.fig.compose(frame, false, look);
-                self.present();
-            } else if self.drag.is_some() || !self.on_ground {
-                self.present();
-            }
-            // durchklickbar, außer der Zeiger liegt auf der Figur
-            let over = self.sprite.alpha((cursor.x - self.x as i32) / self.scale as i32, (cursor.y - self.y as i32) / self.scale as i32) > 0;
-            let through = !over && self.drag.is_none();
-            if through != self.click_through {
-                self.click_through = through;
-                unsafe {
-                    let ex = GetWindowLongPtrW(self.window, GWL_EXSTYLE);
-                    let t = WS_EX_TRANSPARENT.0 as isize;
-                    SetWindowLongPtrW(self.window, GWL_EXSTYLE, if through { ex | t } else { ex & !t });
-                }
-            }
+        fn now(&self) -> f64 {
+            self.start.elapsed().as_secs_f64() * 1000.0
         }
-        fn height(&self) -> i32 {
-            ((self.fig.height + self.fig.pad.max(0) as usize * 2) * self.scale) as i32
-        }
-        /// Pupillen Richtung Mauszeiger (−1…1)
-        fn look(&self) -> (i32, i32) {
+        /// Mauszeiger in DIP relativ zum Arbeitsbereich
+        fn cursor(&self) -> (f64, f64) {
             let mut p = POINT::default();
             unsafe {
                 let _ = GetCursorPos(&mut p);
             }
-            let cx = self.x + (self.sprite.width * self.scale) as f64 / 2.0;
-            let cy = self.y + (self.sprite.height * self.scale) as f64 / 2.0;
-            let s = |d: f64| {
-                if d > 60.0 {
-                    1
-                } else if d < -60.0 {
-                    -1
-                } else {
-                    0
-                }
-            };
-            (s(p.x as f64 - cx), s(p.y as f64 - cy))
+            ((p.x - self.area.left) as f64 / self.dpr, (p.y - self.area.top) as f64 / self.dpr)
         }
-        fn present(&self) {
-            let (w, h, px) = self.sprite.to_bgra_scaled(self.scale);
+
+        fn tick(&mut self) {
+            let t = self.now();
+            let dt = ((t - self.last) / 1000.0).clamp(0.0, 0.15);
+            self.last = t;
+            let (cx, cy) = self.cursor();
+            self.pet.pointer_move(cx, cy, t, local_day());
+            self.pet.update(dt, t);
+            self.handle_requests(t);
+            self.screen.follow(&self.pet);
+            self.screen.render(&mut self.pet, t);
+            self.present();
+            // durchklickbar, außer der Zeiger liegt auf der Figur
+            let through = !self.pet.dragging && !self.pet.over(cx, cy);
+            if through != self.click_through {
+                self.click_through = through;
+                unsafe {
+                    let ex = GetWindowLongPtrW(self.window, GWL_EXSTYLE);
+                    let bit = WS_EX_TRANSPARENT.0 as isize;
+                    SetWindowLongPtrW(self.window, GWL_EXSTYLE, if through { ex | bit } else { ex & !bit });
+                }
+            }
+            let fps = self.pet.target_fps(t).max(1);
+            let interval = (1000 / fps).max(10);
+            if interval != self.interval {
+                self.interval = interval;
+                unsafe {
+                    SetTimer(Some(self.window), TICK, interval, None);
+                }
+            }
+        }
+
+        /// Wünsche der Figur ausführen (Stammplatz speichern, Menü, Größe)
+        fn handle_requests(&mut self, t: f64) {
+            if let Some((x, bottom)) = self.pet.save_home.take() {
+                self.settings.set("homeX", json!(x));
+                self.settings.set("homeBottom", bottom.map_or(serde_json::Value::Null, |b| json!(b)));
+            }
+            if let Some(size) = self.pet.want_size.take() {
+                self.set_size(size);
+            }
+            if std::mem::take(&mut self.pet.want_menu) {
+                unsafe {
+                    let _ = PostMessageW(Some(self.window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
+                }
+            }
+            let _ = t;
+        }
+
+        fn set_size(&mut self, size: f64) {
+            self.settings.set("groesse", json!(size));
+            let fig = figure_for(self.settings.figur(), self.settings.farbe(), size);
+            if fig.key != self.pet.fig.key {
+                self.pet.set_figure(fig);
+            }
+            self.pet.set_size(size);
+            self.screen = Screen::new(size, self.dpr);
+        }
+
+        fn kick(&mut self) {
             unsafe {
-                let screen = GetDC(None);
-                let memory = CreateCompatibleDC(Some(screen));
-                let info = BITMAPINFO {
-                    bmiHeader: BITMAPINFOHEADER {
-                        biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                        biWidth: w as i32,
-                        biHeight: -(h as i32),
-                        biPlanes: 1,
-                        biBitCount: 32,
-                        biCompression: BI_RGB.0,
+                SetTimer(Some(self.window), TICK, 1, None);
+            }
+            self.interval = 1;
+        }
+
+        fn present(&mut self) {
+            let img = &self.screen.img;
+            let (w, h) = (img.width, img.height);
+            if w == 0 || h == 0 {
+                return;
+            }
+            unsafe {
+                let screen_dc = GetDC(None);
+                if self.surface.as_ref().is_none_or(|s| s.w != w || s.h != h) {
+                    if let Some(s) = self.surface.take() {
+                        SelectObject(s.dc, s.old);
+                        let _ = DeleteObject(HGDIOBJ(s.bitmap.0));
+                        let _ = DeleteDC(s.dc);
+                    }
+                    let dc = CreateCompatibleDC(Some(screen_dc));
+                    let info = BITMAPINFO {
+                        bmiHeader: BITMAPINFOHEADER {
+                            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                            biWidth: w as i32,
+                            biHeight: -(h as i32),
+                            biPlanes: 1,
+                            biBitCount: 32,
+                            biCompression: BI_RGB.0,
+                            ..Default::default()
+                        },
                         ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                let mut bits = std::ptr::null_mut();
-                if let Ok(bitmap) = CreateDIBSection(Some(memory), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-                    std::ptr::copy_nonoverlapping(px.as_ptr(), bits.cast::<u8>(), px.len());
-                    let previous = SelectObject(memory, HGDIOBJ(bitmap.0));
+                    };
+                    let mut bits = std::ptr::null_mut();
+                    if let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+                        let old = SelectObject(dc, HGDIOBJ(bitmap.0));
+                        self.surface = Some(Surface { dc, bitmap, old, bits: bits.cast(), w, h });
+                    } else {
+                        let _ = DeleteDC(dc);
+                    }
+                }
+                if let Some(s) = &self.surface {
+                    let out = std::slice::from_raw_parts_mut(s.bits, w * h * 4);
+                    for (d, c) in out.chunks_exact_mut(4).zip(img.data.chunks_exact(4)) {
+                        let a = c[3] as u32;
+                        d[0] = (c[2] as u32 * a / 255) as u8;
+                        d[1] = (c[1] as u32 * a / 255) as u8;
+                        d[2] = (c[0] as u32 * a / 255) as u8;
+                        d[3] = c[3];
+                    }
                     let blend =
                         BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-                    let pos = POINT { x: self.x as i32, y: self.y as i32 };
+                    let pos = POINT {
+                        x: self.area.left + (self.screen.view.0 * self.dpr).round() as i32,
+                        y: self.area.top + (self.screen.view.1 * self.dpr).round() as i32,
+                    };
                     let size = SIZE { cx: w as i32, cy: h as i32 };
                     let _ = UpdateLayeredWindow(
                         self.window,
-                        Some(screen),
+                        Some(screen_dc),
                         Some(&pos),
                         Some(&size),
-                        Some(memory),
+                        Some(s.dc),
                         Some(&POINT::default()),
                         COLORREF(0),
                         Some(&blend),
                         ULW_ALPHA,
                     );
-                    SelectObject(memory, previous);
-                    let _ = DeleteObject(HGDIOBJ(bitmap.0));
                 }
-                let _ = DeleteDC(memory);
-                ReleaseDC(None, screen);
+                ReleaseDC(None, screen_dc);
+            }
+        }
+
+        /// Bildschirm oder Skalierung geändert
+        fn refresh_area(&mut self) {
+            self.area = work_area();
+            let dpi = unsafe { GetDpiForWindow(self.window) };
+            if dpi > 0 {
+                self.dpr = dpi as f64 / 96.0;
+            }
+            let (aw, ah) = ((self.area.right - self.area.left) as f64 / self.dpr, (self.area.bottom - self.area.top) as f64 / self.dpr);
+            self.pet.set_area(aw, ah);
+            self.screen = Screen::new(self.pet.opt.size, self.dpr);
+        }
+
+        // ---------- Tray ----------
+        fn tray_data(&self) -> NOTIFYICONDATAW {
+            let mut nid = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: self.window,
+                uID: 1,
+                uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+                uCallbackMessage: WM_TRAY,
+                hIcon: self.icon,
+                ..Default::default()
+            };
+            for (d, c) in nid.szTip.iter_mut().zip("Claude Desktop Buddy (Rust-Vorschau)".encode_utf16()) {
+                *d = c;
+            }
+            nid
+        }
+        fn add_tray(&mut self) {
+            self.make_icon();
+            unsafe {
+                let _ = Shell_NotifyIconW(NIM_ADD, &self.tray_data());
+            }
+        }
+        fn remove_tray(&mut self) {
+            unsafe {
+                let _ = Shell_NotifyIconW(NIM_DELETE, &self.tray_data());
+            }
+        }
+        /// Tray-Symbol aus der Figur (32 × 32)
+        fn make_icon(&mut self) {
+            let fig = &self.pet.fig;
+            let scene = Scene { frame: "idle", flip: false, look: (0, 0), action: None, since: 0.0, t: 0.0, tint: None, flash: false };
+            let sprite = paint_figure(fig, &scene);
+            let pad = fig.pad.max(0) as usize;
+            let mut body = Canvas::new(fig.width, fig.height);
+            for y in 0..fig.height {
+                for x in 0..fig.width {
+                    let c = sprite.get((x + pad) as i32, (y + pad) as i32);
+                    if c[3] > 0 {
+                        body.set(x as i32, y as i32, [c[0], c[1], c[2]]);
+                    }
+                }
+            }
+            const N: usize = 32;
+            let k = (N as f64 / fig.width.max(fig.height) as f64).min(1e9);
+            let (w, h) = ((fig.width as f64 * k).round() as usize, (fig.height as f64 * k).round() as usize);
+            let (ox, oy) = ((N - w.min(N)) / 2, (N - h.min(N)) / 2);
+            let mut px = vec![0u8; N * N * 4];
+            for y in 0..h.min(N) {
+                for x in 0..w.min(N) {
+                    let step = 1.0 / k;
+                    let c = if step > 1.0 {
+                        body.average((x as f64 + 0.5) * step, (y as f64 + 0.5) * step, step, step)
+                    } else {
+                        body.get(((x as f64 + 0.5) * step) as i32, ((y as f64 + 0.5) * step) as i32)
+                    };
+                    let i = ((y + oy) * N + x + ox) * 4;
+                    let a = c[3] as u32;
+                    px[i] = (c[2] as u32 * a / 255) as u8;
+                    px[i + 1] = (c[1] as u32 * a / 255) as u8;
+                    px[i + 2] = (c[0] as u32 * a / 255) as u8;
+                    px[i + 3] = c[3];
+                }
+            }
+            unsafe {
+                let color = CreateBitmap(N as i32, N as i32, 1, 32, Some(px.as_ptr().cast()));
+                let mask_bits = [0u8; N * N / 8];
+                let mask = CreateBitmap(N as i32, N as i32, 1, 1, Some(mask_bits.as_ptr().cast()));
+                let info = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
+                if let Ok(icon) = CreateIconIndirect(&info) {
+                    if !self.icon.is_invalid() {
+                        let _ = DestroyIcon(self.icon);
+                    }
+                    self.icon = icon;
+                }
+                let _ = DeleteObject(HGDIOBJ(color.0));
+                let _ = DeleteObject(HGDIOBJ(mask.0));
+            }
+        }
+
+        // ---------- Menü ----------
+        fn show_menu(&mut self) {
+            let t = self.now();
+            let s = &self.settings;
+            let cat = catalog();
+            unsafe {
+                let Ok(menu) = CreatePopupMenu() else { return };
+                let item = |m: HMENU, id: usize, text: &str, checked: bool| {
+                    let flags = if checked { MF_STRING | MF_CHECKED } else { MF_STRING };
+                    let _ = AppendMenuW(m, flags, id, &HSTRING::from(text));
+                };
+                let sub = |m: HMENU, text: &str, child: HMENU| {
+                    let _ = AppendMenuW(m, MF_POPUP, child.0 as usize, &HSTRING::from(text));
+                };
+                let sep = |m: HMENU| {
+                    let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+                };
+                let current = cat.iter().find(|c| c.id == s.figur());
+                let title = format!("{} · Rust-Vorschau", current.map_or("Claude Desktop Buddy", |c| c.name.as_str()));
+                let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 1, &HSTRING::from(title));
+                sep(menu);
+                if let Ok(m) = CreatePopupMenu() {
+                    for (i, c) in cat.iter().enumerate() {
+                        item(m, ID_FIGURE + i, &c.name, c.id == s.figur());
+                    }
+                    sub(menu, "Figur", m);
+                }
+                if let (Some(c), Ok(m)) = (current, CreatePopupMenu()) {
+                    for (i, (k, label)) in c.farben.iter().enumerate() {
+                        item(m, ID_COLOR + i, label, k == s.farbe());
+                    }
+                    sub(menu, if c.farben.len() > 7 || c.farben.first().is_some_and(|f| f.1 != "Original") { "Sorte" } else { "Farbe" }, m);
+                }
+                if let Ok(m) = CreatePopupMenu() {
+                    for (i, v) in SIZE_PRESETS.iter().enumerate() {
+                        item(m, ID_SIZE + i, &format!("{} %", (v * 100.0).round()), (v - s.size()).abs() < 0.001);
+                    }
+                    sub(menu, &format!("Größe ({} %)", (s.size() * 100.0).round()), m);
+                }
+                if let Ok(m) = CreatePopupMenu() {
+                    for (i, l) in [Lively::Ruhig, Lively::Normal, Lively::Lebhaft].iter().enumerate() {
+                        let name = lively_name(*l);
+                        let label = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+                        item(m, ID_LIVELY + i, &label, s.lively() == *l);
+                    }
+                    sub(menu, "Wie lebhaft", m);
+                }
+                if let Ok(m) = CreatePopupMenu() {
+                    for (i, label) in ["Aus", "Leicht", "Mittel", "Hart"].iter().enumerate() {
+                        item(m, ID_ENERGY + i, label, s.energy() as usize == i);
+                    }
+                    sub(menu, "Energiesparen", m);
+                }
+                item(menu, ID_GRAVITY, "Schwerkraft", self.pet.opt.gravity);
+                item(menu, ID_WALK, "Läuft herum", self.pet.opt.walking);
+                item(menu, ID_MOUSE, "Reagiert auf die Maus", self.pet.opt.mouse_reactions);
+                sep(menu);
+                let dnd = self.pet.dnd(t);
+                item(menu, ID_DND, if dnd { "Nicht stören – aufheben" } else { "Nicht stören (1 Stunde)" }, dnd);
+                item(menu, ID_AUTOSTART, "Mit Windows starten", autostart_on());
+                item(menu, ID_RESET, "Zurück an den Platz", false);
+                sep(menu);
+                item(menu, ID_QUIT, "Beenden", false);
+                let mut p = POINT::default();
+                let _ = GetCursorPos(&mut p);
+                let _ = SetForegroundWindow(self.window);
+                let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, p.x, p.y, None, self.window, None).0 as usize;
+                let _ = PostMessageW(Some(self.window), WM_NULL, WPARAM(0), LPARAM(0));
+                let _ = DestroyMenu(menu);
+                if cmd != 0 {
+                    self.command(cmd, &cat);
+                }
+            }
+        }
+
+        fn command(&mut self, cmd: usize, cat: &[buddy_core::settings::CatalogEntry]) {
+            let t = self.now();
+            match cmd {
+                c if (ID_FIGURE..ID_FIGURE + cat.len()).contains(&c) => {
+                    let id = cat[c - ID_FIGURE].id.clone();
+                    self.settings.set("figur", json!(id));
+                    // Farbe behalten, wenn es sie bei der neuen Figur gibt
+                    if !cat[c - ID_FIGURE].farben.iter().any(|(k, _)| k == self.settings.farbe()) {
+                        self.settings.set("farbe", json!("original"));
+                    }
+                    self.change_figure();
+                }
+                c if (ID_COLOR..ID_COLOR + 64).contains(&c) => {
+                    if let Some(entry) = cat.iter().find(|e| e.id == self.settings.figur()) {
+                        if let Some((k, _)) = entry.farben.get(c - ID_COLOR) {
+                            self.settings.set("farbe", json!(k));
+                            self.change_figure();
+                        }
+                    }
+                }
+                c if (ID_SIZE..ID_SIZE + SIZE_PRESETS.len()).contains(&c) => self.set_size(SIZE_PRESETS[c - ID_SIZE]),
+                c if (ID_LIVELY..ID_LIVELY + 3).contains(&c) => {
+                    let l = [Lively::Ruhig, Lively::Normal, Lively::Lebhaft][c - ID_LIVELY];
+                    self.settings.set("lebhaft", json!(lively_name(l)));
+                    self.pet.opt.lively = l;
+                }
+                c if (ID_ENERGY..ID_ENERGY + 4).contains(&c) => {
+                    self.settings.set("energiesparen", json!(c - ID_ENERGY));
+                    self.pet.opt.energy = (c - ID_ENERGY) as u8;
+                }
+                ID_GRAVITY => {
+                    let on = !self.pet.opt.gravity;
+                    self.settings.set("schwerkraft", json!(on));
+                    self.pet.opt.gravity = on;
+                    if on {
+                        self.pet.rest_bottom = None;
+                        self.settings.set("homeBottom", serde_json::Value::Null);
+                        self.pet.on_ground = false;
+                    }
+                }
+                ID_WALK => {
+                    let on = !self.pet.opt.walking;
+                    self.settings.set("laufen", json!(on));
+                    self.pet.opt.walking = on;
+                }
+                ID_MOUSE => {
+                    let on = !self.pet.opt.mouse_reactions;
+                    self.settings.set("mausReaktionen", json!(on));
+                    self.pet.opt.mouse_reactions = on;
+                }
+                ID_DND => {
+                    let until = if self.pet.dnd(t) { 0.0 } else { epoch_ms() + 3_600_000.0 };
+                    self.settings.set("nichtStoerenBis", json!(until));
+                    self.pet.set_dnd(if until > 0.0 { t + 3_600_000.0 } else { 0.0 }, t);
+                }
+                ID_AUTOSTART => set_autostart(!autostart_on()),
+                ID_RESET => self.pet.reset(t),
+                ID_QUIT => unsafe { PostQuitMessage(0) },
+                _ => {}
+            }
+            self.kick();
+        }
+
+        fn change_figure(&mut self) {
+            let fig = self.settings.figure();
+            self.pet.set_figure(fig);
+            self.make_icon();
+            unsafe {
+                let _ = Shell_NotifyIconW(NIM_MODIFY, &self.tray_data());
             }
         }
     }
 
-    /// Arbeitsspeicher wie im Task-Manager (privat genutzt), in MB
-    pub fn memory_mb() -> f64 {
-        let mut c = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
-        unsafe {
-            let _ = K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb);
-        }
-        c.WorkingSetSize as f64 / 1_048_576.0
-    }
-
     unsafe extern "system" fn proc_(window: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-        let x = (lparam.0 & 0xffff) as i16 as i32;
-        let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
-        let with = |f: &mut dyn FnMut(&mut App)| {
-            APP.with(|a| {
-                if let Some(app) = a.borrow_mut().as_mut() {
-                    f(app)
-                }
-            })
-        };
+        let day = local_day();
         match msg {
-            WM_TIMER if wparam.0 == 1 => with(&mut |app| app.tick()),
-            WM_TIMER if wparam.0 == 2 => unsafe {
-                let _ = KillTimer(Some(window), 2);
-                let _ = K32EmptyWorkingSet(GetCurrentProcess());
-                let _ = memory_mb();
+            WM_TIMER => match wparam.0 {
+                TICK => {
+                    with(|app| app.tick());
+                }
+                POWER => {
+                    with(|app| {
+                        app.pet.opt.on_battery = on_battery();
+                        app.pet.hour = local_hour();
+                    });
+                }
+                TRIM => unsafe {
+                    let _ = KillTimer(Some(window), TRIM);
+                    let _ = K32EmptyWorkingSet(GetCurrentProcess());
+                },
+                _ => {}
             },
-            WM_LBUTTONDOWN => with(&mut |app| {
-                app.drag = Some((x, y));
-                unsafe {
-                    SetCapture(window);
-                }
-            }),
-            WM_MOUSEMOVE => with(&mut |app| {
-                if let Some((gx, gy)) = app.drag {
-                    let mut p = POINT::default();
-                    unsafe {
-                        let _ = GetCursorPos(&mut p);
+            WM_LBUTTONDOWN => {
+                with(|app| {
+                    let t = app.now();
+                    let (x, y) = app.cursor();
+                    if app.pet.pointer_down(x, y, t, day) {
+                        unsafe {
+                            SetCapture(window);
+                        }
+                        app.kick();
                     }
-                    app.x = (p.x - gx) as f64;
-                    app.y = (p.y - gy) as f64;
-                    app.on_ground = false;
-                    app.vy = 0.0;
+                });
+            }
+            WM_MOUSEMOVE => {
+                with(|app| {
+                    if app.pet.dragging {
+                        let t = app.now();
+                        let (x, y) = app.cursor();
+                        app.pet.pointer_move(x, y, t, day);
+                    }
+                });
+            }
+            WM_LBUTTONUP => {
+                with(|app| {
+                    let t = app.now();
+                    app.pet.pointer_up(t);
+                    unsafe {
+                        let _ = ReleaseCapture();
+                    }
+                    app.kick();
+                });
+            }
+            WM_CAPTURECHANGED => {
+                with(|app| {
+                    if app.pet.dragging {
+                        let t = app.now();
+                        app.pet.pointer_up(t);
+                    }
+                });
+            }
+            WM_RBUTTONUP => {
+                let open = with(|app| {
+                    let (x, y) = app.cursor();
+                    app.pet.right_click(x, y)
+                });
+                if open == Some(true) {
+                    with(|app| app.pet.want_menu = false);
+                    // Menü erst nach dem Ausleihen öffnen (es hat eine eigene Nachrichtenschleife)
+                    unsafe {
+                        let _ = PostMessageW(Some(window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
+                    }
                 }
-            }),
-            WM_LBUTTONUP => with(&mut |app| {
-                app.drag = None;
-                app.shown.clear();
-                unsafe {
-                    let _ = ReleaseCapture();
+            }
+            WM_MOUSEWHEEL => {
+                let up = ((wparam.0 >> 16) as u16 as i16) > 0;
+                let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+                with(|app| {
+                    let t = app.now();
+                    let (x, y) = app.cursor();
+                    app.pet.wheel(x, y, up, ctrl, t, day);
+                    app.kick();
+                });
+            }
+            WM_TRAY => {
+                let event = (lparam.0 & 0xffff) as u32;
+                if event == WM_RBUTTONUP || event == WM_LBUTTONUP {
+                    // das Menü läuft in einer eigenen Schleife: App dafür kurz herausnehmen
+                    let app = APP.with(|a| a.borrow_mut().take());
+                    if let Some(mut app) = app {
+                        app.show_menu();
+                        APP.with(|a| *a.borrow_mut() = Some(app));
+                    }
                 }
-            }),
-            WM_RBUTTONUP => unsafe { PostQuitMessage(0) },
-            WM_DESTROY => unsafe { PostQuitMessage(0) },
+            }
+            WM_DISPLAYCHANGE | WM_DPICHANGED => {
+                with(|app| app.refresh_area());
+            }
+            WM_SETTINGCHANGE if wparam.0 == SPI_SETWORKAREA.0 as usize => {
+                with(|app| app.refresh_area());
+            }
             WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-            _ => return unsafe { DefWindowProcW(window, msg, wparam, lparam) },
+            WM_DESTROY => unsafe { PostQuitMessage(0) },
+            _ => {
+                let created = with(|app| app.taskbar_created).unwrap_or(0);
+                if msg == created && created != 0 {
+                    with(|app| app.add_tray());
+                    return LRESULT(0);
+                }
+                return unsafe { DefWindowProcW(window, msg, wparam, lparam) };
+            }
         }
         LRESULT(0)
     }
