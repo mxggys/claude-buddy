@@ -14,6 +14,8 @@ pub struct Items<'a> {
     pub butts: u32,
     /// Zigarette: wie viel noch übrig ist (1…9)
     pub cig_left: f64,
+    /// Effekt (Aura, Gold-Umriss …)
+    pub effect: Option<&'a str>,
 }
 
 const NEW_BUDDIES: &[&str] = &["PENGUIN", "FROG", "FISHBOWL", "RUBBERDUCK", "OWL", "SNAIL", "MINISNOWMAN"];
@@ -523,7 +525,7 @@ fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
         return;
     }
     // Teile, die sich nur am Mund zeigen
-    if item == "GRILLZ" && (GRIN_FRAMES.contains(&frame)) {
+    if item == "GRILLZ" && (s.grin || GRIN_FRAMES.contains(&frame)) {
         let map: &[(char, char)] = if (t / 300.0).floor() as i64 % 3 == 0 { &[('i', 'I'), ('I', 'i')] } else { &[] };
         p.prop("GRILLZ", mx - 3 * pm, my + off_y, map);
     }
@@ -535,8 +537,10 @@ fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
     if matches!(art, "GRILLZ" | "CHEW" | "HOSE") || s.action == Some("eat") {
         return;
     }
+    let using = s.mouth_use;
+    let pulling = using >= AT_MOUTH.0 && using < AT_MOUTH.1;
     let hand = fig.anchor("hand");
-    let at_mouth = hand.is_none() || !HELD.contains(&item);
+    let at_mouth = hand.is_none() || !HELD.contains(&item) || pulling;
     let pos = match (at_mouth, item) {
         (true, "NOSESPRAY") => (mx - 3, my - 5), // an die Nase
         (true, _) => (mx, my),
@@ -545,30 +549,164 @@ fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
     if at_mouth && s.beak {
         return;
     }
-    let (rows_name, cig) = if item == "CIGARETTE" {
-        let n = (s.items.cig_left.ceil() as i32).clamp(1, 9);
-        let name = if fig.props.contains_key(&format!("CIG{n}")) { format!("CIG{n}") } else { format!("CIG{n}_") };
-        (name, true)
-    } else {
-        (art.to_string(), false)
-    };
-    let _ = cig;
+    let mut rows_name = mouth_rows_name(fig, item, s.items.cig_left).unwrap_or_default();
+    // Ausdrücken und neu anzünden
+    if s.action == Some("relight") {
+        let since = s.since;
+        if since < 700.0 {
+            rows_name = cig_name(fig, 1);
+        } else if since < 1400.0 {
+            return;
+        } else {
+            let rows = cig_name(fig, 9);
+            let lit = since > 1900.0;
+            let map: &[(char, char)] = if lit { &[('7', '8')] } else { &[('7', '4'), ('6', '4'), ('5', '4')] };
+            p.prop(&rows, mx, my + off_y - pm, map);
+            if since < 2500.0 {
+                let ec = fig.props.get(&rows).map_or(6, |r| ember_cell(&r.rows).0);
+                let (lx, ly) = (mx + ec - pm, my + off_y + pm);
+                p.prop("LIGHTER", lx, ly, &[]);
+                let flame = fig.up(if (t / 90.0).floor() as i64 % 2 == 1 { &[".8.", "878"] } else { &["8..", ".87"] });
+                p.paint(&flame, lx + pm, ly - pm, &[], None, false);
+            }
+            return;
+        }
+    }
     let mut map: Vec<(char, char)> = Vec::new();
-    if SMOKES.contains(&item) && (t / 700.0).floor() as i64 % 5 == 0 {
+    if SMOKES.contains(&item) && (pulling || (t / 700.0).floor() as i64 % 5 == 0) {
         map = ember_hot(item).to_vec();
     }
     if VAPES.contains(&item) {
         const LED: [char; 5] = ['b', 'p', 'V', 'i', 'C'];
         let led = match item {
             "NEONVAPE" => LED[(t / 250.0).floor() as usize % 5],
-            "FRUITVAPE" => 'g',
-            _ => 'b',
+            "FRUITVAPE" => {
+                if pulling {
+                    'a'
+                } else {
+                    'g'
+                }
+            }
+            _ => {
+                if pulling {
+                    'a'
+                } else {
+                    'b'
+                }
+            }
         };
-        map = vec![('b', led)];
+        map = vec![('b', if pulling { 'a' } else { led })];
     }
-    let dy = if item == "TOOTHPICK" || item == "GOLDPICK" { (t / 1400.0).floor() as i32 % 2 } else { 0 };
+    let dy =
+        if item == "TOOTHPICK" || item == "GOLDPICK" { (if using >= 0.0 { (t / 90.0).floor() } else { (t / 1400.0).floor() }) as i32 % 2 } else { 0 };
     p.prop(&rows_name, pos.0, pos.1 + if at_mouth { off_y } else { 0 } - pm + dy * pm, &map);
 }
+
+/// so lange ist die Hand am Mund (ms nach Beginn des Benutzens)
+pub const AT_MOUTH: (f64, f64) = (250.0, 1150.0);
+
+/// hält das Teil in der Hand (zum Ziehen an den Mund)
+pub fn zubehoer_held(item: &str) -> bool {
+    HELD.contains(&item)
+}
+
+fn cig_name(fig: &crate::sprites::Figure, n: i32) -> String {
+    let n = n.clamp(1, 9);
+    if fig.props.contains_key(&format!("CIG{n}")) { format!("CIG{n}") } else { format!("CIG{n}_") }
+}
+
+/// Bild des Mund-Teils (die Zigarette wird mit der Zeit kürzer)
+pub fn mouth_rows_name(fig: &crate::sprites::Figure, item: &str, cig_left: f64) -> Option<String> {
+    if item == "CIGARETTE" {
+        return Some(cig_name(fig, cig_left.ceil() as i32));
+    }
+    mouth_art(item).map(String::from)
+}
+
+/// wo im Bild die Glut sitzt (am weitesten rechts, dann oben)
+pub fn ember_cell(rows: &[String]) -> (i32, i32) {
+    let mut best: Option<(i32, i32)> = None;
+    for (r, line) in rows.iter().enumerate() {
+        for (c, ch) in line.chars().enumerate() {
+            if matches!(ch, '7' | '+' | 'R' | 'b') {
+                let (c, r) = (c as i32, r as i32);
+                if best.is_none_or(|(bc, br)| c > bc || (c == bc && r < br)) {
+                    best = Some((c, r));
+                }
+            }
+        }
+    }
+    best.unwrap_or((rows.first().map_or(1, |l| l.chars().count()) as i32 - 1, 0))
+}
+
+/// rote Augen (nach dem Joint, nur in der müden Pose) und Heißhunger-Blase mit Keks
+pub(super) fn extras(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
+    let fig = p.fig;
+    let pm = fig.pm.max(1);
+    if s.stoned && frame == "sleepy" {
+        let w = fig.eye.pattern.first().map_or(0, |l| l.chars().count());
+        let eh = fig.eye.pattern.len() as i32;
+        let row = vec!["+".repeat(w)];
+        for pos in fig.eye.positions.clone() {
+            p.paint(&row, pos[0], pos[1] + (eh - 2).max(0) + off_y, &[], None, false);
+        }
+    }
+    if s.munchies && !s.sleep {
+        if let Some((bx, by)) = fig.anchor("idea") {
+            let bob = js_round((s.t / 400.0).sin()) as i32 * pm;
+            let thought = fig.up(&[
+                "..aaaaaaa..",
+                ".aaaaaaaaa.",
+                "aaaaaaaaaaa",
+                "aaaaaaaaaaa",
+                "aaaaaaaaaaa",
+                "aaaaaaaaaaa",
+                ".aaaaaaaaa.",
+                "..aaaaaaa..",
+                ".a.........",
+                "a..........",
+            ]);
+            p.paint(&thought, bx - 2 * pm, by - pm + bob, &[], None, false);
+            p.prop("COOKIE", bx - pm, by + bob, &[]);
+        }
+    }
+}
+
+/// Gold-Variante: alle Farben nach Helligkeit in Gold (Glut, Lichter und Umriss bleiben)
+pub fn goldify(hex: &str) -> String {
+    let Some(c) = crate::sprites::hex(hex) else { return hex.to_string() };
+    let l = (c[0] as f64 * 0.3 + c[1] as f64 * 0.59 + c[2] as f64 * 0.11) / 255.0;
+    let stops: [(f64, [f64; 3]); 3] = [(0.0, [106.0, 74.0, 12.0]), (0.5, [216.0, 160.0, 48.0]), (1.0, [255.0, 242.0, 176.0])];
+    let v = (0.22 + l * 0.9).min(1.0);
+    let (a, b) = if v < 0.5 { (stops[0], stops[1]) } else { (stops[1], stops[2]) };
+    let k = (v - a.0) / (b.0 - a.0);
+    let ch = |i: usize| js_round(a.1[i] + (b.1[i] - a.1[i]) * k) as u8;
+    format!("#{:02x}{:02x}{:02x}", ch(0), ch(1), ch(2))
+}
+
+/// Gold-Teile umfärben (eigene Farben des Teils, sonst die Zubehör-Farben)
+pub fn apply_gold(fig: &mut crate::sprites::Figure, keys: &[String]) {
+    const KEEP: &str = "45678+-bdX x.";
+    for key in keys {
+        let Some(prop) = fig.props.get(key) else { continue };
+        let mut out = std::collections::HashMap::new();
+        for line in &prop.rows {
+            for ch in line.chars() {
+                let k = ch.to_string();
+                if KEEP.contains(ch) || out.contains_key(&k) {
+                    continue;
+                }
+                if let Some(c) = prop.pal.as_ref().and_then(|p| p.get(&k)).or_else(|| fig.prop_palette.get(&k)) {
+                    out.insert(k, goldify(c));
+                }
+            }
+        }
+        if let Some(prop) = fig.props.get_mut(key) {
+            prop.pal = Some(out);
+        }
+    }
+}
+
 /// alle Teile: (Name, Anzeige, Platz, selten)
 pub const ITEMS: &[(&str, &str, &str, bool)] = &[
     ("CROWN", "Krone", "kopf", false),

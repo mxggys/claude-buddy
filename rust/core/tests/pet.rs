@@ -233,3 +233,63 @@ fn geschenk_auspacken() {
     assert_eq!(p.items.hat, Some("CROWN"));
     assert!(p.gift_box().is_none());
 }
+
+#[test]
+fn rauchen_und_effekte() {
+    use buddy_core::pet::Kind;
+    let mut p = pet("claude:original", Lively::Ruhig);
+    p.items.mouth = Some("CIGARETTE");
+    p.items.buddy = Some("ASHTRAY");
+    p.smoke.by_itself = false;
+    let mut screen = Screen::new(1.0, 1.5);
+    let mut t = 2000.0;
+    let mut step = |p: &mut Pet, screen: &mut Screen, t: &mut f64, ms: f64| {
+        let end = *t + ms;
+        while *t < end {
+            p.update(1.0 / 30.0, *t);
+            screen.follow(p);
+            screen.render(p, *t);
+            *t += 1000.0 / 30.0;
+        }
+    };
+    step(&mut p, &mut screen, &mut t, 1000.0);
+    // Klick: Zug nehmen, danach ausatmen
+    assert!(p.use_mouth_item(t));
+    assert_eq!(p.action, Some("drag"));
+    step(&mut p, &mut screen, &mut t, 1500.0);
+    assert!(p.particles.iter().any(|q| q.kind == Kind::Smoke), "kein Rauch");
+    // nach dem Zug: feine Rauchfäden aus der Glut
+    step(&mut p, &mut screen, &mut t, 1500.0);
+    assert!(p.particles.iter().any(|q| q.kind == Kind::Wisp), "keine Rauchfäden");
+    // abgebrannt: ausdrücken, Kippe in den Aschenbecher, neue anzünden
+    p.items.cig_left = 0.4;
+    step(&mut p, &mut screen, &mut t, 3500.0);
+    assert_eq!(p.items.butts, 1);
+    assert_eq!(p.items.cig_left.ceil(), 9.0);
+    // Vape und alle Effekte zeichnen ohne Fehler
+    for fx in [
+        "FIREAURA",
+        "SMOKEAURA",
+        "RINGPRO",
+        "GOLDDUST",
+        "GLITTER",
+        "GOLDOUTLINE",
+        "DIAMOND",
+        "SNOWAROUND",
+        "BREATH",
+        "COZYGLOW",
+        "AURORA",
+        "STARCIRCLE",
+        "BOKEH",
+        "FROSTFLOOR",
+        "GOLDSHADOW",
+        "CRYSTALS",
+    ] {
+        p.smoke.effect = Some(fx);
+        p.items.effect = Some(fx);
+        p.items.mouth = Some(if fx == "RINGPRO" { "CIGAR" } else { "FRUITVAPE" });
+        p.action = None;
+        p.use_mouth_item(t);
+        step(&mut p, &mut screen, &mut t, 2500.0);
+    }
+}

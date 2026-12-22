@@ -7,7 +7,7 @@ use crate::canvas::Canvas;
 use crate::sprites::{Figure, hex};
 
 mod zubehoer;
-pub use zubehoer::{ITEMS, Items, item};
+pub use zubehoer::{AT_MOUTH, ITEMS, Items, apply_gold, ember_cell, goldify, item, mouth_rows_name, zubehoer_held};
 
 /// Was gerade zu malen ist (Zeiten in Millisekunden)
 #[derive(Clone, Debug)]
@@ -42,6 +42,12 @@ pub struct Scene<'a> {
     pub sleep: bool,
     /// Mund offen (reden): nichts im Mund
     pub beak: bool,
+    /// Mund-Teil wird gerade benutzt: seit wie vielen ms (−1: nicht)
+    pub mouth_use: f64,
+    /// Grillz zeigen, rote Augen, Heißhunger
+    pub grin: bool,
+    pub stoned: bool,
+    pub munchies: bool,
 }
 
 impl Scene<'_> {
@@ -66,6 +72,10 @@ impl Scene<'_> {
             items: Items { cig_left: 9.0, ..Items::default() },
             sleep: frame.starts_with("sleep"),
             beak: false,
+            mouth_use: -1.0,
+            grin: false,
+            stoned: false,
+            munchies: false,
         }
     }
 }
@@ -189,6 +199,14 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         (true, Some(bg)) => Some(HashMap::from([('E', bg)])),
         _ => None,
     };
+    // Gold-Umriss: Umrisslinie golden einfärben
+    let map = if s.items.effect == Some("GOLDOUTLINE") {
+        let mut m = map.unwrap_or_default();
+        m.extend([('X', 'i'), ('x', 'I'), ('Y', 'i')]);
+        Some(m)
+    } else {
+        map
+    };
     zubehoer::behind(&mut p, s);
     let body = fig.paint_frame(frame, s.flip, map.as_ref());
     p.out.draw(&body, pad, pad);
@@ -203,6 +221,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
             p.paint(&pattern, pos[0] + s.look.0, pos[1] + eye_dy + s.look.1, &[], None, false);
         }
     }
+    zubehoer::extras(&mut p, s, frame_name, eye_dy);
     zubehoer::side(&mut p, s);
     if let Some((wing_down, pressed)) = s.typing {
         let laptop = fig.props.get("LAPTOP").map(|l| (l.rows[0].len() as i32, l.rows.len() as i32));

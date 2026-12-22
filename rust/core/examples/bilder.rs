@@ -3,7 +3,7 @@ use buddy_core::canvas::Canvas;
 use buddy_core::pet::{Options, Pet};
 use buddy_core::screen::Screen;
 
-fn png(c: &Canvas, path: &str) {
+pub fn png(c: &Canvas, path: &str) {
     let mut raw = Vec::new();
     for y in 0..c.height {
         raw.push(0u8);

@@ -102,7 +102,7 @@ impl Pet {
         self.care.want_stat.push(key);
     }
 
-    fn mouth(&self) -> (f64, f64) {
+    pub(super) fn mouth(&self) -> (f64, f64) {
         if self.front() {
             (self.x + self.dw / 2.0, self.y + self.dh * 0.55)
         } else {
@@ -116,6 +116,12 @@ impl Pet {
 
     /// Snack geben: fliegt im Bogen zum Mund, sie schnappt danach und isst
     pub fn feed(&mut self, t: f64, day: i64) {
+        // Heißhunger gestillt
+        if self.smoke.munchies_until > t {
+            self.smoke.munchies_until = 0.0;
+            self.happy_until = t + 1500.0;
+            self.hearts(3);
+        }
         if self.eating() {
             return;
         }

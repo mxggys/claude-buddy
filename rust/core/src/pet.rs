@@ -6,10 +6,12 @@
 mod alltag;
 mod geschenk;
 mod pflege;
+mod rauchen;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
 pub use geschenk::GiftBox;
 pub use pflege::FOODS;
+pub use rauchen::SMOKES;
 
 use crate::scene::{Scene, js_round};
 use crate::sprites::Figure;
@@ -68,6 +70,9 @@ pub static ACTIONS: &[Action] = &[
     a("fart", &["idle", "wink", "wink", "idle"], 380.0, 1520.0),
     a("burp", &["quack", "happy"], 300.0, 900.0),
     a("eat", &["chew1", "chew2"], 160.0, 2600.0),
+    a("drag", &["smokeHold", "smokeUp", "smokeUp", "smokeUp", "idle", "idle", "happy", "happy"], 275.0, 2200.0),
+    a("relight", &["happy", "idle", "idle", "idle", "smokeUp", "smokeUp", "smokeUp", "smokeUp", "happy"], 350.0, 3100.0),
+    a("shisha", &["idle", "smokeUp", "smokeUp", "smokeUp", "smokeUp", "idle", "happy", "happy"], 300.0, 2400.0),
     a("coffee", &["coffee", "coffee", "coffee", "sip", "sip", "coffee", "coffee", "sip", "coffee"], 600.0, 5400.0),
     a("greet", &["wave1", "wave2"], 220.0, 2200.0),
     p("tickle", &["cheer1", "happy", "cheer2", "happy"], 110.0, 1700.0),
@@ -123,6 +128,16 @@ pub enum Kind {
     Steam,
     Fizz,
     Tap,
+    Smoke,
+    Wisp,
+    Ring,
+    Glint,
+    Gold,
+    Flame,
+    Diamond,
+    Crystal,
+    Bokeh,
+    Snow,
     Confetti,
     Crumb,
     Food,
@@ -150,6 +165,13 @@ pub struct Particle {
     pub spin: f64,
     pub t0: f64,
     pub hopped: bool,
+    /// Rauch: Größe, ausgeatmet; Rauchfaden: Start, Alter, Pixelgröße
+    pub big: f64,
+    pub exhaled: bool,
+    pub x0: f64,
+    pub y0: f64,
+    pub age: f64,
+    pub px: f64,
 }
 
 /// später auszuführen (statt `setTimeout`)
@@ -168,6 +190,17 @@ enum Later {
     Tickle(u8),
     Roll,
     Cheer,
+    Exhale,
+    Ring(f64, f64, f64),
+    Munchies,
+    VapeCloud,
+    Cough,
+    NoseSpray,
+    ShishaCloud,
+    MouthStar,
+    CalmDown,
+    CigReset,
+    RelightExhale,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -281,6 +314,10 @@ pub struct Pet {
     pub items: crate::scene::Items<'static>,
     /// tägliches Geschenk
     pub gift: geschenk::Gift,
+    /// Mund-Teile und Effekte
+    pub smoke: rauchen::Smoke,
+    /// Teile in Gold (seltenes Geschenk)
+    gold: Vec<String>,
 }
 
 impl Pet {
@@ -358,6 +395,8 @@ impl Pet {
             care: pflege::Care::new(),
             items: crate::scene::Items { cig_left: 9.0, ..Default::default() },
             gift: geschenk::Gift::default(),
+            smoke: rauchen::Smoke::default(),
+            gold: Vec::new(),
         };
         pet.apply_size(pet.opt.size);
         if !pet.opt.gravity && pet.rest_bottom.is_none() {
@@ -374,8 +413,19 @@ impl Pet {
     }
 
     /// Figur wechseln (Farbe, Größen-Version), Platz bleibt
-    pub fn set_figure(&mut self, fig: Figure) {
+    /// Gold-Teile setzen (Gold wieder aus: Farben aus der Figur neu laden)
+    pub fn set_gold(&mut self, keys: Vec<String>, fresh: Figure) {
+        if keys != self.gold {
+            self.gold = keys;
+            let mut fig = fresh;
+            crate::scene::apply_gold(&mut fig, &self.gold);
+            self.fig = fig;
+        }
+    }
+
+    pub fn set_figure(&mut self, mut fig: Figure) {
         let foot = self.y + self.dh;
+        crate::scene::apply_gold(&mut fig, &self.gold);
         self.fig = fig;
         self.apply_size(self.opt.size);
         self.y = foot - self.dh;
@@ -833,6 +883,17 @@ impl Pet {
             }
             Later::Roll => self.roll_start = t,
             Later::Cheer => self.react("cheer", t),
+            w @ (Later::Exhale
+            | Later::Ring(..)
+            | Later::Munchies
+            | Later::VapeCloud
+            | Later::Cough
+            | Later::NoseSpray
+            | Later::ShishaCloud
+            | Later::MouthStar
+            | Later::CalmDown
+            | Later::CigReset
+            | Later::RelightExhale) => self.smoke_later(w, t),
             Later::MorningWave => {
                 if !self.dnd(t) {
                     self.start_action(if self.front() { "wave" } else { "hop" }, t);
@@ -1043,6 +1104,10 @@ impl Pet {
             items: self.items.clone(),
             sleep: self.state == State::Sleep,
             beak: self.beak_until > t,
+            mouth_use: self.mouth_use_ms(t),
+            grin: self.smoke.grin_until > t,
+            stoned: self.smoke.stoned_until > t,
+            munchies: self.smoke.munchies_until > t,
             ..Scene::plain(frame, flip)
         };
         (scene, frame)
@@ -1126,6 +1191,7 @@ impl Pet {
         self.update_food(dt, t);
         self.update_meal(t);
         self.update_gift(dt, t);
+        self.update_mouth(dt, t);
         self.pet_amount = (self.pet_amount - 500.0 * dt).max(0.0);
         if t > self.next_blink {
             let tired = self.mood(t) == "tired";
@@ -1203,7 +1269,11 @@ impl Pet {
             self.on_ground = true;
             self.settle();
             self.react("dizzy", t);
+            self.calm_down(2400.0 + 300.0, t);
             return;
+        }
+        if fell > 40.0 {
+            self.calm_down(650.0, t);
         }
         let hit = (self.vy / 1400.0).min(1.0);
         if self.vy > 150.0 {
@@ -1449,6 +1519,33 @@ impl Pet {
                     }
                 }
                 Kind::Tap => p.vy += 400.0 * dt,
+                Kind::Smoke => {
+                    if p.exhaled {
+                        p.vx *= (-2.2 * dt).exp();
+                        p.vy -= 14.0 * dt;
+                        p.vx += (p.life * 7.0 + p.seed).sin() * 6.0 * dt;
+                    }
+                }
+                Kind::Wisp => {
+                    p.age += dt;
+                    let a = p.age;
+                    let amp = p.px * (0.6 + a * 2.2);
+                    let line = if p.shape == 1 { 1.0 } else { 0.0 };
+                    p.x = p.x0 + (a * 5.5 + line * 2.6).sin() * amp + if p.shape == 1 { 1.0 } else { -1.0 } * a * p.px * 1.2;
+                    p.y = p.y0 - a * p.px * 13.0;
+                }
+                Kind::Ring => {
+                    p.r += dt * 9.0;
+                    p.vx *= 0.97;
+                }
+                Kind::Gold => p.vx = (p.life * 8.0 + p.seed).sin() * 8.0,
+                Kind::Flame => p.vx = (p.life * 14.0 + p.seed).sin() * 12.0,
+                Kind::Snow => {
+                    if p.y > ground {
+                        p.life = 0.0;
+                    }
+                }
+                Kind::Glint | Kind::Diamond | Kind::Crystal | Kind::Bokeh => {}
                 Kind::Confetti => {
                     p.vy = (p.vy + 160.0 * dt).min(70.0);
                     p.vx = p.vx * 0.98 + (p.life * 18.0 + p.seed).sin() * 40.0 * dt;
@@ -1473,6 +1570,16 @@ impl Pet {
                     Kind::Confetti => 0.35,
                     Kind::Crumb => 1.4,
                     Kind::Peel => 0.2,
+                    Kind::Smoke => 0.5,
+                    Kind::Wisp => 0.7,
+                    Kind::Ring => 0.55,
+                    Kind::Glint => 1.8,
+                    Kind::Gold => 0.6,
+                    Kind::Flame => 1.6,
+                    Kind::Diamond => 1.1,
+                    Kind::Crystal => 0.5,
+                    Kind::Snow => 0.2,
+                    Kind::Bokeh => 0.35,
                 };
         }
         self.particles.retain(|p| p.life > 0.0);
@@ -1690,6 +1797,12 @@ impl Pet {
                     self.start_action(if local < w / 2.0 { "waveL" } else { "wave" }, t);
                     return;
                 }
+            }
+            // mit Mund-Teil: Klick benutzt es
+            if self.use_mouth_item(t) {
+                self.vy = 0.0;
+                self.on_ground = true;
+                return;
             }
             self.beak_until = t + 220.0;
             self.vy = -420.0;

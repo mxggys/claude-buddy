@@ -38,8 +38,9 @@ fn mischfarben_wie_in_electron() {
     let mut wrong = Vec::new();
     for (k, (w, h, data)) in &refs {
         let (key, name) = k.split_once('|').unwrap();
-        let fig = Figure::load(key).unwrap();
-        let fig = &fig;
+        let fig_plain = Figure::load(key).unwrap();
+        let mut gold_fig: Option<Figure> = None;
+        let fig = &fig_plain;
         let mut s = Scene { t: t0, ..Scene::plain("idle", false) };
         match name {
             "abend" => s.tint = daylight_tint(19.5),
@@ -65,6 +66,27 @@ fn mischfarben_wie_in_electron() {
                 }
             }
             n if n.starts_with("app:") => s.app = Some(leak(&n[4..])),
+            n if n.starts_with("rauch:") => {
+                let parts: Vec<&str> = n.split(':').collect();
+                s.items.mouth = Some(leak(parts[1]));
+                s.mouth_use = parts[2].parse().unwrap();
+                s.grin = parts[1] == "GRILLZ";
+            }
+            n if n.starts_with("anzuenden:") => {
+                let parts: Vec<&str> = n.split(':').collect();
+                s.items.mouth = Some("CIGARETTE");
+                s.action = Some("relight");
+                s.since = parts[1].parse().unwrap();
+                s.frame = leak(parts[2]);
+            }
+            "hunger" => s.munchies = true,
+            "goldumriss" => s.items.effect = Some("GOLDOUTLINE"),
+            "gold:CROWN" => {
+                gold_fig = Some(Figure::load(key).unwrap());
+                buddy_core::scene::apply_gold(gold_fig.as_mut().unwrap(), &["CROWN".to_string(), "DRINK".to_string()]);
+                s.items.hat = Some("CROWN");
+                s.items.hand = Some("DRINK");
+            }
             n if n.starts_with("zub:") => {
                 let parts: Vec<&str> = n.split(':').collect();
                 let item = Some(leak(parts[2]));
@@ -94,7 +116,7 @@ fn mischfarben_wie_in_electron() {
             }
             _ => panic!("{name}"),
         }
-        let c = paint_figure(fig, &s);
+        let c = paint_figure(gold_fig.as_ref().unwrap_or(fig), &s);
         let want = b64(data);
         assert_eq!((c.width, c.height), (*w, *h), "{k}");
         // vormultipliziert vergleichen (so landet es auf dem Bildschirm; bei fast durchsichtigen Punkten zählt die Farbe kaum)

@@ -550,8 +550,8 @@ function drawMouthItem(t, offY, flip) {
       // neue Zigarette im Mund, Feuerzeug an die Spitze
       rows = cigRows(9);
       const m = ANCHORS.mouth;
-      const lit = since > 1900;
-      paint(rows, m[0], m[1] + offY - PM, flip, lit ? { 7: '8' } : { 7: '4', 6: '4', 5: '4' });
+      const burning = since > 1900;
+      paint(rows, m[0], m[1] + offY - PM, flip, burning ? { 7: '8' } : { 7: '4', 6: '4', 5: '4' });
       if (since < 2500) {
         const [ec] = emberCell(rows);
         const lx = m[0] + ec - PM;

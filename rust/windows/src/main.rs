@@ -79,7 +79,14 @@ mod win {
     /// Zubehör: „nichts“ je Platz, dann je Teil (Index in ITEMS)
     const ID_SLOT_NONE: usize = 590;
     const ID_ITEM: usize = 600;
-    const SLOTS: [(&str, &str); 5] = [("kopf", "Kopf"), ("hals", "Hals"), ("hand", "Hand"), ("mund", "Mund"), ("begleiter", "Begleiter")];
+    const SLOTS: [(&str, &str); 6] =
+        [("kopf", "Kopf"), ("hals", "Hals"), ("hand", "Hand"), ("mund", "Mund"), ("begleiter", "Begleiter"), ("effekt", "Effekt")];
+    /// Rauchen: von selbst, abbrennen, Wirkung; wie oft (selten, normal, oft)
+    const ID_SMOKE_SELF: usize = 470;
+    const ID_SMOKE_BURN: usize = 471;
+    const ID_SMOKE_HIGH: usize = 472;
+    const ID_SMOKE_RATE: usize = 475;
+    const RATES: [(&str, &str, f64); 3] = [("selten", "Selten", 0.4), ("normal", "Normal", 1.0), ("oft", "Oft", 2.2)];
 
     /// Bildpuffer für UpdateLayeredWindow (bleibt bestehen, solange die Größe gleich ist)
     struct Surface {
@@ -348,6 +355,22 @@ mod win {
         pet.items.hand = item("zubehoerHand");
         pet.items.mouth = item("zubehoerMund");
         pet.items.buddy = item("zubehoerBegleiter");
+        pet.items.effect = item("zubehoerEffekt");
+        pet.smoke.effect = pet.items.effect;
+        let r = s.data.get("rauchen").cloned().unwrap_or_default();
+        let on = |k: &str| r.get(k).and_then(|v| v.as_bool()) != Some(false);
+        pet.smoke.by_itself = on("selbst");
+        pet.smoke.burn = on("abbrennen");
+        pet.smoke.high = on("effekt");
+        let rate = r.get("oft").and_then(|v| v.as_str()).unwrap_or("normal");
+        pet.smoke.rate = RATES.iter().find(|x| x.0 == rate).map_or(1.0, |x| x.2);
+        let gold: Vec<String> = s
+            .data
+            .get("goldTeile")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            .unwrap_or_default();
+        pet.set_gold(gold, s.figure());
         pet.care.mood_on = s.bool_or("launeAn", true);
         pet.care.mood_value = s.num("laune").unwrap_or(70.0);
     }
@@ -426,6 +449,17 @@ mod win {
                 let got = stats::open_gift(&mut self.settings, &day_key(), epoch_ms(), rand);
                 let (item, golden) = got.map_or((None, false), |g| (g.0, g.1));
                 self.pet.on_gift(item, golden, t);
+                if got.is_some_and(|g| g.2) {
+                    // Gold-Variante: Farben gleich umstellen
+                    let gold: Vec<String> = self
+                        .settings
+                        .data
+                        .get("goldTeile")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                        .unwrap_or_default();
+                    self.pet.set_gold(gold, self.settings.figure());
+                }
                 self.pet.care.mood_value = self.settings.num("laune").unwrap_or(70.0);
             }
             for key in std::mem::take(&mut self.pet.care.want_stat) {
@@ -735,6 +769,18 @@ mod win {
                     }
                     sub(menu, "Zubehör", m);
                 }
+                if let Ok(m) = CreatePopupMenu() {
+                    let r = s.data.get("rauchen").cloned().unwrap_or_default();
+                    let on = |k: &str| r.get(k).and_then(|v| v.as_bool()) != Some(false);
+                    item(m, ID_SMOKE_SELF, "Raucht von selbst", on("selbst"));
+                    let rate = r.get("oft").and_then(|v| v.as_str()).unwrap_or("normal").to_string();
+                    for (i, (k, label, _)) in RATES.iter().enumerate() {
+                        item(m, ID_SMOKE_RATE + i, &format!("   {label}"), rate == *k);
+                    }
+                    item(m, ID_SMOKE_BURN, "Zigarette brennt ab", on("abbrennen"));
+                    item(m, ID_SMOKE_HIGH, "Wirkung (rote Augen, Heißhunger)", on("effekt"));
+                    sub(menu, "Rauchen", m);
+                }
                 sep(menu);
                 if let Ok(m) = CreatePopupMenu() {
                     for (i, c) in cat.iter().enumerate() {
@@ -854,6 +900,21 @@ mod win {
                 ID_AUTOSTART => set_autostart(!autostart_on()),
                 ID_RESET => self.pet.reset(t),
                 ID_FEED => self.pet.feed(t, local_day()),
+                c if c == ID_SMOKE_SELF || c == ID_SMOKE_BURN || c == ID_SMOKE_HIGH || (ID_SMOKE_RATE..ID_SMOKE_RATE + 3).contains(&c) => {
+                    let mut r = self.settings.data.get("rauchen").cloned().filter(|v| v.is_object()).unwrap_or_else(|| json!({}));
+                    let flip = |r: &mut serde_json::Value, k: &str| {
+                        let on = r.get(k).and_then(|v| v.as_bool()) != Some(false);
+                        r[k] = json!(!on);
+                    };
+                    match c {
+                        ID_SMOKE_SELF => flip(&mut r, "selbst"),
+                        ID_SMOKE_BURN => flip(&mut r, "abbrennen"),
+                        ID_SMOKE_HIGH => flip(&mut r, "effekt"),
+                        _ => r["oft"] = json!(RATES[c - ID_SMOKE_RATE].0),
+                    }
+                    self.settings.set("rauchen", r);
+                    apply_day_settings(&mut self.pet, &self.settings);
+                }
                 c if (ID_SLOT_NONE..ID_SLOT_NONE + SLOTS.len()).contains(&c) => {
                     self.settings.set(stats::slot_key(SLOTS[c - ID_SLOT_NONE].0), serde_json::Value::Null);
                     apply_day_settings(&mut self.pet, &self.settings);
@@ -872,6 +933,7 @@ mod win {
         fn change_figure(&mut self) {
             let fig = self.settings.figure();
             self.pet.set_figure(fig);
+            apply_day_settings(&mut self.pet, &self.settings);
             self.make_icon();
             unsafe {
                 let _ = Shell_NotifyIconW(NIM_MODIFY, &self.tray_data());

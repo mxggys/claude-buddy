@@ -113,6 +113,30 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
           if (item === 'GRILLZ') grab(`zub:${slot}:${item}:0:happy`, () => { clear(); set[slot](item); duck.happyUntil = T + 500; return T; });
         }
         clear();
+        // Rauchen, neu anzünden, Heißhunger, Gold-Umriss, Gold-Teil: rauch:<Teil>:<ms>:<Pose> usw.
+        const frameName = (t) => Object.keys(FRAMES).find((k) => FRAMES[k] === currentFrame(t)) || 'idle';
+        for (const item of ['CIGARETTE', 'CIGAR', 'JOINT', 'VAPE', 'NEONVAPE', 'FRUITVAPE', 'NOSESPRAY', 'TOOTHPICK', 'GRILLZ']) {
+          for (const ms of [500, 1600]) {
+            let fr = 'idle';
+            grab(`rauch:${item}:${ms}`, () => { clear(); mouthItem = item; mouthUse = { item, start: T - ms, done: T - ms + 2200 }; if (item === 'GRILLZ') grinUntil = T + 500; return T; });
+            mouthUse = null; grinUntil = 0;
+          }
+        }
+        for (const since of [300, 1000, 1600, 2200, 2800]) {
+          let fr = 'idle';
+          grab(`anzuenden:${since}`, () => { clear(); mouthItem = 'CIGARETTE'; duck.action = 'relight'; duck.actionUntil = T + ACTIONS.relight.ms - since; fr = frameName(T); return T; });
+          const k = `${key}|anzuenden:${since}`; blend[`${k}:${fr}`] = blend[k]; delete blend[k];
+        }
+        if (CHAR.props.COOKIE && ANCHORS.idea) grab('hunger', () => { clear(); munchiesUntil = T + 1000; return T; });
+        munchiesUntil = 0;
+        grab('goldumriss', () => { clear(); effectItem = 'GOLDOUTLINE'; return T; });
+        effectItem = null;
+        if (CHAR.props.CROWN) {
+          goldTeile = ['CROWN', 'DRINK']; applyGold();
+          grab('gold:CROWN', () => { clear(); accessory = 'CROWN'; handItem = 'DRINK'; return T; });
+          goldTeile = []; applyCharacter(job.id);
+        }
+        clear();
       }
       // Szenen: was paintFigure ins Figurbild malt (Pose, Augen, Zubehör)
       {
