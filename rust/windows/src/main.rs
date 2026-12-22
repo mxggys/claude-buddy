@@ -30,13 +30,15 @@ mod update;
 
 mod fenster;
 
+mod umwelt;
+
 #[cfg(windows)]
 mod win {
     use std::cell::RefCell;
     use std::mem::size_of;
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-    use crate::{einstellungen, fenster, log, system, update};
+    use crate::{einstellungen, fenster, log, system, umwelt, update};
     use buddy_core::canvas::Canvas;
     use buddy_core::pet::{self as pt, FocusEvent, Lively, Pet, Phase, classify};
     use buddy_core::scene::{Scene, paint_figure};
@@ -119,6 +121,12 @@ mod win {
     const WM_UPDATE: u32 = WM_APP + 6;
     /// Wetter oder Ortssuche fertig
     const WM_WEATHER: u32 = WM_APP + 7;
+    /// Ereignisse der Beobachter (Claude Code, Desktop, Downloads, DesktopFlora)
+    pub(crate) const WM_ENV: u32 = WM_APP + 8;
+    /// Morgengruß kurz nach dem Start
+    const GREET: usize = 6;
+    /// Wiedersehen kurz nach dem Aufwachen
+    const RESUME: usize = 7;
     /// Feiertage & Wetter: Schalter (je Eintrag in `EXTRA_BOOLS`), Geburtstag, Ort, Wetter neu, Vorschau
     const ID_EXTRA: usize = 500;
     const ID_BIRTHDAY: usize = 520;
@@ -193,6 +201,11 @@ mod win {
         visit: Option<(RECT, i32)>,
         second: Option<Second>,
         friend_at: f64,
+        /// gesperrt oder Ruhezustand seit (ms seit 1970), Fehler beim Hooks-Eintragen
+        away_since: f64,
+        cc_error: String,
+        /// Fenstertitel für DesktopFlora (Umriss der Figur), zuletzt gemeldet
+        surface_at: f64,
         click_through: bool,
         /// über Spielen und Videos im Vollbild ausgeblendet
         hidden: bool,
@@ -459,6 +472,9 @@ mod win {
                     visit: None,
                     second: None,
                     friend_at: 0.0,
+                    away_since: 0.0,
+                    cc_error: String::new(),
+                    surface_at: 0.0,
                     click_through: true,
                     hidden: false,
                     last_raise: 0.0,
@@ -481,6 +497,11 @@ mod win {
                     weather_problem: String::new(),
                 })
             });
+            umwelt::start(window);
+            let _ = windows::Win32::System::RemoteDesktop::WTSRegisterSessionNotification(window, 0);
+            if (5.0..11.0).contains(&local_hour()) {
+                SetTimer(Some(window), GREET, 4000, None);
+            }
             with(|app| {
                 app.add_tray();
                 app.focus_restore();
@@ -530,6 +551,9 @@ mod win {
     fn apply_day_settings(pet: &mut Pet, s: &Settings) {
         pet.saison.extras = buddy_core::kalender::Extras::from_settings(s);
         pet.spiel.catch_on = s.bool_or("fangen", false);
+        pet.env.trait_ = stats::trait_of(s);
+        umwelt::CLAUDE_ON.store(s.bool_or("claudeCode", true), std::sync::atomic::Ordering::Relaxed);
+        umwelt::TIDY_ON.store(s.bool_or("aufraeumen", true), std::sync::atomic::Ordering::Relaxed);
         pet.win.sit_on_windows = s.bool_or("aufFenstern", false);
         pet.win.window_jumps = s.bool_or("fensterSpringen", false);
         pet.win.parkour_on = s.bool_or("parkour", true);
@@ -645,6 +669,42 @@ mod win {
         }
     }
 
+    /// „Claude Desktop Buddy [flora-surface x,y,w,h]“ (DIP relativ zum Fenster) oder „… none“, nur bei Änderung
+    fn set_surface_title(window: HWND, screen: &Screen, pet: &Pet, t: f64) {
+        let img = &screen.img;
+        let dpr = screen.dpr.max(0.1);
+        let mut rect = None;
+        if t >= pet.env.surface_hold_until && !pet.dragging && img.width > 0 {
+            // nur die Spalten der Figur selbst (mit Hut), nicht Begleiter daneben
+            let c0 = (((pet.x - screen.view.0) * dpr).floor().max(0.0) as usize).min(img.width);
+            let c1 = (((pet.x + pet.dw - screen.view.0) * dpr).ceil().max(0.0) as usize).min(img.width);
+            let (mut top, mut bottom, mut left, mut right) = (usize::MAX, 0, usize::MAX, 0);
+            for y in 0..img.height {
+                let row = y * img.width * 4;
+                for x in c0..c1 {
+                    if img.data[row + x * 4 + 3] < 128 {
+                        continue;
+                    }
+                    top = top.min(y);
+                    bottom = y;
+                    left = left.min(x);
+                    right = right.max(x);
+                }
+            }
+            if top != usize::MAX {
+                let r = |v: f64| (v / dpr).round() as i64;
+                rect = Some(format!("{},{},{},{}", r(left as f64), r(top as f64), r((right - left + 1) as f64), r((bottom - top + 1) as f64)));
+            }
+        }
+        let title = format!("Claude Desktop Buddy [flora-surface {}]", rect.as_deref().unwrap_or("none"));
+        if window_title(window) != title {
+            let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+            unsafe {
+                let _ = SetWindowTextW(window, PCWSTR(wide.as_ptr()));
+            }
+        }
+    }
+
     /// Mauszeiger in DIP relativ zu einem Arbeitsbereich
     fn cursor_in(area: RECT, dpr: f64) -> (f64, f64) {
         let mut p = POINT::default();
@@ -743,6 +803,8 @@ mod win {
                 weather: self.weather_lines().0,
                 weather_more: self.weather_lines().1,
                 ball_on: self.pet.ball_on(),
+                cc_hooks: umwelt::hooks_installed(),
+                cc_error: self.cc_error.clone(),
                 colors2: cat.iter().find(|c| c.id == s.str_or("zweiteFigur", "")).map(|e| e.farben.clone()).unwrap_or_default(),
             })
         }
@@ -880,6 +942,15 @@ mod win {
                     einstellungen::forget_pictures();
                 }
                 A::Color2(k) => self.settings.set("farbe2", json!(k)),
+                A::CcHooks(on) => {
+                    self.cc_error = match umwelt::set_hooks(on) {
+                        Ok(()) => {
+                            log::line(if on { "claude code hooks an" } else { "claude code hooks aus" });
+                            String::new()
+                        }
+                        Err(e) => e,
+                    };
+                }
                 A::Name | A::Name2 | A::Token | A::AskMinutes | A::AskAlarm | A::Birthday | A::Place | A::Quit => {}
             }
             self.kick();
@@ -1153,6 +1224,7 @@ mod win {
             self.handle_requests(t);
             self.watch_perch_timer();
             self.tick_second(t, dt);
+            self.report_surface(t);
             self.screen.follow(&self.pet);
             self.screen.render(&mut self.pet, t);
             if !self.hidden {
@@ -1302,6 +1374,57 @@ mod win {
             self.pet.set_size(size);
             self.screen = self.make_screen();
             self.sync_second();
+        }
+
+        // ---------- Beobachter ----------
+
+        /// Ereignis eines Beobachters an beide Figuren
+        fn on_env(&mut self, ev: umwelt::Event) {
+            let t = self.now();
+            let main_id = (self.window.0 as usize).to_string();
+            let second_id = self.second.as_ref().map(|s| (s.window.0 as usize).to_string());
+            if let umwelt::Event::ClaudeDone(_) = ev {
+                stats::trait_point(&mut self.settings, "fleiss", 2.0, &day_key());
+            }
+            let each = |pet: &mut Pet, id: &str| match &ev {
+                umwelt::Event::Claude(c) => pet.on_claude(*c, t),
+                umwelt::Event::ClaudeDone(ms) => pet.claude_done(*ms, t),
+                umwelt::Event::Desktop => pet.desktop_file(t),
+                umwelt::Event::Download => pet.download_done(t),
+                umwelt::Event::Messy(n) => pet.on_messy(*n, t),
+                umwelt::Event::Flora(w, map) => {
+                    let (snow, leaves) = map.get(id).copied().unwrap_or((0.0, 0.0));
+                    pet.on_flora(w, snow, leaves, t);
+                }
+            };
+            each(&mut self.pet, &main_id);
+            if let (Some(sec), Some(id)) = (self.second.as_mut(), second_id) {
+                each(&mut sec.pet, &id);
+            }
+        }
+
+        /// zurück am PC: Wiedersehensfreude je nach Abwesenheit
+        fn welcome(&mut self) {
+            let away = if self.away_since > 0.0 { epoch_ms() - self.away_since } else { 0.0 };
+            self.away_since = 0.0;
+            let t = self.now();
+            self.pet.on_welcome(away, t);
+            if let Some(sec) = self.second.as_mut() {
+                sec.pet.on_welcome(away, t);
+            }
+            self.kick();
+        }
+
+        /// Für DesktopFlora: sichtbarer Umriss der Figur im Fenstertitel (höchstens 5-mal pro Sekunde)
+        fn report_surface(&mut self, t: f64) {
+            if t - self.surface_at < 200.0 {
+                return;
+            }
+            self.surface_at = t;
+            set_surface_title(self.window, &self.screen, &self.pet, t);
+            if let Some(sec) = &self.second {
+                set_surface_title(sec.window, &sec.screen, &sec.pet, t);
+            }
         }
 
         // ---------- Zweite Figur ----------
@@ -2127,6 +2250,26 @@ mod win {
                 TICK => {
                     with(|app| app.tick());
                 }
+                GREET => {
+                    unsafe {
+                        let _ = KillTimer(Some(window), GREET);
+                    }
+                    with(|app| {
+                        let t = app.now();
+                        app.pet.greet(t);
+                        app.kick();
+                    });
+                }
+                RESUME => {
+                    unsafe {
+                        let _ = KillTimer(Some(window), RESUME);
+                    }
+                    with(|app| {
+                        if app.away_since > 0.0 {
+                            app.welcome();
+                        }
+                    });
+                }
                 PERCH => {
                     with(|app| app.watch_perch());
                 }
@@ -2142,7 +2285,9 @@ mod win {
                         app.pet.opt.on_battery = on_battery();
                         app.pet.hour = local_hour();
                         app.pet.saison.date = local_date();
+                        app.pet.env.trait_ = stats::trait_of(&app.settings);
                         if let Some(sec) = app.second.as_mut() {
+                            sec.pet.env.trait_ = app.pet.env.trait_;
                             sec.pet.opt.on_battery = app.pet.opt.on_battery;
                             sec.pet.hour = app.pet.hour;
                             sec.pet.saison.date = app.pet.saison.date;
@@ -2250,6 +2395,32 @@ mod win {
                     with(|app| app.update_done(msg));
                 }
                 einstellungen::refresh();
+            }
+            WM_ENV => {
+                let events = umwelt::EVENTS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
+                with(|app| {
+                    for ev in events {
+                        app.on_env(ev);
+                    }
+                    app.kick();
+                });
+            }
+            WM_WTSSESSION_CHANGE => {
+                // 7 = gesperrt, 8 = entsperrt
+                with(|app| match wparam.0 {
+                    7 if app.away_since == 0.0 => app.away_since = epoch_ms(),
+                    8 => app.welcome(),
+                    _ => {}
+                });
+            }
+            WM_POWERBROADCAST => {
+                with(|app| match wparam.0 as u32 {
+                    PBT_APMSUSPEND if app.away_since == 0.0 => app.away_since = epoch_ms(),
+                    PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND => unsafe {
+                        SetTimer(Some(window), RESUME, 3000, None);
+                    },
+                    _ => {}
+                });
             }
             WM_WEATHER => {
                 let msg = WEATHER_RESULT.lock().ok().and_then(|mut m| m.take());

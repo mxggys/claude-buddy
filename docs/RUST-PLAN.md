@@ -115,6 +115,8 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   Ball, Korbwerfen, Anschleichen, Fangen (`core/pet/spiel.rs`). Auf Fenster setzen, aufs aktive Fenster springen,
   Fenster-Parkour, Klettern, Ausflug auf den Nachbar-Bildschirm (`core/pet/fenster.rs`, `windows/fenster.rs`).
   Zweite Figur mit eigenem Fenster, Zurückwinken, Grüßen und Duo-Spielen (`core/pet/freunde.rs`).
+  Claude-Code-Begleiter, Wiedersehensfreude, Morgengruß, Feierabend, Persönlichkeit, Desktop aufräumen,
+  neue Datei, Downloads, DesktopFlora (`core/pet/umwelt.rs`, `core/claude.rs`, `windows/umwelt.rs`).
 - Nach jeder Änderung an `src/sprites.js`: `node tools/export-sprites.js` und die Rust-Tests laufen lassen.
 
 **Etappe 0 – Grundgerüst**

@@ -13,6 +13,7 @@ mod rauchen;
 mod saison;
 mod spiel;
 mod termine;
+mod umwelt;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
 pub use fenster::{Desk, Perch, Platform, Rect, Side, Trip};
@@ -21,6 +22,7 @@ pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 pub use rauchen::SMOKES;
 pub use termine::{FocusEvent, Phase, minutes_text, minutes_until, parse_clock, parse_minutes, phase_minutes};
+pub use umwelt::{Claude, Trait};
 
 use crate::scene::{Scene, js_round};
 use crate::sprites::Figure;
@@ -91,6 +93,8 @@ pub static ACTIONS: &[Action] = &[
     a("shisha", &["idle", "smokeUp", "smokeUp", "smokeUp", "smokeUp", "idle", "happy", "happy"], 300.0, 2400.0),
     a("coffee", &["coffee", "coffee", "coffee", "sip", "sip", "coffee", "coffee", "sip", "coffee"], 600.0, 5400.0),
     a("greet", &["wave1", "wave2"], 220.0, 2200.0),
+    a("sweep", &["step1", "step2"], 320.0, 3800.0),
+    a("glare", &["sleepy"], 2000.0, 2000.0),
     p("tickle", &["cheer1", "happy", "cheer2", "happy"], 110.0, 1700.0),
     p("startle", &["startle"], 400.0, 900.0),
     p("dizzy", &["dizzy1", "dizzy2"], 200.0, 2400.0),
@@ -209,6 +213,14 @@ enum Later {
     Selfie,
     MorningWave,
     Greet,
+    Sparkle(usize),
+    IfFree(&'static str),
+    EveningGreet,
+    WelcomeSpin,
+    Glare(u32),
+    LookCorner,
+    FogRight,
+    FogSay,
     WaveBack(f64, f64),
     Hop,
     Tickle(u8),
@@ -363,6 +375,8 @@ pub struct Pet {
     pub trip: fenster::Trip,
     /// zweite Figur, zusammen spielen
     pub friends: freunde::Freunde,
+    /// Claude Code, Wiedersehen, Persönlichkeit, Desktop, Flora, Mikrofon
+    pub env: umwelt::Umwelt,
     /// Uhr der Figur beim letzten update (ms)
     clock: f64,
     /// Teile in Gold (seltenes Geschenk)
@@ -452,6 +466,7 @@ impl Pet {
             win: fenster::Fenster::default(),
             trip: fenster::Trip::default(),
             friends: freunde::Freunde::default(),
+            env: umwelt::Umwelt::default(),
             walk_run: false,
             walk_slow: false,
             clock: 0.0,
@@ -929,6 +944,29 @@ impl Pet {
                 self.squash(1.2, 0.85, 160.0, t);
             }
             Later::WaveBack(x, y) => self.wave_back(x, y, t),
+            Later::Sparkle(n) => self.sparkle(n),
+            Later::IfFree(a) => {
+                if !self.acting(t) {
+                    self.start_action(a, t);
+                }
+            }
+            Later::EveningGreet => {
+                if !self.acting(t) {
+                    self.start_action("greet", t);
+                    self.day.name_until = t + 2500.0;
+                }
+            }
+            Later::WelcomeSpin => {
+                self.start_action("spin", t);
+                self.sparkle(8);
+            }
+            Later::Glare(n) => self.glare(n, t),
+            Later::LookCorner => {
+                self.start_action("look", t);
+                self.look_target = Some((0.0, 0.0, t + 2000.0));
+            }
+            Later::FogRight => self.look_target = Some((self.x + self.dw + 300.0, self.y + self.dh / 2.0, t + 1100.0)),
+            Later::FogSay => self.say("Wo bin ich? ❓", 2200.0, false, t),
             Later::Greet => {
                 if self.dnd(t) {
                     return;
@@ -1060,6 +1098,11 @@ impl Pet {
             if let Some(f) = self.typing_frame() {
                 return f;
             }
+        }
+        match self.mic_mouth(t) {
+            1 => return "quack",
+            2 => return "talk",
+            _ => {}
         }
         if self.walk_to.is_some() {
             return alt(200.0, "step1", "step2");
@@ -1302,11 +1345,15 @@ impl Pet {
         self.update_pounce(dt, t);
         self.update_return_home(t);
         self.update_app_life(t);
+        self.update_claude(t);
+        self.update_day_moments(t);
         self.update_trip(t);
         self.update_parkour(t);
         self.update_climb(dt, t);
         self.duo_tick(t);
         self.update_duo(t);
+        self.update_welcome(t);
+        self.update_sweep(t);
         self.update_walk(dt, t);
         let k = self.opt.size.max(0.6);
         if self.acting(t) && self.on_ground {
@@ -1353,7 +1400,7 @@ impl Pet {
         self.update_catch(t);
         self.update_ambient(dt, t);
         self.update_fizz(dt, t);
-        if self.is_typing(t) {
+        if self.is_typing(t) || self.mic_mouth(t) > 0 {
             return;
         }
         if self.state == State::Sleep && !self.front() && self.chance() < dt / 25.0 {
@@ -1514,6 +1561,7 @@ impl Pet {
             } else {
                 1.0
             }
+            * self.trait_speed()
     }
 
     fn update_walk(&mut self, dt: f64, t: f64) {
@@ -1522,7 +1570,7 @@ impl Pet {
             self.stop_walk();
             return;
         }
-        if self.is_typing(t) || self.priority_acting(t) {
+        if self.is_typing(t) || self.mic_mouth(t) > 0 || self.priority_acting(t) {
             return;
         }
         let d = to - self.x;
@@ -1549,7 +1597,13 @@ impl Pet {
     }
 
     fn maybe_walk(&mut self, t: f64, r: f64) -> bool {
-        if !self.opt.walking || self.trip.exit_side != 0 || self.hanging() || self.state != State::Idle || !self.on_ground || self.mood(t) != "awake"
+        if !self.opt.walking
+            || self.walk_to.is_some()
+            || self.trip.exit_side != 0
+            || self.hanging()
+            || self.state != State::Idle
+            || !self.on_ground
+            || self.mood(t) != "awake"
         {
             return false;
         }
@@ -1594,6 +1648,9 @@ impl Pet {
             list = DUCK_ACTIONS.iter().map(|s| s.to_string()).collect();
         }
         list.retain(|a| action(a).is_some());
+        if self.personality(t, &list) {
+            return;
+        }
         let r = self.chance();
         let h = self.hour;
         if m == "awake" && t - self.last_attention > 45.0 * 60000.0 && r < 0.35 {
@@ -1755,6 +1812,7 @@ impl Pet {
             || self.when.pause_until > t
             || self.happy_until > t
             || self.is_typing(t)
+            || self.mic_mouth(t) > 0
             || self.day.label.until > t
             || self.gift.reveal.is_some()
             || self.beak_until > t

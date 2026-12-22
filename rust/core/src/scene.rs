@@ -358,6 +358,19 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         let low = if since > 2600.0 && since < 3600.0 { 3 * pm } else { 0 };
         p.prop("NEWSPAPER", js_round(w as f64 / 2.0 - nw as f64 / 2.0) as i32, js_round(h as f64 * 0.42) as i32 + low, &[]);
     }
+    // Desktop voll: mit dem Besen fegen (etwa halb so hoch wie die Figur)
+    if doing("sweep") {
+        const BROOM: [&str; 10] = ["..u..", "..u..", "..u..", "..u..", "..u..", "..u..", ".yUy.", "yUyUy", "UyUyU", "yUyUy"];
+        let h = fig.height as i32;
+        let f = js_round(h as f64 * 0.55 / (BROOM.len() as i32 * pm) as f64).max(1.0) as usize;
+        let big: Vec<String> =
+            BROOM.iter().flat_map(|r| std::iter::repeat_n(r.chars().map(|c| c.to_string().repeat(f)).collect::<String>(), f)).collect();
+        let refs: Vec<&str> = big.iter().map(String::as_str).collect();
+        let rows = fig.up(&refs);
+        let swing = js_round((t / 160.0).sin() * 2.0) as i32 * pm;
+        let (hx, _) = saison::hand_spot(fig, rows[0].chars().count() as i32, rows.len() as i32);
+        p.paint(&rows, hx + swing, h - rows.len() as i32 + 1, &[], None, false);
+    }
     zubehoer::sip(&mut p, s, mug, frame_name);
     zubehoer::head(&mut p, s, frame_name, eye_dy);
     // Wecker: Glocke über dem Kopf, wackelt beim Klingeln

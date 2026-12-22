@@ -685,6 +685,7 @@ impl Pet {
             return;
         }
         let free = self.state == State::Idle
+            && self.env.claude == super::Claude::Idle
             && self.on_ground
             && !self.perched()
             && !self.spiel.ball.on

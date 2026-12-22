@@ -258,7 +258,7 @@ fn emojis(text: &str) -> String {
 
 impl Pet {
     pub fn is_typing(&self, t: f64) -> bool {
-        t - self.day.last_key_at < 1200.0
+        t - self.day.last_key_at < 1200.0 || self.cc_typing(t)
     }
 
     pub(super) fn auto_quiet(&self) -> bool {
@@ -268,7 +268,7 @@ impl Pet {
     pub fn calm_now(&self) -> bool {
         self.auto_quiet() || self.focus_work()
     }
-    fn quiet_now(&self) -> bool {
+    pub(super) fn quiet_now(&self) -> bool {
         (self.day.app_reactions && self.day.app == Some("meeting")) || self.calm_now()
     }
 
@@ -338,7 +338,7 @@ impl Pet {
     }
 
     /// Tasten-Positionen auf der Mini-Tastatur
-    fn key_cells(&self) -> Vec<(i32, i32)> {
+    pub(super) fn key_cells(&self) -> Vec<(i32, i32)> {
         let Some(kb) = self.fig.props.get("KEYBOARD_") else { return Vec::new() };
         kb.rows
             .iter()

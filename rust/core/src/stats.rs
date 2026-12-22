@@ -275,6 +275,19 @@ pub fn due_summary(s: &mut Settings, day: &str, hour: f64) -> Option<String> {
     Some(text)
 }
 
+/// Persönlichkeit für die Figur: Anteile, Ausprägung (ab 80 Punkten voll), stärkste Seite (ab 25 % Ausprägung und 40 % Anteil)
+pub fn trait_of(s: &Settings) -> crate::pet::Trait {
+    let c = s.data.get("charakter").and_then(|v| v.as_object());
+    let n = |k: &str| c.and_then(|c| c.get(k)).and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let (a, b, f) = (n("spiel"), n("kuschel"), n("fleiss"));
+    let total = a + b + f;
+    let share = |v: f64| if total > 0.0 { v / total } else { 0.0 };
+    let strength = (total / 80.0).min(1.0);
+    let ranked = [(share(a), "spiel"), (share(b), "kuschel"), (share(f), "fleiss")];
+    let best = ranked.iter().fold(ranked[0], |m, x| if x.0 > m.0 { *x } else { m });
+    crate::pet::Trait { spiel: share(a), kuschel: share(b), fleiss: share(f), strength, top: (strength >= 0.25 && best.0 >= 0.4).then_some(best.1) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

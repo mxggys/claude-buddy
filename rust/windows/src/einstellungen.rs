@@ -104,6 +104,8 @@ pub enum Action {
     SecondFigure(Option<String>),
     Color2(String),
     Name2,
+    /// Claude-Code-Hooks eintragen oder entfernen
+    CcHooks(bool),
     Feed,
     Dnd,
     Focus,
@@ -147,6 +149,9 @@ pub struct View {
     pub ball_on: bool,
     /// Farben der zweiten Figur
     pub colors2: Vec<(String, String)>,
+    /// Claude-Code-Hooks eingetragen, Fehler beim Eintragen
+    pub cc_hooks: bool,
+    pub cc_error: String,
 }
 
 impl View {
@@ -1073,11 +1078,42 @@ impl Painter<'_> {
         )?;
         sw(self, "Zeit am PC", "Streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“. Ab 20 Uhr eine Tagesbilanz.", "pcZeit", y)?;
         sw(self, "Maus", "Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.", "mausReaktionen", y)?;
+        sw(
+            self,
+            "Claude Code",
+            "Tippt mit, solange Claude Code arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet. Liest nur, ob sich die Verlaufsdateien ändern, nichts wird verschickt.",
+            "claudeCode",
+            y,
+        )?;
+        if v.on("claudeCode") {
+            let detail = if !v.cc_error.is_empty() {
+                v.cc_error.as_str()
+            } else if v.cc_hooks {
+                "Verbunden: Claude Code sagt Bescheid, wenn es fertig ist oder um Erlaubnis fragt."
+            } else {
+                "Trägt zwei kleine Hooks in die Claude-Code-Einstellungen ein. Dann merkt sie sicher, wann Claude fertig ist oder um Erlaubnis fragt. Deine eigenen Einstellungen bleiben, eine Sicherung wird angelegt."
+            };
+            self.card(
+                "Genauer mit Claude Code verbinden",
+                detail,
+                Control::Button(if v.cc_hooks { "Trennen" } else { "Verbinden" }.into(), Action::CcHooks(!v.cc_hooks), false),
+                left,
+                right,
+                y,
+            )?;
+        }
         sw(self, "Fangen spielen", "Rennt deinem Mauszeiger hinterher und jubelt, wenn sie ihn erwischt.", "fangen", y)?;
         self.section("Ruhig und aufgeräumt", left, right, y)?;
         sw(self, "Symbole statt Text", "Nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase.", "symbole", y)?;
         sw(self, "Bitte nicht stören – automatisch", "In Meetings und bei Vollbild ganz still.", "autoRuhe", y)?;
         sw(self, "Ans Trinken erinnern", "Hebt alle 1–2 Stunden still ein Glas Wasser.", "trinken", y)?;
+        sw(
+            self,
+            "Desktop aufräumen",
+            "Liegen mehr als 30 Dateien auf dem Desktop, fegt sie ab und zu mit einem Besen und guckt vorwurfsvoll. Höchstens alle 2 Stunden.",
+            "aufraeumen",
+            y,
+        )?;
         Ok(())
     }
 

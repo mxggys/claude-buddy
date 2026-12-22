@@ -56,7 +56,7 @@ const LAMP: [&str; 6] = [".iii.", "iIIIi", "iiiii", "..u..", "..u..", ".uuu."];
 const LIGHT_COLORS: [[u8; 3]; 5] = [[0xff, 0x4a, 0x4a], [0xff, 0xd2, 0x3a], [0x4a, 0xd1, 0x6a], [0x4a, 0xa8, 0xff], [0xff, 0x7a, 0xd9]];
 
 /// Punkt neben der Körperkante auf Handhöhe (wie `handSpot`): dort hält sie Dinge
-fn hand_spot(fig: &crate::sprites::Figure, w: i32, h: i32) -> (i32, i32) {
+pub(super) fn hand_spot(fig: &crate::sprites::Figure, w: i32, h: i32) -> (i32, i32) {
     let pm = fig.pm.max(1);
     let mug = fig.anchor("mug").unwrap_or((-9, js_round(fig.height as f64 * 0.45) as i32));
     let idle = fig.frames.get("idle").cloned().unwrap_or_default();

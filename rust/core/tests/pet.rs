@@ -905,3 +905,110 @@ fn zwei_figuren_spielen_zusammen() {
     }
     assert!(waved, "winkt nicht zurück");
 }
+
+#[test]
+fn claude_code_wiedersehen_aufraeumen_flora_mikrofon() {
+    use buddy_core::pet::{Claude, Trait};
+    let mut p = pet("claude:original", Lively::Normal);
+    p.hour = 16.0;
+    let mut t = 1000.0;
+    let step = |p: &mut Pet, t: &mut f64, secs: f64| {
+        for _ in 0..(secs * 30.0) as usize {
+            p.update(1.0 / 30.0, *t);
+            *t += 1000.0 / 30.0;
+        }
+    };
+    step(&mut p, &mut t, 3.0);
+    // Claude arbeitet: tippt zwischendurch mit und bleibt wach
+    p.on_claude(Claude::Working, t);
+    let mut typed = false;
+    for _ in 0..(20 * 30) {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+        typed |= p.is_typing(t);
+    }
+    assert!(typed, "tippt nicht mit");
+    // fertig nach langer Arbeit: jubelt
+    p.claude_done(6.0 * 60000.0, t);
+    assert_eq!(p.action, Some("cheer"));
+    assert!(!p.is_typing(t + 2000.0));
+    step(&mut p, &mut t, 4.0);
+    // Claude wartet: winkt (höchstens dreimal)
+    p.on_claude(Claude::Question, t);
+    step(&mut p, &mut t, 1.0);
+    assert!(matches!(p.action, Some("wave") | Some("hop")), "meldet sich nicht: {:?}", p.action);
+    p.on_claude(Claude::Idle, t);
+    step(&mut p, &mut t, 4.0);
+
+    // Wiedersehen nach 5 Stunden: läuft zur Mitte, jubelt, Herzregen
+    let x0 = p.x;
+    p.on_welcome(5.0 * 3600.0 * 1000.0, t);
+    assert!(p.walk_to.is_some(), "läuft nicht entgegen");
+    let mut cheered = false;
+    for _ in 0..(10 * 30) {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+        cheered |= p.action == Some("cheer");
+    }
+    assert!(cheered && p.x < x0, "keine Wiedersehensfreude: {cheered} {} {x0} {:?}", p.x, p.action);
+    step(&mut p, &mut t, 40.0);
+
+    // Desktop voll: fegt, dann vorwurfsvoller Blick
+    p.state = State::Idle;
+    p.action = None;
+    p.walk_to = None;
+    p.on_messy(42, t);
+    assert_eq!(p.action, Some("sweep"));
+    let mut screen = Screen::new(1.0, 1.0);
+    screen.follow(&p);
+    screen.render(&mut p, t + 500.0);
+    let mut glare = false;
+    for _ in 0..(5 * 30) {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+        glare |= p.action == Some("glare");
+    }
+    assert!(glare, "guckt nicht vorwurfsvoll");
+    step(&mut p, &mut t, 3.0);
+
+    // Download fertig: Hüpfer; neue Datei auf dem Desktop: guckt
+    p.download_done(t);
+    assert!(!p.on_ground);
+    step(&mut p, &mut t, 2.0);
+    p.desktop_file(t);
+    step(&mut p, &mut t, 2.0);
+
+    // DesktopFlora: viel Schnee auf dem Kopf → abschütteln
+    p.state = State::Idle;
+    p.action = None;
+    p.on_flora("snow", 8.0, 0.0, t);
+    assert_eq!(p.action, Some("shake"));
+    assert!(p.env.surface_hold_until > t);
+    step(&mut p, &mut t, 2.0);
+
+    // Mikrofon: Mund geht mit
+    p.state = State::Idle;
+    p.action = None;
+    p.env.mic_on = true;
+    p.set_mic_level(0.1);
+    assert_eq!(p.mic_mouth(t), 2);
+    assert_eq!(p.current_frame(t), "talk");
+    for _ in 0..40 {
+        p.set_mic_level(0.0);
+    }
+    assert_eq!(p.mic_mouth(t), 0);
+
+    // Persönlichkeit: sehr verspielt → öfter verspielte Bewegungen
+    p.env.trait_ = Trait { spiel: 1.0, kuschel: 0.0, fleiss: 0.0, strength: 1.0, top: Some("spiel") };
+    p.env.mic_on = false;
+    let mut playful = 0;
+    for _ in 0..(10 * 60) {
+        p.on_key(t - 100_000.0, 1); // (wach halten, ohne mitzutippen)
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+        if matches!(p.action, Some("hop") | Some("bounce") | Some("spin") | Some("dance") | Some("roll") | Some("moonwalk") | Some("breakdance")) {
+            playful += 1;
+        }
+    }
+    assert!(playful > 0, "keine verspielten Bewegungen");
+}
