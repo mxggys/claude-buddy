@@ -336,6 +336,12 @@ mod win {
         pet.day.auto_rest = s.bool_or("autoRuhe", true);
         pet.day.symbols = s.bool_or("symbole", true);
         pet.day.name = s.str_or("name", "").to_string();
+        let item = |k: &str| s.data.get(k).and_then(|v| v.as_str()).and_then(buddy_core::scene::item);
+        pet.items.hat = item("zubehoer");
+        pet.items.hals = item("zubehoerHals");
+        pet.items.hand = item("zubehoerHand");
+        pet.items.mouth = item("zubehoerMund");
+        pet.items.buddy = item("zubehoerBegleiter");
         pet.care.mood_on = s.bool_or("launeAn", true);
         pet.care.mood_value = s.num("laune").unwrap_or(70.0);
     }

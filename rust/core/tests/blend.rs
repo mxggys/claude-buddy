@@ -65,14 +65,48 @@ fn mischfarben_wie_in_electron() {
                 }
             }
             n if n.starts_with("app:") => s.app = Some(leak(&n[4..])),
+            n if n.starts_with("zub:") => {
+                let parts: Vec<&str> = n.split(':').collect();
+                let item = Some(leak(parts[2]));
+                match parts[1] {
+                    "kopf" => s.items.hat = item,
+                    "hals" => s.items.hals = item,
+                    "hand" => s.items.hand = item,
+                    "mund" => s.items.mouth = item,
+                    _ => s.items.buddy = item,
+                }
+                let ms: f64 = parts[3].parse().unwrap();
+                s.t = t0 + ms;
+                if parts[2] == "ASHTRAY" && parts.len() == 4 {
+                    s.items.butts = 3;
+                }
+                if parts[2] == "CIGARETTE" && ms > 0.0 {
+                    s.items.cig_left = 4.0;
+                }
+                match parts.get(4) {
+                    Some(&"schlaf") => {
+                        s.sleep = true;
+                        s.frame = if (s.t / 1300.0).floor() as i64 % 2 == 1 { "sleep2" } else { "sleep" };
+                    }
+                    Some(&"happy") => s.frame = "happy",
+                    _ => {}
+                }
+            }
             _ => panic!("{name}"),
         }
         let c = paint_figure(fig, &s);
         let want = b64(data);
         assert_eq!((c.width, c.height), (*w, *h), "{k}");
-        let diff = c.data.iter().zip(&want).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap_or(0);
+        // vormultipliziert vergleichen (so landet es auf dem Bildschirm; bei fast durchsichtigen Punkten zählt die Farbe kaum)
+        let pm = |d: &[u8]| -> Vec<i32> {
+            d.chunks(4).flat_map(|p| [p[0], p[1], p[2]].map(|v| (v as i32 * p[3] as i32 + 127) / 255).into_iter().chain([p[3] as i32])).collect()
+        };
+        let (got, exp) = (pm(&c.data), pm(&want));
+        // weiche Ränder (Bodenschatten, Deckkraft unter 25 %): Kantenglättung des Browsers rechnet etwas anders
+        let tol = |i: usize| if exp[i / 4 * 4 + 3] < 64 && got[i / 4 * 4 + 3] < 64 { 8 } else { 3 };
+        let diff = got.iter().zip(&exp).enumerate().map(|(i, (a, b))| (a - b).abs() - tol(i) + 3).max().unwrap_or(0);
         if diff > 3 {
-            let at = c.data.iter().zip(&want).position(|(a, b)| (*a as i32 - *b as i32).abs() > 3).unwrap();
+            let at = got.iter().zip(&exp).enumerate().position(|(i, (a, b))| (a - b).abs() > tol(i)).unwrap();
             wrong.push(format!(
                 "{k}: Abweichung {diff} bei Punkt {} ({:?} statt {:?})",
                 at / 4,

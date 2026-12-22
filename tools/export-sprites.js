@@ -60,6 +60,9 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       propsOf.KEYBOARD_ = propKey(DuckSprites.KEYBOARD, null); // Mini-Tastatur (wird hochgerechnet)
       propsOf.WING_ = propKey(DuckSprites.WING, null); // Flügel beim Tippen
       propsOf.STEAM_ = propKey(upscale(lit(['&'])), null); // Kaffeedampf (ohne Licht und Schatten)
+      // Zigarette je Länge (fein gezeichnet: mit Licht und Schatten, sonst ohne → Name endet auf _)
+      for (let n = 1; n <= 9; n++) { const rows = cigRows(n); propsOf[PROP_ROWS.has(rows) ? `CIG${n}` : `CIG${n}_`] = propKey(rows, PROP_PAL_OF.get(rows)); }
+      flags.hires = Object.keys(DuckSprites.HIRES).filter((k) => hiresOf(k));
       figures.push({ key, id: job.id, farbe: job.farbe, small: Boolean(CHAR.isSmall), width: WIDTH, height: HEIGHT, scale: CHAR.scale, pm: PM, pad: PAD,
         palette: PALETTE, propPalette: PROP_PALETTE, frames: FRAMES, eyeDy: Object.fromEntries(Object.entries(FRAMES).filter(([, f]) => f.eyeDy).map(([k, f]) => [k, f.eyeDy])), eye: EYE, anchors: ANCHORS, flags, props: propsOf });
       // Mischfarben (Glitzern, Tönung, Tropfen): Pixel mit Toleranz vergleichen, darum als Rohdaten
@@ -87,6 +90,29 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
         grab('schweiss', () => { sweatUntil = T + 1100; return T; });
         if (CHAR.fizzy && PM > 1) grab('dosenturm:5', () => { stack.day = todayKey(); stack.keys = 5 * STACK_EVERY + 3; return T; });
         appCat = null; sweatUntil = 0; stack.keys = 0; duck.lastKeyAt = -Infinity; duck.pressedKey = null;
+      }
+      // Zubehör (ruhig, ohne Benutzen): zub:<Platz>:<Teil>:<ms>[:schlaf|:happy] (nur Originalfarbe, sonst zu viele Bilder)
+      if ((job.size === 1 || CHAR.isSmall) && job.farbe === 'original') {
+        const ZUB = {
+          kopf: ['CROWN', 'WIZARD', 'FLOWERCROWN', 'TIARA', 'FLYCAP', 'CHEFHAT', 'ANTLERS', 'GOLDCROWN', 'SIMPLECROWN', 'JOINTCROWN'],
+          hals: ['SCARF', 'GOLDCHAIN', 'PEARLS', 'LEI', 'BELLCOLLAR'],
+          hand: ['DRINK'],
+          mund: ['CIGARETTE', 'JOINT', 'CIGAR', 'PIPE', 'VAPE', 'TOOTHPICK', 'CIGARILLO', 'ROLLIE', 'SLIM', 'FRUITVAPE', 'SHERLOCK', 'VAPEXXL', 'NOSESPRAY', 'HOSE',
+            'NEONVAPE', 'JOINTXXL', 'GOLDJOINT', 'GOLDRINGCIGAR', 'CIGARXXL', 'DIAMONDCIG', 'GOLDPICK', 'GRILLZ'],
+          begleiter: ['BUBBLETEA', 'BED', 'MINITEDDY', 'FIREPLACE', 'FRIDGE', 'XMASTREE', 'CAT', 'CAPY', 'ASHTRAY', 'SHISHA', 'BONG', 'ENERGYCAN', 'SNUSCAN', 'CIGPACK',
+            'ZIPPO', 'PENGUIN', 'FROG', 'FISHBOWL', 'RUBBERDUCK', 'OWL', 'SNAIL', 'MINISNOWMAN', 'ORANGECAN', 'BLACKCAN', 'LIMECAN', 'GOLDBARS'],
+        };
+        const clear = () => { accessory = null; halsItem = null; handItem = null; mouthItem = null; buddyItem = null; butts = 0; cig.left = 9; };
+        const set = { kopf: (v) => { accessory = v; }, hals: (v) => { halsItem = v; }, hand: (v) => { handItem = v; }, mund: (v) => { mouthItem = v; }, begleiter: (v) => { buddyItem = v; } };
+        for (const [slot, items] of Object.entries(ZUB)) for (const item of items) {
+          if (slot !== 'mund' && !CHAR.props[item]) continue;
+          for (const ms of slot === 'begleiter' || slot === 'mund' ? [0, 2900] : [0]) {
+            grab(`zub:${slot}:${item}:${ms}`, () => { clear(); set[slot](item); if (item === 'ASHTRAY') butts = 3; if (item === 'CIGARETTE') cig.left = ms ? 4 : 9; return T + ms; });
+          }
+          if (slot === 'begleiter') grab(`zub:${slot}:${item}:0:schlaf`, () => { clear(); set[slot](item); duck.state = 'sleep'; return T; });
+          if (item === 'GRILLZ') grab(`zub:${slot}:${item}:0:happy`, () => { clear(); set[slot](item); duck.happyUntil = T + 500; return T; });
+        }
+        clear();
       }
       // Szenen: was paintFigure ins Figurbild malt (Pose, Augen, Zubehör)
       {

@@ -274,6 +274,8 @@ pub struct Pet {
     pub day: alltag::Alltag,
     /// Pflege: Laune, Essen, Streicheln, Kitzeln
     pub care: pflege::Care,
+    /// getragenes Zubehör
+    pub items: crate::scene::Items<'static>,
 }
 
 impl Pet {
@@ -349,6 +351,7 @@ impl Pet {
             steam_acc: 0.0,
             day: alltag::Alltag::default(),
             care: pflege::Care::new(),
+            items: crate::scene::Items { cig_left: 9.0, ..Default::default() },
         };
         pet.apply_size(pet.opt.size);
         if !pet.opt.gravity && pet.rest_bottom.is_none() {
@@ -1030,6 +1033,9 @@ impl Pet {
             app,
             sweat,
             stack,
+            items: self.items.clone(),
+            sleep: self.state == State::Sleep,
+            beak: self.beak_until > t,
             ..Scene::plain(frame, flip)
         };
         (scene, frame)

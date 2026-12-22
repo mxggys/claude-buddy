@@ -6,6 +6,9 @@ use std::collections::HashMap;
 use crate::canvas::Canvas;
 use crate::sprites::{Figure, hex};
 
+mod zubehoer;
+pub use zubehoer::{ITEMS, Items, item};
+
 /// Was gerade zu malen ist (Zeiten in Millisekunden)
 #[derive(Clone, Debug)]
 pub struct Scene<'a> {
@@ -33,6 +36,12 @@ pub struct Scene<'a> {
     pub sweat: Option<f64>,
     /// Dosenturm: leere Dosen neben der Figur
     pub stack: u32,
+    /// getragenes Zubehör
+    pub items: Items<'a>,
+    /// schläft (Begleiter schlafen mit, Bett mit Decke)
+    pub sleep: bool,
+    /// Mund offen (reden): nichts im Mund
+    pub beak: bool,
 }
 
 impl Scene<'_> {
@@ -54,6 +63,9 @@ impl Scene<'_> {
             app: None,
             sweat: None,
             stack: 0,
+            items: Items { cig_left: 9.0, ..Items::default() },
+            sleep: frame.starts_with("sleep"),
+            beak: false,
         }
     }
 }
@@ -177,11 +189,13 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         (true, Some(bg)) => Some(HashMap::from([('E', bg)])),
         _ => None,
     };
+    zubehoer::behind(&mut p, s);
     let body = fig.paint_frame(frame, s.flip, map.as_ref());
     p.out.draw(&body, pad, pad);
     can_fx(&mut p, s);
     color_fx(&mut p, s, frame);
     can_stack(&mut p, s);
+    zubehoer::under(&mut p, s);
     let eye_dy = fig.eye_dy.get(frame_name).copied().unwrap_or(0);
     if moving_eye {
         let pattern = fig.eye.pattern.clone();
@@ -189,6 +203,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
             p.paint(&pattern, pos[0] + s.look.0, pos[1] + eye_dy + s.look.1, &[], None, false);
         }
     }
+    zubehoer::side(&mut p, s);
     if let Some((wing_down, pressed)) = s.typing {
         let laptop = fig.props.get("LAPTOP").map(|l| (l.rows[0].len() as i32, l.rows.len() as i32));
         match (fig.flag("laptop"), fig.anchor("laptop"), laptop) {
@@ -253,13 +268,41 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
                 let sx = mx + (2 + js_round((t / 500.0 + i as f64 * 2.0).sin() * 1.2) as i32 + i * 2) * pm;
                 p.prop("STEAM_", sx, y - (1 + (k * 1.5).floor() as i32) * pm, &[]);
             }
-            if fig.flag("laptop") {
+            // Begleiter stehen schon neben der Figur: dann kein Laptop
+            const SIDE: &[&str] = &[
+                "PENGUIN",
+                "FROG",
+                "FISHBOWL",
+                "RUBBERDUCK",
+                "OWL",
+                "SNAIL",
+                "MINISNOWMAN",
+                "CAPY",
+                "BLACKCAN",
+                "XMASTREE",
+                "ORANGECAN",
+                "LIMECAN",
+                "ASHTRAY",
+                "SHISHA",
+                "BONG",
+                "ENERGYCAN",
+                "SNUSCAN",
+                "CIGPACK",
+                "ZIPPO",
+                "BUBBLETEA",
+                "MINITEDDY",
+                "FIREPLACE",
+                "FRIDGE",
+                "GOLDBARS",
+            ];
+            if fig.flag("laptop") && !s.items.buddy.is_some_and(|b| SIDE.contains(&b)) {
                 let (_, lh) = p.prop_size("LAPTOP_MINI");
                 p.prop("LAPTOP_MINI", w, h - lh + 1, &[]);
             }
         }
     }
     let mug = fig.anchor("mug").unwrap_or((-9, js_round(h as f64 * 0.45) as i32));
+    zubehoer::hand(&mut p, s, mug, frame_name);
     if doing("phone") {
         let map: &[(char, char)] = if (t / 300.0).floor() as i64 % 3 != 0 { &[] } else { &[('c', 'a')] };
         p.prop("PHONE", mug.0 + 3 * pm, mug.1 + pm, map);
@@ -273,6 +316,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         let low = if since > 2600.0 && since < 3600.0 { 3 * pm } else { 0 };
         p.prop("NEWSPAPER", js_round(w as f64 / 2.0 - nw as f64 / 2.0) as i32, js_round(h as f64 * 0.42) as i32 + low, &[]);
     }
+    zubehoer::head(&mut p, s, frame_name, eye_dy);
     app_props(&mut p, s, frame_name, eye_dy);
     if let (Some(k), Some((hx, hy))) = (s.sweat, fig.anchor("hat")) {
         let rows = fig.up(&[".b.", "bab", "bbb", ".b."]);

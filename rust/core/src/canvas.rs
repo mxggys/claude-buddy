@@ -21,6 +21,14 @@ impl Canvas {
         self.data[i..i + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
     }
 
+    pub fn set_rgba(&mut self, x: i32, y: i32, c: [u8; 4]) {
+        if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
+            return;
+        }
+        let i = (y as usize * self.width + x as usize) * 4;
+        self.data[i..i + 4].copy_from_slice(&c);
+    }
+
     /// anderes Bild deckend darüberlegen (nur nicht durchsichtige Punkte)
     pub fn draw(&mut self, src: &Canvas, x0: i32, y0: i32) {
         for y in 0..src.height {
