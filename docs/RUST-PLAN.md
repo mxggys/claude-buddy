@@ -143,7 +143,7 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   `figures.json`), Wiedersehensfreude, Persönlichkeit, Desktop aufräumen, Downloads, Mikrofon (WASAPI).
 - Fertig, wenn: jede Funktion aus dem Changelog da ist und die Bildvergleiche grün sind.
 
-**Umstieg** (gebaut, wartet auf deinen Test)
+**Umstieg** (v2.0.0 am 22.12.2026 veröffentlicht; Electron-Code bleibt vorerst für die Bildvergleiche)
 - Eine .exe ist App und Installer (`windows/install.rs`). Als `Claude-Desktop-Buddy-Setup-….exe` gestartet oder von
   electron-updater mit `--updated`: beendet laufende Figuren, übernimmt Einstellungen und Update-Schlüssel
   (Electron `safeStorage` → AES-GCM mit DPAPI-Schlüssel aus „Local State“ → DPAPI), entfernt die Electron-Fassung mit
