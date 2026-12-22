@@ -51,7 +51,7 @@ rust/
               läuft und testet auch unter Linux
   windows/    Fenster, Eingabe, Hooks, Tray, Einstellungsfenster, Updater, Dateibeobachtung, WinHttp
   sprites/    aus sprites.js erzeugte Daten (nicht von Hand bearbeiten)
-tools/export-sprites.js   schreibt rust/sprites/*.bin aus src/sprites.js
+archiv/electron/tools/export-sprites.js   schreibt rust/sprites/*.bin aus archiv/electron/src/sprites.js
 ```
 
 Die Teile in `core` folgen den heutigen Dateien unter `src/figur/` (grund, zeichnen, feiertage, wetter-licht,
@@ -119,7 +119,7 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   neue Datei, Downloads, DesktopFlora (`core/pet/umwelt.rs`, `core/claude.rs`, `windows/umwelt.rs`),
   Mund zum Mikrofon (WASAPI, nur Lautstärke, `windows/mikrofon.rs`), Schere-Stein-Papier, „Neu in Version“,
   Schirm bei DesktopFlora-Regen. Changelog abgeglichen: Etappe 3 vollständig, fehlt nur der Test auf echtem Windows.
-- Nach jeder Änderung an `src/sprites.js`: `node tools/export-sprites.js` und die Rust-Tests laufen lassen.
+- Nach jeder Änderung an `archiv/electron/src/sprites.js`: `node archiv/electron/tools/export-sprites.js` und die Rust-Tests laufen lassen.
 
 **Etappe 0 – Grundgerüst**
 - Cargo-Workspace, Sprite-Export, Bildvergleich gegen die Electron-Bilder, Windows-Build in GitHub Actions.
@@ -143,7 +143,7 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   `figures.json`), Wiedersehensfreude, Persönlichkeit, Desktop aufräumen, Downloads, Mikrofon (WASAPI).
 - Fertig, wenn: jede Funktion aus dem Changelog da ist und die Bildvergleiche grün sind.
 
-**Umstieg** (v2.0.0 am 22.12.2026 veröffentlicht; Electron-Code bleibt vorerst für die Bildvergleiche)
+**Umstieg** (v2.0.0 am 22.12.2026 veröffentlicht; Electron-Code archiviert in `archiv/electron/`, Tag `electron-1.71`)
 - Eine .exe ist App und Installer (`windows/install.rs`). Als `Claude-Desktop-Buddy-Setup-….exe` gestartet oder von
   electron-updater mit `--updated`: beendet laufende Figuren, übernimmt Einstellungen und Update-Schlüssel
   (Electron `safeStorage` → AES-GCM mit DPAPI-Schlüssel aus „Local State“ → DPAPI), entfernt die Electron-Fassung mit

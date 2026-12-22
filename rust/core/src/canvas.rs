@@ -151,7 +151,7 @@ impl Canvas {
         (w, h, out)
     }
 
-    /// FNV-1a über alle Bytes, wie in `tools/export-sprites.js`
+    /// FNV-1a über alle Bytes, wie in `archiv/electron/tools/export-sprites.js`
     pub fn hash(&self) -> u32 {
         let mut h: u32 = 2166136261;
         for &b in &self.data {

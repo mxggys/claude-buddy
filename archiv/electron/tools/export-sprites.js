@@ -1,4 +1,4 @@
-// Schreibt die Figuren für die Rust-Version: rust/sprites/figures.json (Figuren je Farbe/Sorte mit Posen, Farben,
+// Aufruf: node archiv/electron/tools/export-sprites.js. Schreibt die Figuren für die Rust-Version: rust/sprites/figures.json (Figuren je Farbe/Sorte mit Posen, Farben,
 // Ankern, Zubehör) und rust/sprites/refs.json (Prüfsummen der Posen, so wie Electron sie malt).
 // Läuft die echte Figur in Chromium (Playwright), damit genau dieselben Daten herauskommen.  Start: node tools/export-sprites.js
 const path = require('path');
@@ -205,7 +205,7 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
   await b.close();
   // figures.bin: „BUDDYFIG1“, Anzahl, dann je Figur Schlüssel, Länge und ein mit Deflate gepacktes JSON (Figur samt ihren
   // Teilen). Die Rust-Version entpackt beim Start nur die gewählte Figur.
-  const dir = path.join(R, 'rust/sprites');
+  const dir = path.join(R, '../../rust/sprites'); // Exporter liegt jetzt in archiv/electron/tools
   fs.mkdirSync(dir, { recursive: true });
   const parts = [Buffer.from('BUDDYFIG1'), u32(out.figures.length)];
   for (const f of out.figures) {

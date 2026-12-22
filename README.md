@@ -1,11 +1,17 @@
 # Claude Desktop Buddy
 
-Kleiner Pixel-Begleiter für Windows 11, der unten an der Taskleiste sitzt.
+Kleiner Pixel-Begleiter für Windows 11, der unten an der Taskleiste sitzt. Ab Version 2.0 nativ in Rust
+(vorher Electron, siehe „Archiv“ unten).
 
 Figuren: Mini-Claude (tippt auf einem Laptop, macht Kaffeepausen),
 Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
+
+## Version 2.0.0
+- Neu gebaut in Rust: gleiches Aussehen, gleiche Funktionen, ein Bruchteil des Speichers. Eine einzelne .exe ist App und Installer.
+- Umstieg als normales Update: Einstellungen, Sammlung, Statistik und Update-Schlüssel werden übernommen, die Electron-Fassung wird entfernt.
+- Neu dabei: Schere, Stein, Papier über dem Kopf der Figur; Mund bewegt sich mit dem Mikrofon (nur Lautstärke).
 
 ## Version 1.71
 - Fenster-Parkour (Verhalten, an): klettert ab und zu auf Fenster, läuft auf den Kanten, springt von Fenster zu Fenster, sitzt mit baumelnden Beinen; fällt herunter, wenn ein Fenster ruckartig weggeschoben wird, und landet auf einem Fenster darunter, wenn eins da ist.
@@ -441,12 +447,21 @@ Die App prüft beim Start und alle 4 Stunden, lädt neue Versionen im Hintergrun
 und installiert sie beim Beenden (oder sofort per „Neu starten und installieren“).
 
 ## Neue Version veröffentlichen
-Versionsnummer in `package.json` erhöhen und pushen. Der Workflow
-`.github/workflows/release.yml` baut auf Windows und erstellt das Release.
+Versionsnummer in `rust/windows/Cargo.toml` erhöhen und pushen. Dann unter Actions → **Rust** → **Run workflow**
+„veroeffentlichen“ anhaken: der Workflow `.github/workflows/rust.yml` prüft, baut auf Windows und erstellt das Release
+(`Claude-Desktop-Buddy-Setup-<Version>.exe` und `latest.yml`).
 
 ## Entwickeln
+Code in `rust/`: `core` (Figur, Verhalten, Zeichnen; läuft und testet auch unter Linux) und `windows` (Fenster, Tray,
+Einstellungen, Installer). Plan und Stand: `docs/RUST-PLAN.md`.
 ```
-npm install
-npm start
+cd rust
+cargo test --release -p buddy-core
+cargo build --release -p buddy-windows
 ```
-Browser-Vorschau: `src/index.html` öffnen (M = Mikrofon, andere Tasten = mittippen).
+
+## Archiv: Electron-Fassung
+Bis Version 1.71 war die App in Electron gebaut. Der Code liegt in `archiv/electron/` (letzter Stand auch als Tag
+`electron-1.71`) und wird nicht mehr veröffentlicht. Er wird nur noch gebraucht, um Figuren-Daten neu zu erzeugen:
+nach einer Änderung an `archiv/electron/src/sprites.js` einmal `cd archiv/electron && npm ci`, dann
+`node archiv/electron/tools/export-sprites.js` (schreibt `rust/sprites/`) und die Rust-Tests laufen lassen.

@@ -1,5 +1,5 @@
 //! Claude Desktop Buddy, plattformunabhängiger Teil: Figuren laden, Posen malen (später: Verhalten, Partikel …).
-//! Läuft und testet auch unter Linux. Die Figuren-Daten kommen aus `tools/export-sprites.js`.
+//! Läuft und testet auch unter Linux. Die Figuren-Daten kommen aus `archiv/electron/tools/export-sprites.js`.
 
 #![allow(clippy::collapsible_if)]
 
