@@ -97,7 +97,27 @@ impl Labels {
                 if b.symbol { self.layout(&b.text, "Segoe UI Emoji", false, fs)? } else { self.layout(&b.text, "Segoe UI", true, fs)? };
             layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             layout.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            if b.symbol {
+            if b.sign {
+                // Pausen-Schild: helles Schild mit dunklem Rand, darunter ein Stiel
+                let px = (h / 12.0).round().max(1.0);
+                let w = (tw + px * 10.0).round();
+                let (x, y) = ((b.cx as f32 - w / 2.0).round(), (b.cy as f32 - h / 2.0).round());
+                let fill = target.CreateSolidColorBrush(&color(1.0, 0xf7 as f32 / 255.0, 0xe0 as f32 / 255.0, a), None)?;
+                let line = target.CreateSolidColorBrush(&color(0x3a as f32 / 255.0, 0x2b as f32 / 255.0, 0x26 as f32 / 255.0, a), None)?;
+                let rect = D2D_RECT_F { left: x, top: y, right: x + w, bottom: y + h };
+                target.FillRectangle(&rect, &fill);
+                target.DrawRectangle(&rect, &line, px, None);
+                let stick = D2D_RECT_F {
+                    left: (x + w / 2.0 - px).round(),
+                    top: y + h,
+                    right: (x + w / 2.0 + px).round(),
+                    bottom: y + h + (h * 0.33).round(),
+                };
+                target.FillRectangle(&stick, &fill);
+                layout.SetMaxWidth(w)?;
+                layout.SetMaxHeight(h)?;
+                target.DrawTextLayout(Vector2 { X: x, Y: y + 1.0 }, &layout, &line, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+            } else if b.symbol {
                 let w = (fs * 1.9).max(tw + fs * 0.9);
                 let p = b.pop as f32;
                 target.SetTransform(&Matrix3x2 { M11: p, M12: 0.0, M21: 0.0, M22: p, M31: b.cx as f32, M32: b.cy as f32 });

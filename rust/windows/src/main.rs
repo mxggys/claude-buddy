@@ -15,6 +15,8 @@ fn main() {
 }
 
 #[cfg(windows)]
+mod ask;
+#[cfg(windows)]
 mod label;
 
 #[cfg(windows)]
@@ -24,7 +26,7 @@ mod win {
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     use buddy_core::canvas::Canvas;
-    use buddy_core::pet::{Lively, Pet, classify};
+    use buddy_core::pet::{self as pt, FocusEvent, Lively, Pet, Phase, classify};
     use buddy_core::scene::{Scene, paint_figure};
     use buddy_core::screen::Screen;
     use buddy_core::settings::{SIZE_PRESETS, Settings, catalog, figure_for, lively_name};
@@ -44,7 +46,8 @@ mod win {
     use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, GetLastInputInfo, LASTINPUTINFO, ReleaseCapture, SetCapture, VK_CONTROL};
     use windows::Win32::UI::Shell::{
-        NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, SHQueryUserNotificationState, Shell_NotifyIconW,
+        NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, SHQueryUserNotificationState,
+        Shell_NotifyIconW,
     };
     use windows::Win32::UI::WindowsAndMessaging::*;
     use windows::core::{HSTRING, PCWSTR, w};
@@ -58,6 +61,8 @@ mod win {
     const WM_KEYHIT: u32 = WM_APP + 2;
     /// rechte Maustaste gedrückt bzw. losgelassen (Streicheln; keine Position)
     const WM_RIGHTBUTTON: u32 = WM_APP + 3;
+    /// Eingabefenster öffnen (außerhalb des Menüs): 0 = Minuten, 1 = Wecker
+    const WM_ASK: u32 = WM_APP + 4;
     const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     const RUN_NAME: PCWSTR = w!("ClaudeBuddyRust");
 
@@ -82,6 +87,15 @@ mod win {
     const SLOTS: [(&str, &str); 6] =
         [("kopf", "Kopf"), ("hals", "Hals"), ("hand", "Hand"), ("mund", "Mund"), ("begleiter", "Begleiter"), ("effekt", "Effekt")];
     /// Rauchen: von selbst, abbrennen, Wirkung; wie oft (selten, normal, oft)
+    const ID_FOCUS: usize = 480;
+    const ID_TIMER_MIN: usize = 481; // 481…485: 5, 10, 15, 30, 60 Minuten
+    const TIMER_MINUTES: [f64; 5] = [5.0, 10.0, 15.0, 30.0, 60.0];
+    const ID_ASK_MIN: usize = 486;
+    const ID_ASK_ALARM: usize = 487;
+    const ID_RING_DEMO: usize = 488;
+    const ID_DRINK: usize = 489;
+    const ID_PAUSES: usize = 490;
+    const ID_TIMER_CANCEL: usize = 900;
     const ID_SMOKE_SELF: usize = 470;
     const ID_SMOKE_BURN: usize = 471;
     const ID_SMOKE_HIGH: usize = 472;
@@ -121,6 +135,10 @@ mod win {
         fg_title: String,
         pc_tick: f64,
         full: bool,
+        /// Erinnerungen und Wecker: (klingelt um, Text), nach Zeit sortiert
+        timers: Vec<(f64, String)>,
+        /// Fokus-Timer: Phase, Ende, Runde
+        focus: Option<(Phase, f64, u32)>,
     }
 
     // Tastatur-Hook: gedrückt gehaltene Tasten (Wiederholung) nur einmal zählen
@@ -168,6 +186,19 @@ mod win {
 
     fn epoch_ms() -> f64 {
         SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+    }
+    fn c_usize(b: bool) -> usize {
+        b as usize
+    }
+    /// Minuten seit Mitternacht (Ortszeit, mit Sekunden)
+    fn local_minutes() -> f64 {
+        let t = unsafe { GetLocalTime() };
+        t.wHour as f64 * 60.0 + t.wMinute as f64 + t.wSecond as f64 / 60.0
+    }
+    /// Uhrzeit (Ortszeit) eines Zeitpunkts, „HH:MM“
+    fn clock(at_epoch: f64) -> String {
+        let m = (local_minutes() + (at_epoch - epoch_ms()) / 60000.0).floor().rem_euclid(1440.0) as u32;
+        format!("{:02}:{:02}", m / 60, m % 60)
     }
     fn local_hour() -> f64 {
         let t = unsafe { GetLocalTime() };
@@ -310,10 +341,13 @@ mod win {
                     fg_title: String::new(),
                     pc_tick: 0.0,
                     full: false,
+                    timers: Vec::new(),
+                    focus: None,
                 })
             });
             with(|app| {
                 app.add_tray();
+                app.focus_restore();
                 app.tick();
             });
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
@@ -348,6 +382,8 @@ mod win {
         pet.day.pc_reactions = s.bool_or("pcZeit", true);
         pet.day.auto_rest = s.bool_or("autoRuhe", true);
         pet.day.symbols = s.bool_or("symbole", true);
+        pet.when.drink_on = s.bool_or("trinken", true);
+        pet.when.pauses = s.bool_or("pausen", true);
         pet.day.name = s.str_or("name", "").to_string();
         let item = |k: &str| s.data.get(k).and_then(|v| v.as_str()).and_then(buddy_core::scene::item);
         pet.items.hat = item("zubehoer");
@@ -744,6 +780,40 @@ mod win {
                 let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 1, &HSTRING::from(title));
                 sep(menu);
                 item(menu, ID_FEED, "Füttern", false);
+                let focus_text = match self.focus {
+                    Some((ph, until, round)) => {
+                        format!("{} bis {} · Runde {round} – beenden", if ph == Phase::Work { "Fokus" } else { "Pause" }, clock(until))
+                    }
+                    None => "Fokus-Timer (25 Min.)".into(),
+                };
+                item(menu, ID_FOCUS, &focus_text, self.focus.is_some());
+                if let Ok(m) = CreatePopupMenu() {
+                    for (i, min) in TIMER_MINUTES.iter().enumerate() {
+                        item(m, ID_TIMER_MIN + i, &format!("In {}", pt::minutes_text(*min)), false);
+                    }
+                    item(m, ID_ASK_MIN, "Eigene Minuten …", false);
+                    item(m, ID_ASK_ALARM, "Wecker stellen …", false);
+                    if !self.timers.is_empty() {
+                        sep(m);
+                        for (i, (at, label)) in self.timers.iter().enumerate() {
+                            item(
+                                m,
+                                ID_TIMER_CANCEL + i,
+                                &format!("{} – klingelt um {} (abbrechen)", label.replace(" sind um", ""), clock(*at)),
+                                false,
+                            );
+                        }
+                    }
+                    sep(m);
+                    item(m, ID_DRINK, "Trinken-Erinnerung", s.bool_or("trinken", true));
+                    item(m, ID_PAUSES, "Pausen-Erinnerung", s.bool_or("pausen", true));
+                    item(m, ID_RING_DEMO, "Klingeln kurz zeigen", false);
+                    let title = match self.timers.first() {
+                        Some((at, _)) => format!("Erinnerung (nächste um {})", clock(*at)),
+                        None => "Erinnerung / Wecker".into(),
+                    };
+                    sub(menu, &title, m);
+                }
                 if let Ok(m) = CreatePopupMenu() {
                     let owned: Vec<String> = s
                         .data
@@ -837,6 +907,93 @@ mod win {
             }
         }
 
+        /// Meldung am Taskleisten-Symbol
+        fn balloon(&self, title: &str, text: &str) {
+            let mut nid = self.tray_data();
+            nid.uFlags |= NIF_INFO;
+            nid.dwInfoFlags = NIIF_INFO;
+            for (d, c) in nid.szInfoTitle.iter_mut().zip(title.encode_utf16().take(63)) {
+                *d = c;
+            }
+            for (d, c) in nid.szInfo.iter_mut().zip(text.encode_utf16().take(255)) {
+                *d = c;
+            }
+            unsafe {
+                let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+            }
+        }
+
+        fn add_timer(&mut self, at: f64, label: String) {
+            self.timers.push((at, label));
+            self.timers.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+
+        /// jede Sekunde: fällige Erinnerungen klingeln lassen, Fokus-Phase wechseln
+        fn check_timers(&mut self) {
+            let now = epoch_ms();
+            let t = self.now();
+            while self.timers.first().is_some_and(|x| x.0 <= now) {
+                let (_, label) = self.timers.remove(0);
+                self.pet.ring(t);
+                self.balloon("Claude Desktop Buddy", &label);
+                self.kick();
+            }
+            if let Some((phase, until, round)) = self.focus
+                && until <= now
+            {
+                let done = phase == Phase::Work;
+                let text = if done {
+                    stats::trait_point(&mut self.settings, "fleiss", 4.0, &day_key());
+                    format!("Runde {round} geschafft – {} Minuten Pause.", pt::phase_minutes(Phase::Break, round))
+                } else {
+                    "Pause vorbei – weiter geht’s.".to_string()
+                };
+                self.balloon("Fokus-Timer", &text);
+                if done {
+                    self.focus_phase(Phase::Break, round, FocusEvent::Done, 0.0);
+                } else {
+                    self.focus_phase(Phase::Work, round + 1, FocusEvent::Resume, 0.0);
+                }
+            }
+        }
+
+        fn focus_phase(&mut self, phase: Phase, round: u32, event: FocusEvent, until: f64) {
+            let now = epoch_ms();
+            let until = if until > 0.0 { until } else { now + pt::phase_minutes(phase, round) * 60000.0 };
+            self.focus = Some((phase, until, round));
+            let name = if phase == Phase::Work { "arbeit" } else { "pause" };
+            self.settings.set("fokus", json!({ "phase": name, "runde": round, "until": until }));
+            let t = self.now();
+            self.pet.on_focus(Some((phase, t + (until - now), round)), event, t);
+            self.kick();
+        }
+
+        /// nach dem Start: laufenden Fokus weiterführen (abgelaufen, während das Programm zu war: beenden)
+        fn focus_restore(&mut self) {
+            let Some(f) = self.settings.data.get("fokus").cloned().filter(|f| f.is_object()) else { return };
+            let phase = match f.get("phase").and_then(|v| v.as_str()) {
+                Some("arbeit") => Some(Phase::Work),
+                Some("pause") => Some(Phase::Break),
+                _ => None,
+            };
+            let until = f.get("until").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let round = f.get("runde").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as u32;
+            match phase {
+                Some(p) if until > epoch_ms() => self.focus_phase(p, round, FocusEvent::Restore, until),
+                _ => self.settings.set("fokus", serde_json::Value::Null),
+            }
+        }
+
+        fn focus_toggle(&mut self) {
+            if self.focus.take().is_some() {
+                self.settings.set("fokus", serde_json::Value::Null);
+                let t = self.now();
+                self.pet.on_focus(None, FocusEvent::Stop, t);
+                return;
+            }
+            self.focus_phase(Phase::Work, 1, FocusEvent::Start, 0.0);
+        }
+
         fn command(&mut self, cmd: usize, cat: &[buddy_core::settings::CatalogEntry]) {
             let t = self.now();
             match cmd {
@@ -900,6 +1057,24 @@ mod win {
                 ID_AUTOSTART => set_autostart(!autostart_on()),
                 ID_RESET => self.pet.reset(t),
                 ID_FEED => self.pet.feed(t, local_day()),
+                ID_FOCUS => self.focus_toggle(),
+                c if (ID_TIMER_MIN..ID_TIMER_MIN + TIMER_MINUTES.len()).contains(&c) => {
+                    let m = TIMER_MINUTES[c - ID_TIMER_MIN];
+                    self.add_timer(epoch_ms() + m * 60000.0, format!("{} sind um", pt::minutes_text(m)));
+                }
+                ID_ASK_MIN | ID_ASK_ALARM => unsafe {
+                    let _ = PostMessageW(Some(self.window), WM_ASK, WPARAM(c_usize(cmd == ID_ASK_ALARM)), LPARAM(0));
+                },
+                ID_RING_DEMO => self.pet.ring(t),
+                ID_DRINK | ID_PAUSES => {
+                    let key = if cmd == ID_DRINK { "trinken" } else { "pausen" };
+                    let on = self.settings.bool_or(key, true);
+                    self.settings.set(key, json!(!on));
+                    apply_day_settings(&mut self.pet, &self.settings);
+                }
+                c if c >= ID_TIMER_CANCEL && c < ID_TIMER_CANCEL + self.timers.len() => {
+                    self.timers.remove(c - ID_TIMER_CANCEL);
+                }
                 c if c == ID_SMOKE_SELF || c == ID_SMOKE_BURN || c == ID_SMOKE_HIGH || (ID_SMOKE_RATE..ID_SMOKE_RATE + 3).contains(&c) => {
                     let mut r = self.settings.data.get("rauchen").cloned().filter(|v| v.is_object()).unwrap_or_else(|| json!({}));
                     let flip = |r: &mut serde_json::Value, k: &str| {
@@ -952,6 +1127,7 @@ mod win {
                     with(|app| {
                         app.watch_fullscreen();
                         app.watch_apps();
+                        app.check_timers();
                     });
                 }
                 POWER => {
@@ -1037,6 +1213,26 @@ mod win {
                     app.pet.wheel(x, y, up, ctrl, t, day);
                     app.kick();
                 });
+            }
+            WM_ASK => {
+                if wparam.0 == 1 {
+                    let text = crate::ask::ask_text(
+                        "Wecker stellen",
+                        "Wecker stellen (Uhrzeit)",
+                        "Zum Beispiel 7:30 oder 14 – klingelt beim nächsten Mal, wenn es so spät ist.",
+                        "",
+                    );
+                    if let Some((h, m)) = text.as_deref().and_then(pt::parse_clock) {
+                        let now = local_minutes();
+                        let at = epoch_ms() + pt::minutes_until(now, h, m) * 60000.0;
+                        with(|app| app.add_timer(at, format!("Wecker: {h:02}:{m:02}")));
+                    }
+                } else {
+                    let text = crate::ask::ask_text("Erinnerung", "Erinnerung in Minuten", "Zum Beispiel 25 für eine Lern- oder Arbeitsrunde.", "25");
+                    if let Some(m) = text.as_deref().and_then(pt::parse_minutes) {
+                        with(|app| app.add_timer(epoch_ms() + m * 60000.0, format!("{} sind um", pt::minutes_text((m * 10.0).round() / 10.0))));
+                    }
+                }
             }
             WM_KEYHIT => {
                 with(|app| app.on_key());

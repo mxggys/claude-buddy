@@ -261,7 +261,7 @@ impl Pet {
         t - self.day.last_key_at < 1200.0
     }
 
-    fn auto_quiet(&self) -> bool {
+    pub(super) fn auto_quiet(&self) -> bool {
         self.day.auto_rest && (self.day.app == Some("meeting") || self.day.app_full)
     }
     /// Meeting, Vollbild (oder Fokus): keine Aktionen, kein Herumlaufen, keine Sprechblasen

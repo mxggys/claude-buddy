@@ -8,11 +8,13 @@ mod begleiter;
 mod geschenk;
 mod pflege;
 mod rauchen;
+mod termine;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
 pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 pub use rauchen::SMOKES;
+pub use termine::{FocusEvent, Phase, minutes_text, minutes_until, parse_clock, parse_minutes, phase_minutes};
 
 use crate::scene::{Scene, js_round};
 use crate::sprites::Figure;
@@ -39,6 +41,8 @@ const fn p(name: &'static str, frames: &'static [&'static str], step: f64, ms: f
 /// wie `ACTIONS` in Electron (nur, was ohne Zubehör vorkommt)
 pub static ACTIONS: &[Action] = &[
     a("yawn", &["yawn"], 400.0, 1400.0),
+    a("water", &["coffee", "coffee", "sip", "sip", "coffee", "sip", "coffee", "happy"], 480.0, 3840.0),
+    p("alarm", &["cheer1", "cheer2"], 200.0, 30000.0),
     a("stretch", &["stretch", "stretch", "idle"], 500.0, 1300.0),
     a("preen", &["preen", "idle"], 350.0, 1600.0),
     a("wave", &["wave1", "wave2"], 220.0, 1800.0),
@@ -216,6 +220,7 @@ enum Later {
     BuddyCloud(bool),
     Hyper,
     Snus,
+    PauseWave,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -331,6 +336,10 @@ pub struct Pet {
     pub gift: geschenk::Gift,
     /// Mund-Teile und Effekte
     pub smoke: rauchen::Smoke,
+    /// Fokus-Timer, Trinken, Pausen, Wecker
+    pub when: termine::Termine,
+    /// Uhr der Figur beim letzten update (ms)
+    clock: f64,
     /// Teile in Gold (seltenes Geschenk)
     gold: Vec<String>,
 }
@@ -412,6 +421,8 @@ impl Pet {
             gift: geschenk::Gift::default(),
             smoke: rauchen::Smoke::default(),
             gold: Vec::new(),
+            when: termine::Termine::new(),
+            clock: 0.0,
         };
         pet.apply_size(pet.opt.size);
         if !pet.opt.gravity && pet.rest_bottom.is_none() {
@@ -627,6 +638,10 @@ impl Pet {
                 self.squash(0.9, 1.1, 140.0, t);
             }
             "melt" => self.squash(1.45, 0.5, a.ms, t),
+            "alarm" => {
+                self.state = State::Idle;
+                self.until = t + a.ms;
+            }
             "spin" => self.roll_start = t,
             "roll" => {
                 self.roll_start = t;
@@ -913,6 +928,7 @@ impl Pet {
             @ (Later::BuddyHeart | Later::FridgeCan | Later::BounceAfter | Later::Bubble(_) | Later::BuddyCloud(_) | Later::Hyper | Later::Snus) => {
                 self.buddy_later(w, t)
             }
+            Later::PauseWave => self.start_action(if self.front() { "wave" } else { "hop" }, t),
             Later::MorningWave => {
                 if !self.dnd(t) {
                     self.start_action(if self.front() { "wave" } else { "hop" }, t);
@@ -1192,6 +1208,7 @@ impl Pet {
 
     // ---------- Ablauf ----------
     pub fn update(&mut self, dt: f64, t: f64) {
+        self.clock = t;
         let due: Vec<Later> = {
             let mut due = Vec::new();
             self.later.retain(|(at, what)| {
@@ -1214,6 +1231,7 @@ impl Pet {
         self.update_gift(dt, t);
         self.update_mouth(dt, t);
         self.update_buddy(t);
+        self.update_reminders(t);
         self.pet_amount = (self.pet_amount - 500.0 * dt).max(0.0);
         if t > self.next_blink {
             let tired = self.mood(t) == "tired";
@@ -1619,6 +1637,7 @@ impl Pet {
             || !self.on_ground
             || self.particles.iter().any(|p| !matches!(p.kind, Kind::Steam | Kind::Fizz | Kind::Drop))
             || self.acting(t)
+            || self.when.pause_until > t
             || self.happy_until > t
             || self.is_typing(t)
             || self.day.label.until > t
@@ -1800,6 +1819,9 @@ impl Pet {
                 return;
             }
             self.cheer_up(t);
+            if self.click_reminder(t) {
+                return;
+            }
             self.click_times.push(t);
             self.click_times.retain(|c| *c >= t - 2500.0);
             if self.click_times.len() >= 5 {
@@ -1919,13 +1941,6 @@ impl Pet {
 
 /// Tipp-Posen, die Figuren haben können
 const TYPING_FRAMES: &[&str] = &["tapL", "tapR", "type1", "type2", "typeL", "typeR", "tap1", "tap2"];
-
-impl Pet {
-    /// Fokus-Timer in der Arbeitsphase (kommt mit dem Fokus-Timer)
-    pub fn focus_work(&self) -> bool {
-        false
-    }
-}
 
 fn action_ms(name: &str) -> Option<f64> {
     action(name).map(|a| a.ms)

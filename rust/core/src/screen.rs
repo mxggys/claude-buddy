@@ -78,7 +78,42 @@ impl Screen {
             }
         }
         self.gift(pet, t);
+        self.focus_ring(pet, t);
         self.particles(pet, fx);
+    }
+
+    /// Fokus-Timer: Ring links neben der Figur, läuft gegen den Uhrzeigersinn leer (rot: Fokus, grün: Pause)
+    fn focus_ring(&mut self, pet: &Pet, t: f64) {
+        let Some((left, work)) = pet.focus_ring(t) else { return };
+        let r = js_round(7.0 * (pet.opt.size + 0.2).min(1.6)).max(5.0);
+        let (cx, cy) = (js_round(pet.x - r * 0.6), js_round(pet.y + r * 1.2));
+        let lw = (r * 0.34).max(2.0);
+        let (pcx, pcy) = self.px(cx, cy);
+        let (pr, half) = (r * self.dpr, lw * self.dpr / 2.0);
+        let col = if work { [0xe8, 0x46, 0x3c] } else { [0x5a, 0xb0, 0x4a] };
+        let sweep = std::f64::consts::TAU * left;
+        let span = (pr + half + 2.0).ceil() as i32;
+        for y in pcy as i32 - span..=pcy as i32 + span {
+            for x in pcx as i32 - span..=pcx as i32 + span {
+                let (dx, dy) = (x as f64 + 0.5 - pcx, y as f64 + 0.5 - pcy);
+                let d = dx.hypot(dy);
+                let cover = (half + 0.5 - (d - pr).abs()).clamp(0.0, 1.0);
+                // Winkel ab 12 Uhr im Uhrzeigersinn
+                let a = (dy.atan2(dx) + std::f64::consts::FRAC_PI_2).rem_euclid(std::f64::consts::TAU);
+                // runde Enden des farbigen Bogens
+                let end = |ang: f64| {
+                    let (ex, ey) = (pcx + pr * (ang - std::f64::consts::FRAC_PI_2).cos(), pcy + pr * (ang - std::f64::consts::FRAC_PI_2).sin());
+                    (half + 0.5 - (x as f64 + 0.5 - ex).hypot(y as f64 + 0.5 - ey)).clamp(0.0, 1.0)
+                };
+                let arc = if a <= sweep { cover } else { end(0.0).max(end(sweep)) };
+                if cover > 0.0 {
+                    self.img.blend(x, y, [24, 20, 26], 0.28 * cover);
+                }
+                if arc > 0.0 {
+                    self.img.blend(x, y, col, arc);
+                }
+            }
+        }
     }
 
     /// gerade Linie mit Breite (deckend)
@@ -676,10 +711,21 @@ pub struct LabelBox {
     pub height: f64,
     pub alpha: f64,
     pub pop: f64,
+    /// Pausen-Schild (helles Schild mit Rand und Stiel)
+    pub sign: bool,
 }
 
 impl Screen {
     pub fn label(&self, pet: &Pet, t: f64) -> Option<LabelBox> {
+        if pet.when.pause_until > t {
+            let size = pet.opt.size;
+            let fs = js_round(12.0 * (size + 0.2).min(1.5)).max(9.0);
+            let h = js_round(18.0 * (size + 0.2).min(1.5)).max(14.0);
+            let y = js_round(pet.y - h - 8.0 * size.max(0.6) + (t / 300.0).sin() * 2.0);
+            let (cx, cy) = self.px(pet.x + pet.dw / 2.0, y + h / 2.0);
+            let text = "Pause?".to_string();
+            return Some(LabelBox { text, symbol: false, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0, sign: true });
+        }
         let (text, symbol, at) = pet.label_now(t)?;
         let size = pet.opt.size;
         if symbol {
@@ -689,13 +735,13 @@ impl Screen {
             let fs = js_round(16.0 * (size + 0.3).min(1.6)).max(12.0);
             let h = fs * 1.8;
             let (cx, cy) = self.px(js_round(pet.x + pet.dw / 2.0 + pet.dw * 0.18), js_round(pet.y - h / 2.0 - 6.0 * size.max(0.6)));
-            return Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha, pop });
+            return Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha, pop, sign: false });
         }
         let fs = js_round(11.0 * (size + 0.3).min(1.5)).max(9.0);
         let h = js_round(fs * 1.6);
         let y = js_round(pet.y - h - 6.0 * size.max(0.6));
         let (cx, cy) = self.px(pet.x + pet.dw / 2.0, y + h / 2.0);
-        Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0 })
+        Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0, sign: false })
     }
 }
 

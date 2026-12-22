@@ -135,6 +135,14 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
             const k = `${key}|beg:${item}:${action}:${since}`; blend[`${k}:${fr}`] = blend[k]; delete blend[k];
           }
         }
+        // Trinken (Glas Wasser) und Wecker (Glocke): akt:<Aktion>:<ms>:<Pose>
+        for (const [action, sinces] of [['water', [100, 1300]], ['alarm', [100, 300]]]) {
+          for (const since of sinces) {
+            let fr = 'idle';
+            grab(`akt:${action}:${since}`, () => { clear(); duck.action = action; duck.actionUntil = T + ACTIONS[action].ms - since; fr = frameName(T); return T; });
+            const k = `${key}|akt:${action}:${since}`; blend[`${k}:${fr}`] = blend[k]; delete blend[k];
+          }
+        }
         grab('snus', () => { clear(); buddyItem = 'SNUSCAN'; snusUntil = T + 1000; return T; });
         snusUntil = 0;
         grab('zippo', () => { clear(); buddyItem = 'ZIPPO'; zippoOpenUntil = T + 1000; return T; });

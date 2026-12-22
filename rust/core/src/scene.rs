@@ -326,6 +326,19 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         }
     }
     let mug = fig.anchor("mug").unwrap_or((-9, js_round(h as f64 * 0.45) as i32));
+    if doing("water") {
+        // Glas Wasser: so hinstellen, dass es die linke Körperkante berührt (wie in der Hand)
+        const GLASS: [&str; 7] = ["X.....X", "XgWgggX", "XwWwwwX", "XwWwwwX", "XwwwwwX", "XwwwwwX", ".XXXXX."];
+        let pal: HashMap<String, String> =
+            [("g", "#eef8ff"), ("w", "#6ec3f0"), ("W", "#bfe6ff")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let glass = fig.up(&GLASS);
+        let gw = glass[0].chars().count() as i32;
+        let idle = fig.frames.get("idle").cloned().unwrap_or_default();
+        let y = (mug.1 + pm + glass.len() as i32 / 2).min(idle.len() as i32 - 1).max(0);
+        let gx = idle.get(y as usize).and_then(|l| l.chars().position(|c| c != '.')).map_or(mug.0 + pm, |e| e as i32 - gw + 2 * pm);
+        let sip = frame_name == "sip";
+        p.paint(&glass, gx, mug.1 + pm - if sip { 4 * pm } else { 0 }, &[], Some(&pal), false);
+    }
     zubehoer::hand(&mut p, s, mug, frame_name);
     if doing("phone") {
         let map: &[(char, char)] = if (t / 300.0).floor() as i64 % 3 != 0 { &[] } else { &[('c', 'a')] };
@@ -342,6 +355,13 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     }
     zubehoer::sip(&mut p, s, mug, frame_name);
     zubehoer::head(&mut p, s, frame_name, eye_dy);
+    // Wecker: Glocke über dem Kopf, wackelt beim Klingeln
+    if doing("alarm") {
+        if let Some((bx, by)) = fig.anchor("idea") {
+            let dx = if (t / 90.0).floor() as i64 % 2 == 1 { pm } else { -pm };
+            p.prop("BELL", bx + dx, by + 2 * pm, &[]);
+        }
+    }
     app_props(&mut p, s, frame_name, eye_dy);
     if let (Some(k), Some((hx, hy))) = (s.sweat, fig.anchor("hat")) {
         let rows = fig.up(&[".b.", "bab", "bbb", ".b."]);

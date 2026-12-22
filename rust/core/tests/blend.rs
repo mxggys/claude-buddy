@@ -86,6 +86,12 @@ fn mischfarben_wie_in_electron() {
                 s.since = parts[3].parse().unwrap();
                 s.frame = leak(parts[4]);
             }
+            n if n.starts_with("akt:") => {
+                let parts: Vec<&str> = n.split(':').collect();
+                s.action = Some(leak(parts[1]));
+                s.since = parts[2].parse().unwrap();
+                s.frame = leak(parts[3]);
+            }
             "snus" => {
                 s.items.buddy = Some("SNUSCAN");
                 s.snus = true;
