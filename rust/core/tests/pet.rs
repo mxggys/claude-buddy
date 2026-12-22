@@ -206,3 +206,30 @@ fn fuettern_kitzeln_streicheln() {
     }
     assert!(p.care.want_stat.contains(&"gestreichelt"));
 }
+
+#[test]
+fn geschenk_auspacken() {
+    let mut p = pet("claude:original", Lively::Normal);
+    p.gift.ready = true;
+    let mut screen = Screen::new(1.0, 1.0);
+    let mut t = 2000.0;
+    while t < 3000.0 {
+        p.update(1.0 / 60.0, t);
+        t += 1000.0 / 60.0;
+    }
+    let (gx, gy, w, h, _) = p.gift_box().expect("Päckchen liegt da");
+    assert!(gx + w < p.x || gx > p.x + p.dw, "nicht über der Figur");
+    assert!(!p.pointer_down(gx + w / 2.0, gy + h / 2.0, t, 1), "kein Ziehen");
+    assert!(p.gift.want_open);
+    p.gift.want_open = false;
+    p.on_gift(Some("CROWN"), false, t);
+    let end = t + 3000.0;
+    while t < end {
+        p.update(1.0 / 60.0, t);
+        screen.follow(&p);
+        screen.render(&mut p, t);
+        t += 1000.0 / 60.0;
+    }
+    assert_eq!(p.items.hat, Some("CROWN"));
+    assert!(p.gift_box().is_none());
+}

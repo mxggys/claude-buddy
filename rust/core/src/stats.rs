@@ -130,6 +130,77 @@ pub fn mood_word(v: f64) -> &'static str {
     }
 }
 
+/// Einstellungs-Schlüssel je Platz
+pub fn slot_key(slot: &str) -> &'static str {
+    match slot {
+        "mund" => "zubehoerMund",
+        "hand" => "zubehoerHand",
+        "hals" => "zubehoerHals",
+        "begleiter" => "zubehoerBegleiter",
+        "effekt" => "zubehoerEffekt",
+        _ => "zubehoer",
+    }
+}
+
+fn list(s: &Settings, key: &str) -> Vec<String> {
+    s.data.get(key).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+/// heute liegt ein Geschenk bereit
+pub fn gift_ready(s: &Settings, day: &str) -> bool {
+    s.str_or("geschenkTag", "") != day
+}
+
+/// heute golden? jedes 10. Geschenk sicher, sonst etwa jeder neunte Tag (solange noch goldene Teile fehlen)
+pub fn golden_today(s: &Settings, day: &str) -> bool {
+    let n = days_between("1970-01-01", day);
+    let have = list(s, "sammlung");
+    let missing = crate::scene::ITEMS.iter().any(|i| i.3 && !have.iter().any(|h| h == i.0));
+    missing && ((s.num("geschenkAnzahl").unwrap_or(0.0) as i64) % 10 == 9 || n % 9 == 4)
+}
+
+/// Geschenk öffnen: (Teil, golden, Gold-Variante eines Teils); `rand` liefert 0…1
+pub fn open_gift(s: &mut Settings, day: &str, now_ms: f64, mut rand: impl FnMut() -> f64) -> Option<(Option<&'static str>, bool, bool)> {
+    if !gift_ready(s, day) {
+        return None;
+    }
+    let golden = golden_today(s, day);
+    s.set_later("geschenkTag", json!(day));
+    let count = s.num("geschenkAnzahl").unwrap_or(0.0) + 1.0;
+    s.set_later("geschenkAnzahl", json!(count));
+    let mut have = list(s, "sammlung");
+    let mut gold = list(s, "goldTeile");
+    let items = crate::scene::ITEMS;
+    let mut missing: Vec<_> = items.iter().filter(|i| i.3 == golden && !have.iter().any(|h| h == i.0)).collect();
+    if missing.is_empty() {
+        missing = items.iter().filter(|i| !have.iter().any(|h| h == i.0)).collect();
+    }
+    let pick = |n: usize, r: f64| ((r * n as f64) as usize).min(n.saturating_sub(1));
+    // ganz selten (oder wenn schon alles da ist): ein gesammeltes Teil in Gold
+    let goldable: Vec<_> =
+        items.iter().filter(|i| i.2 != "effekt" && i.0 != "BED" && have.iter().any(|h| h == i.0) && !gold.iter().any(|g| g == i.0)).collect();
+    if !goldable.is_empty() && (missing.is_empty() || rand() < 0.06) {
+        let it = goldable[pick(goldable.len(), rand())];
+        gold.push(it.0.to_string());
+        s.set_later("goldTeile", json!(gold));
+        s.set_later(slot_key(it.2), json!(it.0));
+        change_mood(s, 12.0, now_ms);
+        s.flush();
+        return Some((Some(it.0), true, true));
+    }
+    let mut item = None;
+    if !missing.is_empty() {
+        let it = missing[pick(missing.len(), rand())];
+        have.push(it.0.to_string());
+        s.set_later("sammlung", json!(have));
+        s.set_later(slot_key(it.2), json!(it.0));
+        item = Some(it.0);
+    }
+    change_mood(s, 10.0, now_ms);
+    s.flush();
+    Some((item, golden, false))
+}
+
 /// Tage zwischen zwei „JJJJ-MM-TT“
 fn days_between(a: &str, b: &str) -> i64 {
     let n = |d: &str| {
@@ -258,6 +329,25 @@ mod tests {
         assert!(badge);
         assert_eq!(s.data["tage"]["2026-12-22"]["gefuettert"], 10.0);
         assert_eq!(s.data["charakter"]["kuschel"], 20.0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn geschenk() {
+        let (mut s, dir) = temp();
+        assert!(gift_ready(&s, "2026-12-22"));
+        let mut r = 0.3;
+        let got = open_gift(&mut s, "2026-12-22", 1000.0, || {
+            r = (r * 7.31) % 1.0;
+            r
+        })
+        .unwrap();
+        let item = got.0.unwrap();
+        let it = crate::scene::ITEMS.iter().find(|i| i.0 == item).unwrap();
+        assert_eq!(s.data[slot_key(it.2)], item);
+        assert_eq!(s.data["sammlung"][0], item);
+        assert!(open_gift(&mut s, "2026-12-22", 1000.0, || 0.5).is_none(), "nur eins am Tag");
+        assert!(!gift_ready(&s, "2026-12-22"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

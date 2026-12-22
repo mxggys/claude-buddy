@@ -76,6 +76,10 @@ mod win {
     const ID_RESET: usize = 450;
     const ID_QUIT: usize = 499;
     const ID_FEED: usize = 460;
+    /// Zubehör: „nichts“ je Platz, dann je Teil (Index in ITEMS)
+    const ID_SLOT_NONE: usize = 590;
+    const ID_ITEM: usize = 600;
+    const SLOTS: [(&str, &str); 5] = [("kopf", "Kopf"), ("hals", "Hals"), ("hand", "Hand"), ("mund", "Mund"), ("begleiter", "Begleiter")];
 
     /// Bildpuffer für UpdateLayeredWindow (bleibt bestehen, solange die Größe gleich ist)
     struct Surface {
@@ -268,6 +272,8 @@ mod win {
             pet.hour = local_hour();
             pet.dnd_until = settings.dnd_until() - epoch_ms();
             apply_day_settings(&mut pet, &settings);
+            pet.gift.ready = stats::gift_ready(&settings, &day_key());
+            pet.gift.gold = pet.gift.ready && stats::golden_today(&settings, &day_key());
             if let Some(d) = settings.data.get("dosenturm") {
                 if d.get("day").and_then(|v| v.as_i64()) == Some(local_day()) {
                     pet.day.stack_day = local_day();
@@ -384,7 +390,7 @@ mod win {
                 }
             }
             // durchklickbar, außer der Zeiger liegt auf der Figur
-            let through = !self.pet.dragging && !self.pet.over(cx, cy);
+            let through = !self.pet.dragging && !self.pet.over(cx, cy) && !self.pet.over_gift(cx, cy);
             if through != self.click_through {
                 self.click_through = through;
                 unsafe {
@@ -407,6 +413,19 @@ mod win {
         fn handle_requests(&mut self, t: f64) {
             for d in std::mem::take(&mut self.pet.care.want_mood) {
                 stats::change_mood(&mut self.settings, d, epoch_ms());
+                self.pet.care.mood_value = self.settings.num("laune").unwrap_or(70.0);
+            }
+            if std::mem::take(&mut self.pet.gift.want_open) {
+                let mut seed = epoch_ms() as u64 | 1;
+                let rand = move || {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    (seed >> 11) as f64 / (1u64 << 53) as f64
+                };
+                let got = stats::open_gift(&mut self.settings, &day_key(), epoch_ms(), rand);
+                let (item, golden) = got.map_or((None, false), |g| (g.0, g.1));
+                self.pet.on_gift(item, golden, t);
                 self.pet.care.mood_value = self.settings.num("laune").unwrap_or(70.0);
             }
             for key in std::mem::take(&mut self.pet.care.want_stat) {
@@ -691,6 +710,31 @@ mod win {
                 let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 1, &HSTRING::from(title));
                 sep(menu);
                 item(menu, ID_FEED, "Füttern", false);
+                if let Ok(m) = CreatePopupMenu() {
+                    let owned: Vec<String> = s
+                        .data
+                        .get("sammlung")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                        .unwrap_or_default();
+                    for (si, (slot, label)) in SLOTS.iter().enumerate() {
+                        let Ok(sm) = CreatePopupMenu() else { continue };
+                        let key = stats::slot_key(slot);
+                        let now = s.str_or(key, "");
+                        item(sm, ID_SLOT_NONE + si, "Nichts", now.is_empty());
+                        let all = buddy_core::scene::ITEMS.iter().filter(|i| i.2 == *slot).count();
+                        let mut mine = 0;
+                        for (ii, it) in buddy_core::scene::ITEMS.iter().enumerate() {
+                            if it.2 == *slot && owned.iter().any(|o| o == it.0) {
+                                mine += 1;
+                                item(sm, ID_ITEM + ii, it.1, now == it.0);
+                            }
+                        }
+                        let name = buddy_core::scene::ITEMS.iter().find(|i| i.0 == now).map_or("nichts", |i| i.1);
+                        sub(m, &format!("{label}: {name}   ({mine}/{all})"), sm);
+                    }
+                    sub(menu, "Zubehör", m);
+                }
                 sep(menu);
                 if let Ok(m) = CreatePopupMenu() {
                     for (i, c) in cat.iter().enumerate() {
@@ -810,6 +854,15 @@ mod win {
                 ID_AUTOSTART => set_autostart(!autostart_on()),
                 ID_RESET => self.pet.reset(t),
                 ID_FEED => self.pet.feed(t, local_day()),
+                c if (ID_SLOT_NONE..ID_SLOT_NONE + SLOTS.len()).contains(&c) => {
+                    self.settings.set(stats::slot_key(SLOTS[c - ID_SLOT_NONE].0), serde_json::Value::Null);
+                    apply_day_settings(&mut self.pet, &self.settings);
+                }
+                c if (ID_ITEM..ID_ITEM + buddy_core::scene::ITEMS.len()).contains(&c) => {
+                    let it = buddy_core::scene::ITEMS[c - ID_ITEM];
+                    self.settings.set(stats::slot_key(it.2), json!(it.0));
+                    apply_day_settings(&mut self.pet, &self.settings);
+                }
                 ID_QUIT => unsafe { PostQuitMessage(0) },
                 _ => {}
             }
@@ -843,6 +896,11 @@ mod win {
                     with(|app| {
                         app.pet.opt.on_battery = on_battery();
                         app.pet.hour = local_hour();
+                        // neuer Tag: neues Geschenk
+                        if !app.pet.gift.ready && app.pet.gift.reveal.is_none() && stats::gift_ready(&app.settings, &day_key()) {
+                            app.pet.gift.ready = true;
+                            app.pet.gift.gold = stats::golden_today(&app.settings, &day_key());
+                        }
                         // Laune sinkt ohne Beachtung; Zähler und Zeiten gesammelt speichern
                         if stats::decay_mood(&mut app.settings, epoch_ms()) {
                             app.pet.care.mood_value = app.settings.num("laune").unwrap_or(70.0);

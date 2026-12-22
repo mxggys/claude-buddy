@@ -4,9 +4,11 @@
 //! Zeiten in Millisekunden.
 
 mod alltag;
+mod geschenk;
 mod pflege;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
+pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 
 use crate::scene::{Scene, js_round};
@@ -165,6 +167,7 @@ enum Later {
     Hop,
     Tickle(u8),
     Roll,
+    Cheer,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -276,6 +279,8 @@ pub struct Pet {
     pub care: pflege::Care,
     /// getragenes Zubehör
     pub items: crate::scene::Items<'static>,
+    /// tägliches Geschenk
+    pub gift: geschenk::Gift,
 }
 
 impl Pet {
@@ -352,6 +357,7 @@ impl Pet {
             day: alltag::Alltag::default(),
             care: pflege::Care::new(),
             items: crate::scene::Items { cig_left: 9.0, ..Default::default() },
+            gift: geschenk::Gift::default(),
         };
         pet.apply_size(pet.opt.size);
         if !pet.opt.gravity && pet.rest_bottom.is_none() {
@@ -826,6 +832,7 @@ impl Pet {
                 self.spawn(if odd { Kind::Heart } else { Kind::Star }, x, y);
             }
             Later::Roll => self.roll_start = t,
+            Later::Cheer => self.react("cheer", t),
             Later::MorningWave => {
                 if !self.dnd(t) {
                     self.start_action(if self.front() { "wave" } else { "hop" }, t);
@@ -1118,6 +1125,7 @@ impl Pet {
         self.update_particles(dt);
         self.update_food(dt, t);
         self.update_meal(t);
+        self.update_gift(dt, t);
         self.pet_amount = (self.pet_amount - 500.0 * dt).max(0.0);
         if t > self.next_blink {
             let tired = self.mood(t) == "tired";
@@ -1481,6 +1489,7 @@ impl Pet {
             || self.happy_until > t
             || self.is_typing(t)
             || self.day.label.until > t
+            || self.gift.reveal.is_some()
             || self.beak_until > t
             || t - self.squash.start < self.squash.ms
             || (self.hover_since > 0.0 && t - self.hover_since < 1200.0);
@@ -1623,6 +1632,11 @@ impl Pet {
 
     /// linke Taste gedrückt; `true`, wenn die Figur getroffen wurde
     pub fn pointer_down(&mut self, x: f64, y: f64, t: f64, day: i64) -> bool {
+        // Geschenk auspacken hat Vorrang (liegt nie über der Figur)
+        if self.over_gift(x, y) {
+            self.open_gift(t);
+            return false;
+        }
         if !self.over(x, y) {
             return false;
         }

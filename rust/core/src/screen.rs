@@ -76,7 +76,77 @@ impl Screen {
                 }
             }
         }
+        self.gift(pet, t);
         self.particles(pet, fx);
+    }
+
+    /// Bild aus Zeichen direkt auf die Fläche (eigene Farben, Licht und Schatten wie beim Zubehör)
+    fn rows_on_screen(&mut self, pet: &Pet, name: &str, x: f64, y: f64, px: f64, alpha: f64) {
+        let Some(prop) = pet.fig.props.get(name) else { return };
+        let shade = crate::scene::shade_map(&prop.rows);
+        for (r, line) in prop.rows.iter().enumerate() {
+            for (c, ch) in line.chars().enumerate() {
+                let mut buf = [0u8; 4];
+                let k: &str = ch.encode_utf8(&mut buf);
+                let own = prop.pal.as_ref().and_then(|p| p.get(k)).filter(|_| ch != 'X' && ch != 'x');
+                let Some(rgb) = own.or_else(|| pet.fig.prop_palette.get(k)).and_then(|h| hex(h)) else { continue };
+                let f = shade[r][c];
+                let rgb = if f != 0.0 { crate::scene::tone(rgb, f) } else { rgb };
+                self.rect(js_round(x + c as f64 * px), js_round(y + r as f64 * px), px.ceil(), px.ceil(), rgb, alpha);
+            }
+        }
+    }
+
+    /// Päckchen und Auspacken (Teil springt heraus, Lichtstrahlen, schwebt weg)
+    fn gift(&mut self, pet: &Pet, t: f64) {
+        if let Some((x, y, _, _, px)) = pet.gift_box() {
+            let hop = if (t / 1600.0).floor() as i64 % 3 == 0 { js_round((t / 120.0).sin().abs() * 2.0 * pet.opt.size.max(0.6)) } else { 0.0 };
+            self.rows_on_screen(pet, pet.gift_rows(), x, y - hop, px, 1.0);
+        }
+        let Some((Some(item), rx, ry, until, golden)) = pet.gift.reveal else { return };
+        let Some(prop) = pet.fig.props.get(item) else { return };
+        let (cols, rows) = (prop.rows[0].chars().count() as f64, prop.rows.len() as f64);
+        let k = 1.0 - (until - t) / 2500.0;
+        let pop = if k < 0.25 {
+            1.0 + 1.7 * (k / 0.25 * std::f64::consts::FRAC_PI_2).sin() * (1.0 - k * 0.4)
+        } else {
+            1.45 - (0.45f64).min((k - 0.25) * 0.9)
+        };
+        let px = pet.scale * pop.max(1.0);
+        let (w, h) = (cols * px, rows * px);
+        let (cx, cy) = (rx, ry - h / 2.0 - (k * 1.6).min(1.0) * 34.0 * pet.opt.size.max(0.6));
+        let fade = pet.reveal_fade(t);
+        let big_r = w.max(h) * 0.95 + 6.0;
+        let a = 0.55 * fade * (k * 5.0).min(1.0);
+        // Schein und acht Lichtstrahlen
+        let (pcx, pcy) = self.px(cx, cy);
+        let rr = big_r * self.dpr;
+        let glow = if golden { ([255, 214, 90], 0.9) } else { ([255, 255, 255], 0.85) };
+        let ray = if golden { ([255, 200, 60], 0.5) } else { ([255, 255, 255], 0.45) };
+        let span = (rr * 1.25).ceil() as i32;
+        for yy in (pcy as i32 - span)..=(pcy as i32 + span) {
+            for xx in (pcx as i32 - span)..=(pcx as i32 + span) {
+                let (dx, dy) = (xx as f64 + 0.5 - pcx, yy as f64 + 0.5 - pcy);
+                let d = dx.hypot(dy);
+                if d < rr {
+                    let f = 1.0 - d / rr;
+                    // Farbe läuft zu durchsichtigem Weiß aus
+                    let c = [0, 1, 2].map(|i| (glow.0[i] as f64 * f + 255.0 * (1.0 - f)) as u8);
+                    self.img.blend(xx, yy, c, a * glow.1 * f);
+                }
+                if d < rr * 1.25 {
+                    let ang = dy.atan2(dx);
+                    for i in 0..8 {
+                        let a0 = t / 900.0 + i as f64 * std::f64::consts::FRAC_PI_4;
+                        let rel = (ang - a0).rem_euclid(std::f64::consts::TAU);
+                        if rel < 0.16 {
+                            self.img.blend(xx, yy, ray.0, a * ray.1);
+                        }
+                    }
+                }
+            }
+        }
+        self.rows_on_screen(pet, item, cx - w / 2.0, cy - h / 2.0, px, fade);
     }
 
     /// Figurbild auf den Bildschirm wie in Electron: ganzzahlige Vergrößerung hart, krumme Maßstäbe (110 %, 125 % …)

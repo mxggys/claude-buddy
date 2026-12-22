@@ -234,7 +234,7 @@ impl Pet {
         }
         self.sparkle(if fav { 8 } else { 5 });
         if fav {
-            self.confetti(16, self.x, self.dw, 0.0, 30.0);
+            self.confetti(16, self.x, self.dw, self.y, 0.0, 30.0);
         }
         self.care.meal_done.push((t + 500.0, 1));
         if food == "MELON" {
@@ -282,12 +282,12 @@ impl Pet {
     }
 
     /// Konfetti über der Figur
-    pub fn confetti(&mut self, n: usize, x0: f64, w: f64, up_lo: f64, up_hi: f64) {
+    pub fn confetti(&mut self, n: usize, x0: f64, w: f64, y0: f64, up_lo: f64, up_hi: f64) {
         if self.hard_save() {
             return;
         }
         for _ in 0..n {
-            let (x, y) = (x0 + self.rand(0.0, 1.0) * w, self.y - self.rand(up_lo, up_hi));
+            let (x, y) = (x0 + self.rand(0.0, 1.0) * w, y0 - self.rand(up_lo, up_hi));
             let (vx, vy, seed) = (self.rand(-35.0, 35.0), self.rand(-90.0, -30.0), self.rand(0.0, std::f64::consts::TAU));
             let color = CONFETTI[(self.chance() * 5.0) as usize % 5];
             let shape = (self.chance() * 3.0) as u8 % 3;
@@ -302,7 +302,7 @@ impl Pet {
         }
         self.react("cheer", t);
         let k = self.opt.size.max(0.5);
-        self.confetti(30, self.x - self.dw * 0.5, self.dw * 2.0, 10.0 * k, 60.0 * k);
+        self.confetti(30, self.x - self.dw * 0.5, self.dw * 2.0, self.y, 10.0 * k, 60.0 * k);
     }
 
     /// Streicheln mit gedrückter rechter Maustaste über der Figur
