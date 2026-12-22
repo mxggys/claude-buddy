@@ -65,6 +65,33 @@ impl Canvas {
         [(r / a) as u8, (g / a) as u8, (b / a) as u8, (a / n) as u8]
     }
 
+    /// Flächen-gewichteter Mittelwert über das Rechteck [u0, u1) × [v0, v1) (vormultipliert gemittelt)
+    pub fn area(&self, u0: f64, v0: f64, u1: f64, v1: f64) -> [u8; 4] {
+        let (mut r, mut g, mut b, mut a, mut total) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        let mut y = v0.floor();
+        while y < v1 {
+            let wy = (v1.min(y + 1.0) - v0.max(y)).max(0.0);
+            let mut x = u0.floor();
+            while x < u1 {
+                let wx = (u1.min(x + 1.0) - u0.max(x)).max(0.0);
+                let wgt = wx * wy;
+                let c = self.get(x as i32, y as i32);
+                let ca = c[3] as f64 * wgt;
+                r += c[0] as f64 * ca;
+                g += c[1] as f64 * ca;
+                b += c[2] as f64 * ca;
+                a += ca;
+                total += wgt;
+                x += 1.0;
+            }
+            y += 1.0;
+        }
+        if a <= 0.0 || total <= 0.0 {
+            return [0; 4];
+        }
+        [(r / a).round() as u8, (g / a).round() as u8, (b / a).round() as u8, (a / total).round() as u8]
+    }
+
     /// Farbe mit Deckkraft `a` (0…1) darüberlegen (source-over)
     pub fn blend(&mut self, x: i32, y: i32, rgb: [u8; 3], a: f64) {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height || a <= 0.0 {
@@ -79,6 +106,15 @@ impl Canvas {
             self.data[i + k] = c.round().clamp(0.0, 255.0) as u8;
         }
         self.data[i + 3] = (oa * 255.0).round() as u8;
+    }
+
+    /// Rechteck mit Deckkraft füllen (wie `fillRect` mit rgba)
+    pub fn fill(&mut self, x: i32, y: i32, w: i32, h: i32, rgb: [u8; 3], a: f64) {
+        for yy in y..y + h {
+            for xx in x..x + w {
+                self.blend(xx, yy, rgb, a);
+            }
+        }
     }
 
     /// Deckkraft an einer Stelle (0 außerhalb)

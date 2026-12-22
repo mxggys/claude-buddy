@@ -16,6 +16,8 @@ pub struct Screen {
     pub view: (f64, f64),
     /// Bild in echten Pixeln, RGBA nicht vormultipliert
     pub img: Canvas,
+    /// eigene Farben der Figur (für kleine, fein gezeichnete Figuren)
+    colors: (String, Vec<[u8; 3]>),
 }
 
 /// Fenstergröße wie in Electron (300 × 200, ab 100 % mit der Figur größer)
@@ -28,7 +30,7 @@ impl Screen {
     pub fn new(size: f64, dpr: f64) -> Screen {
         let (vw, vh) = window_size(size);
         let img = Canvas::new((vw * dpr).round() as usize, (vh * dpr).round() as usize);
-        Screen { vw, vh, dpr, view: (f64::NAN, f64::NAN), img }
+        Screen { vw, vh, dpr, view: (f64::NAN, f64::NAN), img, colors: (String::new(), Vec::new()) }
     }
 
     /// Fenster mit der Figur mitführen; `true`, wenn es sich bewegt hat
@@ -54,7 +56,13 @@ impl Screen {
         let (scene, _) = pet.scene(t);
         let sprite = paint_figure(&pet.fig, &scene);
         let pose = pet.pose(t);
-        self.blit(&sprite, &pose);
+        let sd = pet.scale * self.dpr;
+        if pet.fig.pm > 1 && self.colors.0 != pet.fig.key {
+            self.colors = (pet.fig.key.clone(), crisp_colors(&pet.fig));
+        }
+        let colors = std::mem::take(&mut self.colors.1);
+        self.blit(&sprite, &pose, sd, (pet.fig.pm > 1).then_some(colors.as_slice()));
+        self.colors.1 = colors;
         let fx = js_round(2.0 * pet.opt.size.min(1.5)).max(1.0);
         if pet.sleeping_now(t) {
             self.zzz(pet, t);
@@ -71,18 +79,29 @@ impl Screen {
         self.particles(pet, fx);
     }
 
-    /// Figurbild per Rückwärts-Abbildung: hart vergrößern, weich verkleinern
-    fn blit(&mut self, sprite: &Canvas, pose: &crate::pet::Pose) {
+    /// Figurbild auf den Bildschirm wie in Electron: ganzzahlige Vergrößerung hart, krumme Maßstäbe (110 %, 125 % …)
+    /// mit gleich breiten Pixeln und weichen Kanten, fein gezeichnete Figuren klein: verkleinern und auf die eigenen
+    /// Farben einrasten (`crispSprite`).
+    fn blit(&mut self, sprite: &Canvas, pose: &crate::pet::Pose, sd: f64, crisp_colors: Option<&[[u8; 3]]>) {
         if pose.w < 0.5 || pose.h < 0.5 {
             return;
         }
+        let crisp;
+        let sprite = match crisp_colors {
+            Some(colors) if sd < 0.98 => {
+                crisp = crisp_sprite(sprite, sd, colors);
+                &crisp
+            }
+            _ => sprite,
+        };
+        let hard = crisp_colors.is_some_and(|_| sd < 0.98) || (sd >= 0.98 && (sd - sd.round()).abs() <= 0.02);
         let (w, h) = (js_round(pose.w), js_round(pose.h));
+        let rotated = pose.angle != 0.0;
         let (ox, oy) = (pose.foot_x, pose.foot_y - pose.pivot_up);
-        let left = js_round(-w / 2.0 + if pose.angle == 0.0 { ox } else { 0.0 }) - if pose.angle == 0.0 { ox } else { 0.0 };
-        let top = js_round(pose.top + if pose.angle == 0.0 { oy } else { 0.0 }) - if pose.angle == 0.0 { oy } else { 0.0 };
+        let (left, top) =
+            if rotated { (js_round(-w / 2.0), js_round(pose.top)) } else { (js_round(ox - w / 2.0) - ox, js_round(oy + pose.top) - oy) };
         let (sw, sh) = (sprite.width as f64, sprite.height as f64);
         let (cos, sin) = (pose.angle.cos(), pose.angle.sin());
-        // Umriss im Fenster
         let corners = [(left, top), (left + w, top), (left, top + h), (left + w, top + h)];
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for (lx, ly) in corners {
@@ -95,20 +114,36 @@ impl Screen {
         let (iw, ih) = (self.img.width as i64, self.img.height as i64);
         let (x0, y0) = ((x0.floor() as i64).max(0), (y0.floor() as i64).max(0));
         let (x1, y1) = ((x1.ceil() as i64).min(iw), (y1.ceil() as i64).min(ih));
-        // Pixel des Bilds je Bildschirmpixel
-        let step = sw / (w * self.dpr);
-        let down = step > 1.02;
+        // Bildpunkte des Figurbilds je Bildschirmpixel
+        let (ku, kv) = (sw / (w * self.dpr), sh / (h * self.dpr));
         for py in y0..y1 {
             for px in x0..x1 {
-                let dx = (px as f64 + 0.5) / self.dpr + self.view.0 - ox;
-                let dy = (py as f64 + 0.5) / self.dpr + self.view.1 - oy;
-                let lx = dx * cos + dy * sin - left;
-                let ly = -dx * sin + dy * cos - top;
-                if lx < 0.0 || ly < 0.0 || lx >= w || ly >= h {
-                    continue;
-                }
-                let (u, v) = (lx / w * sw, ly / h * sh);
-                let c = if down { sprite.average(u, v, step, sh / (h * self.dpr)) } else { sprite.get(u as i32, v as i32) };
+                let c = if rotated {
+                    let dx = (px as f64 + 0.5) / self.dpr + self.view.0 - ox;
+                    let dy = (py as f64 + 0.5) / self.dpr + self.view.1 - oy;
+                    let lx = dx * cos + dy * sin - left;
+                    let ly = -dx * sin + dy * cos - top;
+                    if lx < 0.0 || ly < 0.0 || lx >= w || ly >= h {
+                        continue;
+                    }
+                    sprite.get((lx / w * sw) as i32, (ly / h * sh) as i32)
+                } else {
+                    // Fläche dieses Bildschirmpixels im Figurbild
+                    let u0 = ((px as f64) / self.dpr + self.view.0 - ox - left) * self.dpr * ku;
+                    let v0 = ((py as f64) / self.dpr + self.view.1 - oy - top) * self.dpr * kv;
+                    if u0 + ku <= 0.0 || v0 + kv <= 0.0 || u0 >= sw || v0 >= sh {
+                        continue;
+                    }
+                    if hard {
+                        let (u, v) = (u0 + ku / 2.0, v0 + kv / 2.0);
+                        if u < 0.0 || v < 0.0 {
+                            continue;
+                        }
+                        sprite.get(u as i32, v as i32)
+                    } else {
+                        sprite.area(u0, v0, u0 + ku, v0 + kv)
+                    }
+                };
                 if c[3] > 0 {
                     self.img.blend(px as i32, py as i32, [c[0], c[1], c[2]], c[3] as f64 / 255.0);
                 }
@@ -246,7 +281,68 @@ impl Screen {
                     self.rect(x, y + q * 6.0, q, q, [0xd4, 0x47, 0x1c], alpha);
                 }
                 Kind::Drop => self.rect(js_round(p.x), js_round(p.y), px, px + 1.0, [0x8f, 0xd0, 0xff], alpha),
+                Kind::Fizz => {
+                    let q = js_round(px * 0.8).max(2.0);
+                    self.rect(js_round(p.x), js_round(p.y), q, q, [255, 255, 255], 0.9 * alpha);
+                }
+                Kind::Steam => {
+                    let q = js_round(px * (1.6 - p.life)).max(1.0);
+                    self.rect(js_round(p.x + (p.life * 9.0).sin() * 2.0), js_round(p.y), q, q, [235, 228, 220], 0.55 * p.life * alpha);
+                }
             }
         }
     }
+}
+
+/// alle eigenen Farben einer Figur (für `crisp_sprite`)
+pub fn crisp_colors(fig: &crate::sprites::Figure) -> Vec<[u8; 3]> {
+    let mut v: Vec<[u8; 3]> = fig
+        .palette
+        .values()
+        .chain(fig.prop_palette.values())
+        .chain(fig.props.values().filter_map(|p| p.pal.as_ref()).flat_map(|p| p.values()))
+        .filter_map(|h| hex(h))
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// klein gezeichnete Dose: weich verkleinern, dann auf klare Pixel und die eigenen Farben (wie `crispSprite`)
+pub fn crisp_sprite(src: &Canvas, scale: f64, colors: &[[u8; 3]]) -> Canvas {
+    let tw = js_round(src.width as f64 * scale).max(1.0) as usize;
+    let th = js_round(src.height as f64 * scale).max(1.0) as usize;
+    let (ku, kv) = (src.width as f64 / tw as f64, src.height as f64 / th as f64);
+    let mut out = Canvas::new(tw, th);
+    let mut cache: std::collections::HashMap<u32, [u8; 3]> = std::collections::HashMap::new();
+    for y in 0..th {
+        for x in 0..tw {
+            let c = src.area(x as f64 * ku, y as f64 * kv, (x + 1) as f64 * ku, (y + 1) as f64 * kv);
+            if c[3] < 110 {
+                continue;
+            }
+            let key = (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
+            let rgb = *cache.entry(key).or_insert_with(|| nearest(c, colors));
+            let i = (y * tw + x) * 4;
+            out.data[i..i + 3].copy_from_slice(&rgb);
+            out.data[i + 3] = if c[3] > 200 { 255 } else { c[3] };
+        }
+    }
+    out
+}
+
+fn nearest(c: [u8; 4], colors: &[[u8; 3]]) -> [u8; 3] {
+    let (r, g, b) = (c[0] as f64, c[1] as f64, c[2] as f64);
+    let mut best = [r as u8, g as u8, b as u8];
+    let mut bd = f64::INFINITY;
+    for p in colors {
+        let (dr, dg, db) = (r - p[0] as f64, g - p[1] as f64, b - p[2] as f64);
+        // Helligkeit zählt mehr als Farbton, damit Schrift und Kanten erhalten bleiben
+        let d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11 + ((r + g + b) - (p[0] as f64 + p[1] as f64 + p[2] as f64)).abs() * 6.0;
+        if d < bd {
+            bd = d;
+            best = *p;
+        }
+    }
+    best
 }

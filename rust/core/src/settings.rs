@@ -48,6 +48,10 @@ impl Settings {
     fn str_or<'a>(&'a self, key: &str, or: &'a str) -> &'a str {
         self.data.get(key).and_then(|v| v.as_str()).unwrap_or(or)
     }
+    /// Schalter (fehlt = aus)
+    pub fn flag(&self, key: &str) -> bool {
+        self.bool_or(key, false)
+    }
     fn bool_or(&self, key: &str, or: bool) -> bool {
         self.data.get(key).and_then(|v| v.as_bool()).unwrap_or(or)
     }

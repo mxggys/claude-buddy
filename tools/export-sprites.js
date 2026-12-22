@@ -34,7 +34,7 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       return key;
     };
     const hash = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) { h ^= data[i]; h = Math.imul(h, 16777619) >>> 0; } return h; };
-    const figures = [], refs = {}, scenes = {};
+    const figures = [], refs = {}, scenes = {}, blend = {};
     // Szenen (Pose + Zubehör der Leerlauf-Aktionen) ohne Tageszeit, Feiertage und Wetter
     window.duckConfig.hour = 12;
     extras = { weihnachten: false, ostern: false, halloween: false, winterschnee: false, silvester: false, saison: false, laterne: false, outfits: false, geburtstag: false };
@@ -60,8 +60,22 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       propsOf.STEAM_ = propKey(upscale(lit(['&'])), null); // Kaffeedampf (ohne Licht und Schatten)
       figures.push({ key, id: job.id, farbe: job.farbe, small: Boolean(CHAR.isSmall), width: WIDTH, height: HEIGHT, scale: CHAR.scale, pm: PM, pad: PAD,
         palette: PALETTE, propPalette: PROP_PALETTE, frames: FRAMES, eyeDy: Object.fromEntries(Object.entries(FRAMES).filter(([, f]) => f.eyeDy).map(([k, f]) => [k, f.eyeDy])), eye: EYE, anchors: ANCHORS, flags, props: propsOf });
+      // Mischfarben (Glitzern, Tönung, Tropfen): Pixel mit Toleranz vergleichen, darum als Rohdaten
+      const grab = (name, setup, hourOverride) => {
+        duck.dir = 1; duck.state = 'idle'; duck.action = null; duck.actionUntil = 0; duck.onGround = true;
+        duck.blinkUntil = 0; duck.happyUntil = 0; duck.beakUntil = 0; duck.frameT = 2; lastActivity = now();
+        canFx.drops = []; canFx.tabUntil = 0;
+        window.duckConfig.hour = hourOverride ?? 12;
+        const t = setup ? setup() : T;
+        paintFigure(t);
+        window.duckConfig.hour = 12;
+        blend[`${key}|${name}`] = [sprite.width, sprite.height, (() => { const d = sctx.getImageData(0, 0, sprite.width, sprite.height).data; let b = ''; for (let i = 0; i < d.length; i++) b += String.fromCharCode(d[i]); return btoa(b); })()];
+      };
+      if (job.size === 1 && ['gold', 'mitternacht'].includes(job.farbe) && !CHAR.sorte) for (const ms of [130, 325, 4100]) grab(`glitzer${ms}`, () => T + ms);
+      if (job.size === 1 && job.farbe === 'original') { grab('abend', null, 19.5); grab('nacht', null, 23.5); grab('morgen', null, 7); }
+      if (CHAR.fizzy && PM > 1 && job.farbe === 'original') grab('tropfen', () => { canFx.drops = [{ x: 6, y: 20.4 }, { x: 15, y: 40 }]; canFx.tabUntil = T + 500; return T; });
       // Szenen: was paintFigure ins Figurbild malt (Pose, Augen, Zubehör)
-      if (!['gold', 'mitternacht'].includes(job.farbe) || CHAR.sorte) {
+      {
         for (const [name, action, since] of SCENES) for (const flip of [false, true]) {
           duck.dir = flip ? -1 : 1;
           duck.state = action === 'sleep' ? 'sleep' : 'idle';
@@ -69,8 +83,11 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
           duck.actionUntil = action && action !== 'sleep' ? T + ACTIONS[action].ms - since : 0;
           duck.onGround = true; duck.dragging = false; duck.sliding = false; duck.walkTo = null;
           duck.blinkUntil = 0; duck.happyUntil = 0; duck.beakUntil = 0; duck.frameT = 2; duck.lastKeyAt = -Infinity;
+          canFx.drops = []; canFx.tabUntil = 0;
+          const farbe = CONFIG.farbe; CONFIG.farbe = 'original'; // Glitzern prüft refs-blend
           lastActivity = now();
           paintFigure(T);
+          CONFIG.farbe = farbe;
           if (isFlipped() !== flip) continue; // Figur schaut immer nach vorn
           refs[`${key}|@${name}|${flip ? 'f' : 'n'}`] = [sprite.width, sprite.height, hash(sctx.getImageData(0, 0, sprite.width, sprite.height).data)];
         }
@@ -82,7 +99,7 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
       }
     }
     const catalog = S_ORDER.map((id) => ({ id, name: DuckSprites.CHARACTERS[id].name, sorten: (DuckSprites.CHARACTERS[id].sorten || null) }));
-    return { figures, props, refs, catalog };
+    return { figures, props, refs, catalog, blend };
   }, [jobs, S.ORDER]);
   await b.close();
   // figures.bin: „BUDDYFIG1“, Anzahl, dann je Figur Schlüssel, Länge und ein mit Deflate gepacktes JSON (Figur samt ihren
@@ -98,6 +115,9 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
   }
   fs.writeFileSync(path.join(dir, 'figures.bin'), Buffer.concat(parts));
   fs.writeFileSync(path.join(dir, 'refs.json'), JSON.stringify(out.refs));
+  // Mischfarben-Bilder als Rohpixel (gepackt), Vergleich mit kleiner Toleranz
+  fs.writeFileSync(path.join(dir, 'refs-blend.bin'), zlib.deflateRawSync(Buffer.from(JSON.stringify(out.blend)), { level: 9 }));
+  fs.rmSync(path.join(dir, 'refs-blend.json'), { force: true });
   // Figuren und Farben fürs Menü (Reihenfolge wie in der App)
   const LABELS = { original: 'Original', blau: 'Blau', gruen: 'Grün', lila: 'Lila', rosa: 'Rosa', gold: 'Gold', mitternacht: 'Mitternacht' };
   const catalog = out.catalog.map((c) => ({ id: c.id, name: c.name, farben: (c.sorten || COLORS.map(([k]) => [k, LABELS[k]])).map(([k, l]) => [k, l || LABELS[k] || k]) }));

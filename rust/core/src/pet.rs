@@ -110,6 +110,8 @@ pub enum Kind {
     Bang,
     Cloud,
     Drop,
+    Steam,
+    Fizz,
 }
 
 #[derive(Clone, Debug)]
@@ -138,6 +140,8 @@ enum Later {
     Boxing(u8),
     Selfie,
     MorningWave,
+    Greet,
+    Hop,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -238,6 +242,11 @@ pub struct Pet {
     pub want_menu: bool,
     /// Strg + Mausrad: neue Größe zum Speichern
     pub want_size: Option<f64>,
+    /// Dosen: Kondenstropfen (Spalte, Zeile, Tempo, Pause bis) und Lasche
+    drops: Vec<(i32, f64, f64, f64)>,
+    next_drop: f64,
+    tab_until: f64,
+    steam_acc: f64,
 }
 
 impl Pet {
@@ -307,6 +316,10 @@ impl Pet {
             save_home: None,
             want_menu: false,
             want_size: None,
+            drops: Vec::new(),
+            next_drop: 0.0,
+            tab_until: 0.0,
+            steam_acc: 0.0,
         };
         pet.apply_size(pet.opt.size);
         if !pet.opt.gravity && pet.rest_bottom.is_none() {
@@ -318,7 +331,7 @@ impl Pet {
         pet.y = pet.ground_y();
         pet.on_ground = true;
         // Begrüßung beim Start
-        pet.start_action(if pet.front() { "wave" } else { "stretch" }, t);
+        pet.after(t, 900.0, Later::Greet);
         pet
     }
 
@@ -538,6 +551,9 @@ impl Pet {
 
     pub fn react(&mut self, name: &'static str, t: f64) {
         self.start_action(name, t);
+        if matches!(name, "startle" | "cheer" | "tickle") {
+            self.pop_tab(t);
+        }
         let head_x = self.x + self.dw * if self.front() { 0.5 } else { 0.62 };
         match name {
             "startle" => {
@@ -553,6 +569,69 @@ impl Pet {
                 self.sparkle(8);
             }
             _ => {}
+        }
+    }
+
+    /// Dose: Lasche springt auf, Bläschen sprudeln
+    fn pop_tab(&mut self, t: f64) {
+        if !self.fig.flag("fizzy") || self.fig.pm <= 1 {
+            return;
+        }
+        self.tab_until = t + 800.0;
+        let (fc, fr) = self.fig.anchor_f("fizz").unwrap_or((11.5, 2.0));
+        let x = self.x + if self.flipped() { self.fig.width as f64 - fc } else { fc } * self.scale;
+        let y = self.y + fr * self.scale;
+        for _ in 0..10 {
+            let (vx, vy) = (self.rand(-40.0, 40.0), self.rand(-120.0, -60.0));
+            self.particles.push(Particle { kind: Kind::Fizz, x, y, vx, vy, life: 1.0, seed: 0.0, r: 0.0, grow: 0.0, green: false });
+        }
+    }
+
+    /// Kondenstropfen an der Dose, Dampf bei heißen Getränken (wie `updateCanFx` / `updateSteam`)
+    fn update_ambient(&mut self, dt: f64, t: f64) {
+        if !self.fig.flag("fizzy") || self.fig.pm <= 1 {
+            self.drops.clear();
+        } else {
+            if !self.hard_save() && t > self.next_drop && self.drops.len() < 3 {
+                self.next_drop = t + self.rand(2500.0, 7000.0);
+                let h = self.fig.height as f64;
+                let x = js_round(self.rand(3.0, self.fig.width as f64 - 4.0)) as i32;
+                let (y, v) = (self.rand(h * 0.15, h * 0.45), self.rand(5.0, 10.0));
+                self.drops.push((x, y, v, 0.0));
+            }
+            for i in 0..self.drops.len() {
+                if t < self.drops[i].3 {
+                    continue;
+                }
+                self.drops[i].1 += self.drops[i].2 * dt;
+                if self.chance() < dt * 0.6 {
+                    self.drops[i].3 = t + self.rand(200.0, 900.0);
+                }
+            }
+            let h = self.fig.height as f64;
+            self.drops.retain(|d| d.1 < h - 6.0);
+        }
+        if !self.fig.flag("steams") || self.hard_save() || self.state == State::Sleep {
+            return;
+        }
+        let morning = self.hour >= 5.0 && self.hour < 11.0;
+        self.steam_acc += dt * (0.8 + if morning { 1.6 } else { 0.0 });
+        while self.steam_acc >= 1.0 {
+            self.steam_acc -= 1.0;
+            let x = self.x + self.dw * self.rand(0.3, 0.6);
+            let (vx, vy) = (self.rand(-6.0, 6.0), self.rand(-28.0, -18.0));
+            self.particles.push(Particle {
+                kind: Kind::Steam,
+                x,
+                y: self.y + self.dh * 0.35,
+                vx,
+                vy,
+                life: 1.0,
+                seed: 0.0,
+                r: 0.0,
+                grow: 0.0,
+                green: false,
+            });
         }
     }
 
@@ -667,6 +746,18 @@ impl Pet {
                 }
                 self.squash(1.2, 0.85, 160.0, t);
             }
+            Later::Greet => {
+                if self.dnd(t) {
+                    return;
+                }
+                if self.front() {
+                    self.start_action("wave", t);
+                } else {
+                    self.start_action("stretch", t);
+                    self.after(t, 1300.0, Later::Hop);
+                }
+            }
+            Later::Hop => self.start_action("hop", t),
             Later::MorningWave => {
                 if !self.dnd(t) {
                     self.start_action(if self.front() { "wave" } else { "hop" }, t);
@@ -840,7 +931,10 @@ impl Pet {
         let action = if self.acting(t) { self.action } else { None };
         let since = action.and_then(action_ms).map_or(0.0, |ms| t - (self.action_until - ms));
         let tint = if self.hard_save() { None } else { daylight_tint(self.hour) };
-        (Scene { frame, flip, look, action, since, t, tint, flash: self.flash_until > t }, frame)
+        let drops = self.drops.iter().map(|d| (d.0, d.1)).collect();
+        let scene =
+            Scene { frame, flip, look, action, since, t, tint, flash: self.flash_until > t, fx: !self.hard_save(), drops, tab: t < self.tab_until };
+        (scene, frame)
     }
 
     /// Lage des Figurbilds auf dem Bildschirm (Stauchen, Drehen, Kippeln)
@@ -961,6 +1055,7 @@ impl Pet {
             return;
         }
         self.y = self.ground_y();
+        self.update_ambient(dt, t);
         if self.state == State::Sleep && !self.front() && self.chance() < dt / 25.0 {
             self.turn_to(-self.dir, t);
         }
@@ -1223,7 +1318,7 @@ impl Pet {
                         p.life = 0.0;
                     }
                 }
-                Kind::Bang => {}
+                Kind::Bang | Kind::Steam | Kind::Fizz => {}
             }
             p.life -= dt
                 * match p.kind {
@@ -1233,6 +1328,8 @@ impl Pet {
                     Kind::Bang => 1.1,
                     Kind::Cloud => 0.4,
                     Kind::Drop => 0.3,
+                    Kind::Steam => 0.7,
+                    Kind::Fizz => 2.4,
                 };
         }
         self.particles.retain(|p| p.life > 0.0);
@@ -1244,7 +1341,7 @@ impl Pet {
             || self.sliding
             || self.walk_to.is_some()
             || !self.on_ground
-            || !self.particles.is_empty()
+            || self.particles.iter().any(|p| !matches!(p.kind, Kind::Steam | Kind::Fizz | Kind::Drop))
             || self.acting(t)
             || self.happy_until > t
             || self.beak_until > t

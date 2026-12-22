@@ -108,6 +108,11 @@ impl Figure {
         let v = self.anchors.get(name)?.as_array()?;
         Some((v.first()?.as_f64()? as i32, v.get(1)?.as_f64()? as i32))
     }
+    /// Ankerpunkt mit Nachkommastellen
+    pub fn anchor_f(&self, name: &str) -> Option<(f64, f64)> {
+        let v = self.anchors.get(name)?.as_array()?;
+        Some((v.first()?.as_f64()?, v.get(1)?.as_f64()?))
+    }
     pub fn flag(&self, name: &str) -> bool {
         self.flags.get(name).is_some_and(|v| v.as_bool().unwrap_or(false))
     }

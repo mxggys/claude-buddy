@@ -20,6 +20,11 @@ pub struct Scene<'a> {
     /// Tönung (r, g, b, Deckkraft) über alle gemalten Punkte, z. B. abends
     pub tint: Option<([u8; 3], f64)>,
     pub flash: bool,
+    /// Effekte erlaubt (nicht „Energiesparen: hart“)
+    pub fx: bool,
+    /// Dosen: Kondenstropfen (Spalte, Zeile) und hochstehende Lasche
+    pub drops: Vec<(i32, f64)>,
+    pub tab: bool,
 }
 
 /// `Math.round` aus JavaScript (bei .5 aufrunden)
@@ -143,6 +148,8 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     };
     let body = fig.paint_frame(frame, s.flip, map.as_ref());
     p.out.draw(&body, pad, pad);
+    can_fx(&mut p, s);
+    color_fx(&mut p, s, frame);
     let eye_dy = fig.eye_dy.get(frame_name).copied().unwrap_or(0);
     if moving_eye {
         let pattern = fig.eye.pattern.clone();
@@ -207,7 +214,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         p.prop("NEWSPAPER", js_round(w as f64 / 2.0 - nw as f64 / 2.0) as i32, js_round(h as f64 * 0.42) as i32 + low, &[]);
     }
     if let Some((rgb, a)) = s.tint {
-        // nur auf schon gemalte Punkte (source-atop)
+        // nur auf schon gemalte Punkte (source-atop): Deckkraft bleibt
         for px in p.out.data.as_chunks_mut::<4>().0 {
             if px[3] == 0 {
                 continue;
@@ -218,4 +225,69 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
         }
     }
     p.out
+}
+
+/// Dosen: Tropfen laufen am Blech herunter, beim Erschrecken/Freuen steht die Lasche hoch (wie `drawCanFx`)
+fn can_fx(p: &mut Painter, s: &Scene) {
+    let fig = p.fig;
+    if !fig.flag("fizzy") || fig.pm <= 1 {
+        return;
+    }
+    let (pad, w) = (p.pad, fig.width as i32);
+    let col = |x: i32| pad + if s.flip { w - 1 - x } else { x };
+    for &(x, y) in &s.drops {
+        let y = js_round(y) as i32;
+        p.out.fill(col(x), pad + y - 4, 2, 4, [235, 246, 255], 0.35);
+        p.out.fill(col(x), pad + y, 2, 2, [245, 252, 255], 0.95);
+        p.out.fill(col(x), pad + y + 2, 2, 1, [120, 150, 180], 0.55);
+    }
+    if s.tab {
+        let (fc, fr) = fig.anchor_f("fizz").unwrap_or((11.5, 2.0));
+        let x = col(js_round(fc) as i32 + if s.flip { 2 } else { -2 });
+        let r = js_round(fr) as i32;
+        p.out.fill(x, pad + r - 4, 5, 2, [0xd7, 0xdb, 0xe0], 1.0);
+        p.out.fill(x, pad + r - 2, 5, 1, [0x8f, 0x95, 0x9c], 1.0);
+    }
+}
+
+/// Gold und Mitternacht: einzelne Punkte funkeln auf (wie `drawColorFx`, gleicher Zufall je Zeitfenster)
+fn color_fx(p: &mut Painter, s: &Scene, frame: &[String]) {
+    let fig = p.fig;
+    let gold = fig.farbe == "gold";
+    if !s.fx || fig.flags.get("sorte").is_some_and(|v| v.as_str().is_some_and(|x| !x.is_empty())) || !(gold || fig.farbe == "mitternacht") {
+        return;
+    }
+    let slot = (s.t / 650.0).floor() as i64;
+    let k = (s.t % 650.0) / 650.0;
+    let alpha = (k * std::f64::consts::PI).sin();
+    let count = if gold { 1 } else { 3 };
+    const M: i64 = 2147483647;
+    let w = fig.width;
+    for i in 0..count {
+        let mut seed = (slot * 7919 + i * 104729) % M;
+        let mut rnd = || {
+            seed = (seed * 48271) % M;
+            seed as f64 / M as f64
+        };
+        for _ in 0..12 {
+            let y = (rnd() * frame.len() as f64).floor() as usize;
+            let x = (rnd() * w as f64).floor() as usize;
+            let Some(ch) = frame.get(y).and_then(|r| r.as_bytes().get(x)).copied() else { continue };
+            if matches!(ch, b'.' | b'E' | b'e' | b'X' | b'x') {
+                continue;
+            }
+            let px = p.pad + if s.flip { w as i32 - 1 - x as i32 } else { x as i32 };
+            let py = p.pad + y as i32;
+            if gold {
+                p.out.fill(px, py, 1, 1, [255, 250, 220], alpha);
+                if alpha > 0.6 {
+                    p.out.fill(px - 1, py, 3, 1, [255, 245, 200], alpha * 0.6);
+                    p.out.fill(px, py - 1, 1, 3, [255, 245, 200], alpha * 0.6);
+                }
+            } else {
+                p.out.fill(px, py, 1, 1, [235, 240, 255], alpha * 0.9);
+            }
+            break;
+        }
+    }
 }

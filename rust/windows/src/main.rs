@@ -39,12 +39,15 @@ mod win {
     use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
     use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL};
-    use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
+    use windows::Win32::UI::Shell::{
+        NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, SHQueryUserNotificationState, Shell_NotifyIconW,
+    };
     use windows::Win32::UI::WindowsAndMessaging::*;
     use windows::core::{HSTRING, PCWSTR, w};
 
     const TICK: usize = 1;
     const POWER: usize = 2;
+    const WATCH: usize = 4;
     const TRIM: usize = 3;
     const WM_TRAY: u32 = WM_APP + 1;
     const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -59,6 +62,7 @@ mod win {
     const ID_GRAVITY: usize = 420;
     const ID_WALK: usize = 421;
     const ID_MOUSE: usize = 422;
+    const ID_FULLSCREEN: usize = 423;
     const ID_DND: usize = 430;
     const ID_AUTOSTART: usize = 440;
     const ID_RESET: usize = 450;
@@ -86,6 +90,9 @@ mod win {
         last: f64,
         interval: u32,
         click_through: bool,
+        /// über Spielen und Videos im Vollbild ausgeblendet
+        hidden: bool,
+        last_raise: f64,
         surface: Option<Surface>,
         icon: HICON,
         taskbar_created: u32,
@@ -199,6 +206,8 @@ mod win {
                     last: 0.0,
                     interval: 16,
                     click_through: true,
+                    hidden: false,
+                    last_raise: 0.0,
                     surface: None,
                     icon: HICON::default(),
                     taskbar_created,
@@ -211,6 +220,7 @@ mod win {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             SetTimer(Some(window), TICK, 16, None);
             SetTimer(Some(window), POWER, 30_000, None);
+            SetTimer(Some(window), WATCH, 1_000, None);
             // nach dem Start einmal aufräumen: was nur beim Laden gebraucht wurde, gibt Windows wieder frei
             SetTimer(Some(window), TRIM, 5_000, None);
             let mut msg = MSG::default();
@@ -249,7 +259,16 @@ mod win {
             self.handle_requests(t);
             self.screen.follow(&self.pet);
             self.screen.render(&mut self.pet, t);
-            self.present();
+            if !self.hidden {
+                self.present();
+            }
+            // Zeiger über der Figur: wieder ganz nach vorne (die Taskleiste schiebt sich sonst nach einem Klick darüber)
+            if self.pet.over(cx, cy) && t - self.last_raise > 400.0 {
+                self.last_raise = t;
+                unsafe {
+                    let _ = SetWindowPos(self.window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+            }
             // durchklickbar, außer der Zeiger liegt auf der Figur
             let through = !self.pet.dragging && !self.pet.over(cx, cy);
             if through != self.click_through {
@@ -371,6 +390,19 @@ mod win {
             }
         }
 
+        /// Spiel, Video oder Präsentation im Vollbild: Figur ausblenden (außer „Auch im Vollbild zeigen“)
+        fn watch_fullscreen(&mut self) {
+            let full = unsafe { SHQueryUserNotificationState() }.is_ok_and(|q| q.0 == 2 || q.0 == 3 || q.0 == 4);
+            let hide = full && !self.settings.flag("imVollbild");
+            if hide == self.hidden {
+                return;
+            }
+            self.hidden = hide;
+            unsafe {
+                let _ = ShowWindow(self.window, if hide { SW_HIDE } else { SW_SHOWNOACTIVATE });
+            }
+        }
+
         /// Bildschirm oder Skalierung geändert
         fn refresh_area(&mut self) {
             self.area = work_area();
@@ -413,7 +445,19 @@ mod win {
         /// Tray-Symbol aus der Figur (32 × 32)
         fn make_icon(&mut self) {
             let fig = &self.pet.fig;
-            let scene = Scene { frame: "idle", flip: false, look: (0, 0), action: None, since: 0.0, t: 0.0, tint: None, flash: false };
+            let scene = Scene {
+                frame: "idle",
+                flip: false,
+                look: (0, 0),
+                action: None,
+                since: 0.0,
+                t: 0.0,
+                tint: None,
+                flash: false,
+                fx: true,
+                drops: Vec::new(),
+                tab: false,
+            };
             let sprite = paint_figure(fig, &scene);
             let pad = fig.pad.max(0) as usize;
             let mut body = Canvas::new(fig.width, fig.height);
@@ -518,6 +562,7 @@ mod win {
                 item(menu, ID_GRAVITY, "Schwerkraft", self.pet.opt.gravity);
                 item(menu, ID_WALK, "Läuft herum", self.pet.opt.walking);
                 item(menu, ID_MOUSE, "Reagiert auf die Maus", self.pet.opt.mouse_reactions);
+                item(menu, ID_FULLSCREEN, "Auch im Vollbild zeigen", s.flag("imVollbild"));
                 sep(menu);
                 let dnd = self.pet.dnd(t);
                 item(menu, ID_DND, if dnd { "Nicht stören – aufheben" } else { "Nicht stören (1 Stunde)" }, dnd);
@@ -582,6 +627,11 @@ mod win {
                     self.settings.set("laufen", json!(on));
                     self.pet.opt.walking = on;
                 }
+                ID_FULLSCREEN => {
+                    let on = !self.settings.flag("imVollbild");
+                    self.settings.set("imVollbild", json!(on));
+                    self.watch_fullscreen();
+                }
                 ID_MOUSE => {
                     let on = !self.pet.opt.mouse_reactions;
                     self.settings.set("mausReaktionen", json!(on));
@@ -616,6 +666,9 @@ mod win {
             WM_TIMER => match wparam.0 {
                 TICK => {
                     with(|app| app.tick());
+                }
+                WATCH => {
+                    with(|app| app.watch_fullscreen());
                 }
                 POWER => {
                     with(|app| {

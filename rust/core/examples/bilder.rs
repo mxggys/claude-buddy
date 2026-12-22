@@ -2,7 +2,6 @@
 use buddy_core::canvas::Canvas;
 use buddy_core::pet::{Options, Pet};
 use buddy_core::screen::Screen;
-use buddy_core::sprites::Figure;
 
 fn png(c: &Canvas, path: &str) {
     let mut raw = Vec::new();
@@ -38,6 +37,8 @@ fn png(c: &Canvas, path: &str) {
 
 fn main() {
     let path = std::env::args().nth(1).unwrap_or("bilder.png".into());
+    let dpr: f64 = std::env::args().nth(2).and_then(|a| a.parse().ok()).unwrap_or(1.0);
+    let size: f64 = std::env::args().nth(3).and_then(|a| a.parse().ok()).unwrap_or(1.0);
     let shots: &[(&str, &str, f64, f64)] = &[
         ("claude:original", "idle", 0.0, 12.0),
         ("claude:original", "coffee", 900.0, 12.0),
@@ -50,10 +51,19 @@ fn main() {
         ("monsti:original", "handstand", 600.0, 7.0),
         ("kuschel:original", "cheer", 300.0, 12.0),
     ];
-    let (cw, ch) = (300usize, 200usize);
+    let (cw, ch) = ((300.0 * dpr * size.max(1.0)) as usize, (200.0 * dpr * size.max(1.0)) as usize);
     let mut sheet = Canvas::new(cw * 5, ch * 2);
     for (i, (key, what, since, hour)) in shots.iter().enumerate() {
-        let mut p = Pet::new(Figure::load(key).unwrap(), Options::default(), 1000.0, 600.0, Some(500.0), None, 0.0, 3);
+        let mut p = Pet::new(
+            buddy_core::settings::figure_for(key.split(':').next().unwrap(), "original", size),
+            Options { size, ..Options::default() },
+            1000.0,
+            600.0,
+            Some(500.0),
+            None,
+            0.0,
+            3,
+        );
         p.hour = *hour;
         p.action = None;
         p.cursor = Some((300.0, 300.0));
@@ -75,7 +85,7 @@ fn main() {
                 p.update(0.016, t - since + k as f64 * 16.0);
             }
         }
-        let mut s = Screen::new(1.0, 1.0);
+        let mut s = Screen::new(size, dpr);
         s.follow(&p);
         s.render(&mut p, t);
         let (ox, oy) = ((i % 5) * cw, (i / 5) * ch);

@@ -32,7 +32,7 @@ fn szenen_wie_in_electron() {
             "dizzy" => ("dizzy1", Some("dizzy"), 50.0, (0, 0)),
             _ => panic!("unbekannte Szene {name}"),
         };
-        let s = Scene { frame, flip: parts[2] == "f", look, action, since, t, tint: None, flash: false };
+        let s = Scene { frame, flip: parts[2] == "f", look, action, since, t, tint: None, flash: false, fx: false, drops: Vec::new(), tab: false };
         let c = paint_figure(fig, &s);
         checked += 1;
         if (c.width, c.height, c.hash()) != *r {
@@ -41,5 +41,6 @@ fn szenen_wie_in_electron() {
     }
     wrong.sort();
     assert!(checked > 900, "zu wenige Szenen: {checked}");
-    assert!(wrong.is_empty(), "{} von {checked} Szenen anders, z. B. {:?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+    let other: Vec<&String> = wrong.iter().filter(|k| !k.contains(":gold") && !k.contains(":mitternacht")).collect();
+    assert!(wrong.is_empty(), "{} von {checked} Szenen anders, z. B. {:?}", wrong.len(), &other[..other.len().min(12)]);
 }
