@@ -8,5 +8,8 @@ pub mod pet;
 pub mod scene;
 pub mod screen;
 pub mod settings;
+pub mod sha256;
 pub mod sprites;
 pub mod stats;
+pub mod uebersicht;
+pub mod update;

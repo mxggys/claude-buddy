@@ -44,3 +44,21 @@ fn szenen_wie_in_electron() {
     let other: Vec<&String> = wrong.iter().filter(|k| !k.contains(":gold") && !k.contains(":mitternacht")).collect();
     assert!(wrong.is_empty(), "{} von {checked} Szenen anders, z. B. {:?}", wrong.len(), &other[..other.len().min(12)]);
 }
+
+#[test]
+fn teile_als_bild() {
+    let fig = buddy_core::sprites::Figure::load("claude:original").unwrap();
+    for (name, _, slot, _) in buddy_core::scene::ITEMS {
+        if *slot == "effekt" || matches!(*name, "BED") {
+            continue;
+        }
+        // ohne eigenes Bild (Schlauch, Grillz …): die Kachel zeigt nur den Namen
+        let Some(c) = buddy_core::scene::item_picture(&fig, name, false) else {
+            println!("ohne Bild: {name}");
+            continue;
+        };
+        assert!(c.data.chunks(4).any(|p| p[3] > 0), "{name} leer");
+        let g = buddy_core::scene::item_picture(&fig, name, true).unwrap();
+        assert_ne!(c, g, "{name}: Gold sieht gleich aus");
+    }
+}

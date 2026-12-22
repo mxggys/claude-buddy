@@ -545,3 +545,24 @@ fn specs(p: &mut Painter, flip: bool, eye_dy: i32, rim: [u8; 3]) {
         }
     }
 }
+
+/// ein einzelnes Zubehör-Teil als kleines Bild (für die Kacheln im Einstellungsfenster), auf Wunsch in Gold
+pub fn item_picture(fig: &Figure, name: &str, gold: bool) -> Option<Canvas> {
+    let art = zubehoer::mouth_rows_name(fig, name, 9.0).filter(|a| fig.props.contains_key(a)).unwrap_or_else(|| name.to_string());
+    let art = if name == "ZIPPO" { "ZIPPO_OPEN".to_string() } else { art };
+    let golden;
+    let fig = if gold {
+        let mut f = fig.clone();
+        apply_gold(&mut f, std::slice::from_ref(&art));
+        golden = f;
+        &golden
+    } else {
+        fig
+    };
+    let rows = &fig.props.get(&art)?.rows;
+    let (w, h) = (rows.iter().map(|r| r.chars().count()).max()?, rows.len());
+    let pad = 2;
+    let mut p = Painter { fig, out: Canvas::new(w + pad * 2, h + pad * 2), pad: pad as i32, flip: false };
+    p.prop(&art, 0, 0, &[]);
+    Some(p.out)
+}

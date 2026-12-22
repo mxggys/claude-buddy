@@ -17,7 +17,16 @@ fn main() {
 #[cfg(windows)]
 mod ask;
 #[cfg(windows)]
+mod einstellungen;
+#[cfg(windows)]
+#[macro_use]
+mod log;
+#[cfg(windows)]
 mod label;
+#[cfg(windows)]
+mod system;
+#[cfg(windows)]
+mod update;
 
 #[cfg(windows)]
 mod win {
@@ -25,6 +34,7 @@ mod win {
     use std::mem::size_of;
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+    use crate::{einstellungen, log, system, update};
     use buddy_core::canvas::Canvas;
     use buddy_core::pet::{self as pt, FocusEvent, Lively, Pet, Phase, classify};
     use buddy_core::scene::{Scene, paint_figure};
@@ -96,6 +106,15 @@ mod win {
     const ID_DRINK: usize = 489;
     const ID_PAUSES: usize = 490;
     const ID_TIMER_CANCEL: usize = 900;
+    const ID_SETTINGS: usize = 491;
+    const ID_STATS: usize = 492;
+    const ID_UPDATE_INSTALL: usize = 493;
+    /// Einstellungsfenster öffnen (wParam: Seite + 1, 0 = zuletzt offene)
+    const WM_SETTINGS: u32 = WM_APP + 5;
+    /// Ergebnis einer Update-Prüfung oder -Installation liegt bereit
+    const WM_UPDATE: u32 = WM_APP + 6;
+    /// Schlüssel für den Update-Schlüssel in `einstellungen.json` (mit DPAPI verschlüsselt, Base64)
+    const TOKEN_KEY: &str = "updateSchluesselRust";
     const ID_SMOKE_SELF: usize = 470;
     const ID_SMOKE_BURN: usize = 471;
     const ID_SMOKE_HIGH: usize = 472;
@@ -139,7 +158,20 @@ mod win {
         timers: Vec<(f64, String)>,
         /// Fokus-Timer: Phase, Ende, Runde
         focus: Option<(Phase, f64, u32)>,
+        /// Updates: Stand als Text, neue Datei, zuletzt geprüft (Uhrzeit, ms), läuft gerade
+        update_text: String,
+        update_asset: Option<buddy_core::update::Asset>,
+        update_checked: f64,
+        update_busy: bool,
+        report_copied: bool,
     }
+
+    /// Ergebnis aus dem Update-Faden
+    enum UpdateMsg {
+        Checked(update::Check),
+        Installed(Result<std::path::PathBuf, String>),
+    }
+    static UPDATE_RESULT: std::sync::Mutex<Option<UpdateMsg>> = std::sync::Mutex::new(None);
 
     // Tastatur-Hook: gedrückt gehaltene Tasten (Wiederholung) nur einmal zählen
     thread_local! {
@@ -263,9 +295,26 @@ mod win {
     pub fn run() {
         unsafe {
             // nur einmal starten
-            if CreateMutexW(None, true, w!("ClaudeBuddyRust.einmal")).is_ok() && GetLastError() == ERROR_ALREADY_EXISTS {
-                return;
+            log::catch_panics();
+            update::clean_up();
+            // nach einem Update wartet die neue Version, bis die alte beendet ist
+            let mut tries = if std::env::args().any(|a| a == "--nach-update") { 50 } else { 1 };
+            loop {
+                let held = CreateMutexW(None, true, w!("ClaudeBuddyRust.einmal"));
+                if held.is_ok() && GetLastError() == ERROR_ALREADY_EXISTS {
+                    if let Ok(h) = held {
+                        let _ = windows::Win32::Foundation::CloseHandle(h);
+                    }
+                    tries -= 1;
+                    if tries == 0 {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    continue;
+                }
+                break;
             }
+            log!("start {} ({})", env!("CARGO_PKG_VERSION"), system::windows_version());
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let instance = GetModuleHandleW(None).unwrap_or_default();
             let class = w!("ClaudeBuddyRust");
@@ -343,6 +392,11 @@ mod win {
                     full: false,
                     timers: Vec::new(),
                     focus: None,
+                    update_text: "Noch nicht geprüft".into(),
+                    update_asset: None,
+                    update_checked: 0.0,
+                    update_busy: false,
+                    report_copied: false,
                 })
             });
             with(|app| {
@@ -376,6 +430,15 @@ mod win {
     }
 
     /// Alltags-Einstellungen (wie in der Electron-Version)
+    /// Gold-Teile, die gerade golden sein sollen (ohne die, bei denen Gold ausgeschaltet ist)
+    fn gold_list(s: &Settings) -> Vec<String> {
+        let list = |k: &str| -> Vec<String> {
+            s.data.get(k).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
+        };
+        let off = list("goldAus");
+        list("goldTeile").into_iter().filter(|g| !off.contains(g)).collect()
+    }
+
     fn apply_day_settings(pet: &mut Pet, s: &Settings) {
         pet.day.typing_on = s.bool_or("mittippen", true);
         pet.day.app_reactions = s.bool_or("appReaktionen", true);
@@ -400,13 +463,7 @@ mod win {
         pet.smoke.high = on("effekt");
         let rate = r.get("oft").and_then(|v| v.as_str()).unwrap_or("normal");
         pet.smoke.rate = RATES.iter().find(|x| x.0 == rate).map_or(1.0, |x| x.2);
-        let gold: Vec<String> = s
-            .data
-            .get("goldTeile")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-            .unwrap_or_default();
-        pet.set_gold(gold, s.figure());
+        pet.set_gold(gold_list(s), s.figure());
         pet.care.mood_on = s.bool_or("launeAn", true);
         pet.care.mood_value = s.num("laune").unwrap_or(70.0);
     }
@@ -416,6 +473,308 @@ mod win {
     }
 
     impl App {
+        // ---------- Einstellungsfenster ----------
+
+        fn settings_view(&self) -> Option<einstellungen::View> {
+            let s = &self.settings;
+            let t = self.now();
+            let cat = catalog();
+            let entry = cat.iter().find(|c| c.id == s.figur());
+            let figure_name = entry.map_or("Claude Desktop Buddy", |c| c.name.as_str()).split(" (").next().unwrap_or("").to_string();
+            let name = if s.str_or("name", "").is_empty() { figure_name } else { s.str_or("name", "").to_string() };
+            let mood = if s.bool_or("launeAn", true) {
+                let v = s.num("laune").unwrap_or(70.0);
+                format!("{} ({} %)", stats::mood_word(v), v.round())
+            } else {
+                String::new()
+            };
+            let focus = self.focus.map(|(ph, until, round)| {
+                let left = ((until - epoch_ms()) / 1000.0).max(0.0).round() as u64;
+                format!(
+                    "{}: noch {}:{:02} · bis {} · Runde {round}",
+                    if ph == Phase::Work { "Fokus" } else { "Pause" },
+                    left / 60,
+                    left % 60,
+                    clock(until)
+                )
+            });
+            let checked = if self.update_checked > 0.0 { format!(" · zuletzt geprüft um {}", clock(self.update_checked)) } else { String::new() };
+            Some(einstellungen::View {
+                name,
+                version: env!("CARGO_PKG_VERSION"),
+                mood,
+                data: s.data.clone(),
+                figure_id: s.figur().to_string(),
+                figures: cat.iter().map(|c| (c.id.clone(), c.name.clone())).collect(),
+                colors: entry.map(|e| e.farben.clone()).unwrap_or_default(),
+                focus,
+                timers: self.timers.iter().map(|(at, l)| (l.replace(" sind um", ""), clock(*at))).collect(),
+                dnd: self.pet.dnd(t).then(|| clock(s.dnd_until())),
+                update: format!("{}{checked}", self.update_text),
+                update_ready: self.update_asset.is_some(),
+                has_token: self.token().is_some(),
+                autostart: autostart_on(),
+                overview: buddy_core::uebersicht::overview(s, &day_key()),
+                report_copied: self.report_copied,
+            })
+        }
+
+        /// Bilder für das Einstellungsfenster
+        fn picture(&self, key: &str) -> Option<Canvas> {
+            let s = &self.settings;
+            if key.starts_with("figur:aktuell") || key.starts_with("figur:gross") {
+                let fig = figure_for(s.figur(), s.farbe(), 1.0);
+                let mut fig = fig;
+                buddy_core::scene::apply_gold(&mut fig, &gold_list(s));
+                let scene = Scene { items: self.pet.items.clone(), ..Scene::plain("idle", false) };
+                let scene = if key.ends_with("aktuell") { Scene::plain("idle", false) } else { scene };
+                return Some(paint_figure(&fig, &scene));
+            }
+            if let Some(id) = key.strip_prefix("figur:") {
+                return Some(paint_figure(&figure_for(id, "original", 1.0), &Scene::plain("idle", false)));
+            }
+            if let Some(rest) = key.strip_prefix("teil:") {
+                let (name, gold) = rest.split_once(':').unwrap_or((rest, ""));
+                let fig = figure_for("claude", "original", 1.0);
+                return buddy_core::scene::item_picture(&fig, name, gold == "gold");
+            }
+            None
+        }
+
+        fn settings_action(&mut self, a: einstellungen::Action) {
+            use einstellungen::Action as A;
+            let t = self.now();
+            let cat = catalog();
+            self.report_copied = false;
+            match a {
+                A::Toggle(key) => {
+                    let id = match key {
+                        "laufen" => Some(ID_WALK),
+                        "schwerkraft" => Some(ID_GRAVITY),
+                        "mausReaktionen" => Some(ID_MOUSE),
+                        "imVollbild" => Some(ID_FULLSCREEN),
+                        "trinken" => Some(ID_DRINK),
+                        "pausen" => Some(ID_PAUSES),
+                        _ => None,
+                    };
+                    if let Some(id) = id {
+                        self.command(id, &cat);
+                    } else {
+                        let on = self.settings.bool_or(key, true);
+                        self.settings.set(key, json!(!on));
+                        apply_day_settings(&mut self.pet, &self.settings);
+                    }
+                }
+                A::Rauchen(key) => {
+                    let id = match key {
+                        "selbst" => ID_SMOKE_SELF,
+                        "abbrennen" => ID_SMOKE_BURN,
+                        _ => ID_SMOKE_HIGH,
+                    };
+                    self.command(id, &cat);
+                }
+                A::RauchenOft(k) => {
+                    if let Some(i) = RATES.iter().position(|r| r.0 == k) {
+                        self.command(ID_SMOKE_RATE + i, &cat);
+                    }
+                }
+                A::Figure(id) => {
+                    if let Some(i) = cat.iter().position(|c| c.id == id) {
+                        self.command(ID_FIGURE + i, &cat);
+                    }
+                }
+                A::Color(k) => {
+                    if let Some(i) = cat.iter().find(|e| e.id == self.settings.figur()).and_then(|e| e.farben.iter().position(|(c, _)| *c == k)) {
+                        self.command(ID_COLOR + i, &cat);
+                    }
+                }
+                A::Size(v) => self.set_size(v),
+                A::Lively(name) => {
+                    let i = ["ruhig", "normal", "lebhaft"].iter().position(|n| *n == name).unwrap_or(0);
+                    self.command(ID_LIVELY + i, &cat);
+                }
+                A::Energy(n) => self.command(ID_ENERGY + n as usize, &cat),
+                A::Slot(slot, item) => {
+                    self.settings.set(stats::slot_key(slot), item.map_or(serde_json::Value::Null, |i| json!(i)));
+                    apply_day_settings(&mut self.pet, &self.settings);
+                    einstellungen::forget_pictures();
+                }
+                A::Gold(item, on) => {
+                    let mut off: Vec<String> = self
+                        .settings
+                        .data
+                        .get("goldAus")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                        .unwrap_or_default();
+                    off.retain(|g| *g != item);
+                    if !on {
+                        off.push(item);
+                    }
+                    self.settings.set("goldAus", json!(off));
+                    apply_day_settings(&mut self.pet, &self.settings);
+                    einstellungen::forget_pictures();
+                }
+                A::Feed => self.command(ID_FEED, &cat),
+                A::Dnd => self.command(ID_DND, &cat),
+                A::Focus => self.command(ID_FOCUS, &cat),
+                A::Timer(m) => {
+                    if let Some(i) = TIMER_MINUTES.iter().position(|x| *x == m) {
+                        self.command(ID_TIMER_MIN + i, &cat);
+                    }
+                }
+                A::CancelTimer(i) => self.command(ID_TIMER_CANCEL + i, &cat),
+                A::Ring => self.pet.ring(t),
+                A::Autostart => self.command(ID_AUTOSTART, &cat),
+                A::Reset => self.command(ID_RESET, &cat),
+                A::UpdateCheck => self.update_check(),
+                A::UpdateInstall => self.update_install(),
+                A::Report => {
+                    self.report_copied = system::copy_text(&self.report());
+                    log!("fehlerbericht kopiert");
+                }
+                A::OpenLog => {
+                    if let Some(p) = log::path() {
+                        if !p.exists() {
+                            log!("log geöffnet");
+                        }
+                        system::open(&p.to_string_lossy());
+                    }
+                }
+                A::Name | A::Token | A::AskMinutes | A::AskAlarm | A::Quit => {}
+            }
+            self.kick();
+        }
+
+        // ---------- Updates und Fehlerbericht ----------
+
+        /// Update-Schlüssel aus DPAPI
+        fn token(&self) -> Option<String> {
+            let blob = buddy_core::update::base64_decode(self.settings.str_or(TOKEN_KEY, ""))?;
+            let plain = system::unprotect(&blob)?;
+            String::from_utf8(plain).ok().filter(|t| !t.is_empty())
+        }
+
+        fn set_token(&mut self, token: &str) {
+            if token.is_empty() {
+                self.settings.set(TOKEN_KEY, serde_json::Value::Null);
+                log!("update-schlüssel gelöscht");
+                return;
+            }
+            match system::protect(token.as_bytes()) {
+                Some(blob) => {
+                    self.settings.set(TOKEN_KEY, json!(buddy_core::update::base64_encode(&blob)));
+                    log!("update-schlüssel gespeichert");
+                }
+                None => {
+                    self.update_text = "Schlüssel ließ sich nicht verschlüsselt speichern.".into();
+                    log!("dpapi fehlgeschlagen");
+                }
+            }
+        }
+
+        fn update_check(&mut self) {
+            if self.update_busy {
+                return;
+            }
+            self.update_busy = true;
+            self.update_checked = epoch_ms();
+            self.update_text = "Suche nach Updates …".into();
+            let token = self.token();
+            let window = self.window.0 as usize;
+            std::thread::spawn(move || {
+                let r = update::check(token.as_deref());
+                if let Ok(mut m) = UPDATE_RESULT.lock() {
+                    *m = Some(UpdateMsg::Checked(r));
+                }
+                unsafe {
+                    let _ = PostMessageW(Some(HWND(window as *mut _)), WM_UPDATE, WPARAM(0), LPARAM(0));
+                }
+            });
+        }
+
+        fn update_install(&mut self) {
+            let (Some(asset), Some(token)) = (self.update_asset.clone(), self.token()) else { return };
+            if self.update_busy {
+                return;
+            }
+            self.update_busy = true;
+            self.update_text = "Lade die neue Version …".into();
+            let window = self.window.0 as usize;
+            std::thread::spawn(move || {
+                let r = update::install(&asset, &token);
+                if let Ok(mut m) = UPDATE_RESULT.lock() {
+                    *m = Some(UpdateMsg::Installed(r));
+                }
+                unsafe {
+                    let _ = PostMessageW(Some(HWND(window as *mut _)), WM_UPDATE, WPARAM(0), LPARAM(0));
+                }
+            });
+        }
+
+        fn update_done(&mut self, msg: UpdateMsg) {
+            self.update_busy = false;
+            match msg {
+                UpdateMsg::Checked(update::Check::Current) => {
+                    self.update_asset = None;
+                    self.update_text = "Auf dem neuesten Stand.".into();
+                }
+                UpdateMsg::Checked(update::Check::Newer(asset)) => {
+                    let when = asset.updated.get(..10).unwrap_or("").to_string();
+                    self.update_text = format!("Neue Vorschau vom {when} ist bereit.");
+                    if self.update_asset.is_none() {
+                        self.balloon("Claude Desktop Buddy", "Eine neue Version ist bereit. Rechtsklick auf die Figur → installieren.");
+                    }
+                    self.update_asset = Some(asset);
+                }
+                UpdateMsg::Checked(update::Check::Key(text)) => {
+                    self.update_asset = None;
+                    self.update_text = text.into();
+                }
+                UpdateMsg::Checked(update::Check::Failed(e)) => {
+                    self.update_text = "Update-Prüfung fehlgeschlagen.".into();
+                    log!("update-prüfung: {e}");
+                }
+                UpdateMsg::Installed(Ok(exe)) => {
+                    log!("update installiert, starte neu");
+                    self.settings.flush();
+                    if std::process::Command::new(&exe).arg("--nach-update").spawn().is_ok() {
+                        unsafe { PostQuitMessage(0) };
+                    } else {
+                        self.update_text = "Update installiert. Bitte neu starten.".into();
+                    }
+                }
+                UpdateMsg::Installed(Err(e)) => {
+                    self.update_text = format!("Update fehlgeschlagen: {e}");
+                    log!("update: {e}");
+                }
+            }
+            self.settings.flush();
+        }
+
+        /// Fehlerbericht: Version, System, wichtige Einstellungen, Ende des Logs (ohne Schlüssel, Fenstertitel, Ort)
+        fn report(&self) -> String {
+            let s = &self.settings;
+            let text = [
+                format!("Claude Desktop Buddy {} (Rust-Vorschau) · Windows {}", env!("CARGO_PKG_VERSION"), system::windows_version()),
+                format!(
+                    "Figur {} · Farbe {} · Größe {} · Energiesparen {} · lebhaft {} · Update: {}",
+                    s.figur(),
+                    s.farbe(),
+                    s.size(),
+                    s.energy(),
+                    s.str_or("lebhaft", "ruhig"),
+                    self.update_text
+                ),
+                format!("Speicher {:.0} MB · läuft seit {} min", system::memory_mb(), (self.start.elapsed().as_secs() / 60)),
+                String::new(),
+                "--- Fehler-Log (Ende) ---".into(),
+                log::tail(80),
+            ]
+            .join("\n");
+            buddy_core::update::redact(&text)
+        }
+
         fn now(&self) -> f64 {
             self.start.elapsed().as_secs_f64() * 1000.0
         }
@@ -487,14 +846,8 @@ mod win {
                 self.pet.on_gift(item, golden, t);
                 if got.is_some_and(|g| g.2) {
                     // Gold-Variante: Farben gleich umstellen
-                    let gold: Vec<String> = self
-                        .settings
-                        .data
-                        .get("goldTeile")
-                        .and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-                        .unwrap_or_default();
-                    self.pet.set_gold(gold, self.settings.figure());
+                    self.pet.set_gold(gold_list(&self.settings), self.settings.figure());
+                    einstellungen::forget_pictures();
                 }
                 self.pet.care.mood_value = self.settings.num("laune").unwrap_or(70.0);
             }
@@ -894,6 +1247,12 @@ mod win {
                 item(menu, ID_AUTOSTART, "Mit Windows starten", autostart_on());
                 item(menu, ID_RESET, "Zurück an den Platz", false);
                 sep(menu);
+                if self.update_asset.is_some() {
+                    item(menu, ID_UPDATE_INSTALL, "Neue Version installieren und neu starten", false);
+                }
+                item(menu, ID_STATS, "Tagesbilanz ansehen", false);
+                item(menu, ID_SETTINGS, "Einstellungen …", false);
+                sep(menu);
                 item(menu, ID_QUIT, "Beenden", false);
                 let mut p = POINT::default();
                 let _ = GetCursorPos(&mut p);
@@ -1099,13 +1458,19 @@ mod win {
                     self.settings.set(stats::slot_key(it.2), json!(it.0));
                     apply_day_settings(&mut self.pet, &self.settings);
                 }
+                ID_SETTINGS | ID_STATS => unsafe {
+                    let _ = PostMessageW(Some(self.window), WM_SETTINGS, WPARAM(if cmd == ID_STATS { 6 } else { 0 }), LPARAM(0));
+                },
+                ID_UPDATE_INSTALL => self.update_install(),
                 ID_QUIT => unsafe { PostQuitMessage(0) },
                 _ => {}
             }
             self.kick();
+            einstellungen::refresh();
         }
 
         fn change_figure(&mut self) {
+            einstellungen::forget_pictures();
             let fig = self.settings.figure();
             self.pet.set_figure(fig);
             apply_day_settings(&mut self.pet, &self.settings);
@@ -1114,6 +1479,32 @@ mod win {
                 let _ = Shell_NotifyIconW(NIM_MODIFY, &self.tray_data());
             }
         }
+    }
+
+    /// Einstellungsfenster öffnen; Daten und Aktionen gehen über die App
+    fn open_settings(window: HWND, page: Option<usize>) {
+        einstellungen::show(page, || einstellungen::Handlers {
+            view: Box::new(|| with(|app| app.settings_view()).flatten()),
+            act: Box::new(move |a| match a {
+                einstellungen::Action::AskMinutes => unsafe {
+                    let _ = PostMessageW(Some(window), WM_ASK, WPARAM(0), LPARAM(0));
+                },
+                einstellungen::Action::AskAlarm => unsafe {
+                    let _ = PostMessageW(Some(window), WM_ASK, WPARAM(1), LPARAM(0));
+                },
+                einstellungen::Action::Name => unsafe {
+                    let _ = PostMessageW(Some(window), WM_ASK, WPARAM(2), LPARAM(0));
+                },
+                einstellungen::Action::Token => unsafe {
+                    let _ = PostMessageW(Some(window), WM_ASK, WPARAM(3), LPARAM(0));
+                },
+                einstellungen::Action::Quit => unsafe { PostQuitMessage(0) },
+                a => {
+                    with(|app| app.settings_action(a));
+                }
+            }),
+            picture: Box::new(|key| with(|app| app.picture(key)).flatten()),
+        });
     }
 
     unsafe extern "system" fn proc_(window: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -1142,6 +1533,13 @@ mod win {
                         // Laune sinkt ohne Beachtung; Zähler und Zeiten gesammelt speichern
                         if stats::decay_mood(&mut app.settings, epoch_ms()) {
                             app.pet.care.mood_value = app.settings.num("laune").unwrap_or(70.0);
+                        }
+                        // zusammen verbrachte Zeit (Minuten, wie die Electron-Version)
+                        let run = app.settings.num("laufzeitMin").unwrap_or(0.0) + 0.5;
+                        app.settings.set_later("laufzeitMin", json!(run));
+                        // nach Updates schauen: kurz nach dem Start, dann alle 6 Stunden
+                        if !app.update_busy && epoch_ms() - app.update_checked > 6.0 * 3600.0 * 1000.0 {
+                            app.update_check();
                         }
                         app.settings.flush();
                     });
@@ -1214,6 +1612,41 @@ mod win {
                     app.kick();
                 });
             }
+            WM_SETTINGS => {
+                open_settings(window, (wparam.0 > 0).then(|| wparam.0 - 1));
+            }
+            WM_UPDATE => {
+                let msg = UPDATE_RESULT.lock().ok().and_then(|mut m| m.take());
+                if let Some(msg) = msg {
+                    with(|app| app.update_done(msg));
+                }
+                einstellungen::refresh();
+            }
+            WM_ASK if wparam.0 == 2 => {
+                let now = with(|app| app.settings.str_or("name", "").to_string()).unwrap_or_default();
+                if let Some(name) = crate::ask::ask_text("Name", "Name der Figur", "Leer lassen für den normalen Namen.", &now) {
+                    with(|app| {
+                        app.settings.set("name", json!(name.trim()));
+                        app.kick();
+                    });
+                }
+                einstellungen::refresh();
+            }
+            WM_ASK if wparam.0 == 3 => {
+                let text = crate::ask::ask_text(
+                    "Update-Schlüssel",
+                    "Update-Schlüssel (GitHub-Token)",
+                    "Wird mit Windows verschlüsselt gespeichert und nur an GitHub geschickt. Leer lassen zum Löschen.",
+                    "",
+                );
+                if let Some(token) = text {
+                    with(|app| {
+                        app.set_token(token.trim());
+                        app.update_check();
+                    });
+                }
+                einstellungen::refresh();
+            }
             WM_ASK => {
                 if wparam.0 == 1 {
                     let text = crate::ask::ask_text(
@@ -1245,7 +1678,9 @@ mod win {
             }
             WM_TRAY => {
                 let event = (lparam.0 & 0xffff) as u32;
-                if event == WM_RBUTTONUP || event == WM_LBUTTONUP {
+                if event == WM_LBUTTONUP {
+                    open_settings(window, None);
+                } else if event == WM_RBUTTONUP {
                     // das Menü läuft in einer eigenen Schleife: App dafür kurz herausnehmen
                     let app = APP.with(|a| a.borrow_mut().take());
                     if let Some(mut app) = app {
