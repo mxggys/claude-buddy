@@ -27,7 +27,8 @@ unsafe extern "system" fn proc_(window: HWND, msg: u32, wparam: WPARAM, lparam: 
             if id == IDOK_ || id == IDCANCEL_ {
                 let text = (id == IDOK_).then(|| unsafe {
                     let edit = GetDlgItem(Some(window), ID_EDIT).unwrap_or_default();
-                    let mut buf = [0u16; 64];
+                    // ganz lesen: neue GitHub-Schlüssel (github_pat_…) haben über 90 Zeichen
+                    let mut buf = vec![0u16; GetWindowTextLengthW(edit).max(0) as usize + 1];
                     let n = GetWindowTextW(edit, &mut buf);
                     String::from_utf16_lossy(&buf[..n.max(0) as usize])
                 });
