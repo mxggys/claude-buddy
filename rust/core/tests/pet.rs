@@ -243,7 +243,7 @@ fn rauchen_und_effekte() {
     p.smoke.by_itself = false;
     let mut screen = Screen::new(1.0, 1.5);
     let mut t = 2000.0;
-    let mut step = |p: &mut Pet, screen: &mut Screen, t: &mut f64, ms: f64| {
+    let step = |p: &mut Pet, screen: &mut Screen, t: &mut f64, ms: f64| {
         let end = *t + ms;
         while *t < end {
             p.update(1.0 / 30.0, *t);
