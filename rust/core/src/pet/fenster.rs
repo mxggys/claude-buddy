@@ -615,6 +615,8 @@ pub struct Trip {
     pub until: f64,
     pub next_at: f64,
     enter_to: Option<f64>,
+    /// Stammplatz daheim (drüben gilt der Platz, an dem sie steht)
+    home: Option<f64>,
     /// läuft gerade hinaus (−1 links, 1 rechts)
     pub exit_side: i32,
     /// Wunsch ans Programm: −1/1 hinüber, 0 zurück nach Hause
@@ -650,8 +652,17 @@ impl Pet {
         self.trip.exit_side = 0;
         self.trip.want_visit = None;
         self.stop_walk();
-        let target =
-            if visiting { self.area_w * if enter < 0 { 0.15 + self.chance() * 0.25 } else { 0.6 + self.chance() * 0.25 } } else { self.home_x };
+        let target = if visiting {
+            let x = self.area_w * if enter < 0 { 0.15 + self.chance() * 0.25 } else { 0.6 + self.chance() * 0.25 };
+            self.trip.home.get_or_insert(self.home_x);
+            self.home_x = x;
+            x
+        } else {
+            if let Some(h) = self.trip.home.take() {
+                self.home_x = h;
+            }
+            self.home_x
+        };
         self.x = if enter < 0 { -self.dw * 1.2 } else { self.area_w + self.dw * 0.2 };
         self.y = self.bottom_y();
         self.vx = 0.0;

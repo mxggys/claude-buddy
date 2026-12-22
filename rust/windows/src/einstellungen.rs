@@ -100,6 +100,10 @@ pub enum Action {
     Slot(&'static str, Option<String>),
     Gold(String, bool),
     Name,
+    /// zweite Figur (oder aus), ihre Farbe, ihr Name
+    SecondFigure(Option<String>),
+    Color2(String),
+    Name2,
     Feed,
     Dnd,
     Focus,
@@ -141,6 +145,8 @@ pub struct View {
     pub weather_more: String,
     /// Ball liegt draußen
     pub ball_on: bool,
+    /// Farben der zweiten Figur
+    pub colors2: Vec<(String, String)>,
 }
 
 impl View {
@@ -879,6 +885,61 @@ impl Painter<'_> {
                     y,
                 )?;
             }
+        }
+        // zweite Figur daneben
+        self.section("Zweite Figur", left, right, y)?;
+        let second = v.str("zweiteFigur").to_string();
+        let mut options: Vec<(Option<String>, String)> = vec![(None, "Aus".into())];
+        options.extend(v.figures.iter().map(|(id, name)| (Some(id.clone()), name.split(" (").next().unwrap_or(name).to_string())));
+        let chosen = options.iter().position(|(id, _)| id.as_deref().unwrap_or("") == second);
+        for (n, chunk) in options.chunks(5).enumerate() {
+            let (title, detail) = if n == 0 { ("Zweite Figur daneben", "Die beiden spielen miteinander.") } else { ("", "") };
+            let sel = chosen.and_then(|c| (c / 5 == n).then_some(c % 5));
+            self.card(
+                title,
+                detail,
+                Control::Choices(
+                    chunk.iter().map(|(_, l)| l.clone()).collect(),
+                    sel,
+                    chunk.iter().map(|(id, _)| Action::SecondFigure(id.clone())).collect(),
+                ),
+                left,
+                right,
+                y,
+            )?;
+        }
+        if !second.is_empty() {
+            let name2 = v.str("name2");
+            let detail = if name2.is_empty() { "Leer lassen für den normalen Namen.".to_string() } else { name2.to_string() };
+            self.card("Name der zweiten Figur", &detail, Control::Button("Ändern …".into(), Action::Name2, false), left, right, y)?;
+            if v.colors2.len() > 1 {
+                let farbe2 = v.str("farbe2");
+                let chosen = v.colors2.iter().position(|(k, _)| k == farbe2).or(Some(0));
+                for (n, chunk) in v.colors2.chunks(6).enumerate() {
+                    let title = if n == 0 { "Farbe der zweiten Figur" } else { "" };
+                    let sel = chosen.and_then(|c| (c / 6 == n).then_some(c % 6));
+                    self.card(
+                        title,
+                        "",
+                        Control::Choices(
+                            chunk.iter().map(|(_, l)| l.clone()).collect(),
+                            sel,
+                            chunk.iter().map(|(k, _)| Action::Color2(k.clone())).collect(),
+                        ),
+                        left,
+                        right,
+                        y,
+                    )?;
+                }
+            }
+            self.card(
+                "Zusammen spielen",
+                "Ab und zu High-Five, Fangen, Snack teilen oder ein kurzer Streit um einen Keks.",
+                Control::Switch(v.on("zusammenSpielen"), Action::Toggle("zusammenSpielen")),
+                left,
+                right,
+                y,
+            )?;
         }
         Ok(())
     }

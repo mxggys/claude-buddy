@@ -6,6 +6,7 @@
 mod alltag;
 mod begleiter;
 mod fenster;
+mod freunde;
 mod geschenk;
 mod pflege;
 mod rauchen;
@@ -15,6 +16,7 @@ mod termine;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
 pub use fenster::{Desk, Perch, Platform, Rect, Side, Trip};
+pub use freunde::{DuoKind, DuoPlan, FriendState};
 pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 pub use rauchen::SMOKES;
@@ -207,6 +209,7 @@ enum Later {
     Selfie,
     MorningWave,
     Greet,
+    WaveBack(f64, f64),
     Hop,
     Tickle(u8),
     Roll,
@@ -358,6 +361,8 @@ pub struct Pet {
     pub win: fenster::Fenster,
     /// Ausflug auf den Nachbar-Bildschirm
     pub trip: fenster::Trip,
+    /// zweite Figur, zusammen spielen
+    pub friends: freunde::Freunde,
     /// Uhr der Figur beim letzten update (ms)
     clock: f64,
     /// Teile in Gold (seltenes Geschenk)
@@ -446,6 +451,7 @@ impl Pet {
             spiel: spiel::Spiel::default(),
             win: fenster::Fenster::default(),
             trip: fenster::Trip::default(),
+            friends: freunde::Freunde::default(),
             walk_run: false,
             walk_slow: false,
             clock: 0.0,
@@ -922,6 +928,7 @@ impl Pet {
                 }
                 self.squash(1.2, 0.85, 160.0, t);
             }
+            Later::WaveBack(x, y) => self.wave_back(x, y, t),
             Later::Greet => {
                 if self.dnd(t) {
                     return;
@@ -1104,6 +1111,7 @@ impl Pet {
         }
         let target = match self.look_target {
             Some((x, y, until)) if until > t => Some((x, y)),
+            _ if self.friend_look(t).is_some() => self.friend_look(t),
             _ => {
                 let Some(c) = self.cursor else { return (0, 0) };
                 if t - self.last_cursor_move > 9000.0 && (t / 1000.0).floor() as i64 % 23 >= 2 {
@@ -1297,6 +1305,8 @@ impl Pet {
         self.update_trip(t);
         self.update_parkour(t);
         self.update_climb(dt, t);
+        self.duo_tick(t);
+        self.update_duo(t);
         self.update_walk(dt, t);
         let k = self.opt.size.max(0.6);
         if self.acting(t) && self.on_ground {
@@ -1598,6 +1608,8 @@ impl Pet {
             self.start_action("yawn", t);
         } else if self.mood_action(r, t) {
             // traurig oder überglücklich
+        } else if self.friends.two_pets && r < 0.62 && r > 0.5 && self.greet_friend(t) {
+            // winkt der anderen Figur
         } else if !self.hard_save() && self.maybe_jump_to_window(t, r) {
             // springt aufs Fenster
         } else if !self.hard_save() && self.maybe_walk(t, r) {

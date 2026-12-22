@@ -158,6 +158,24 @@ mod win {
         h: usize,
     }
 
+    /// zweite Figur daneben: eigenes Fenster, eigene Figur (lebt immer auf dem Hauptbildschirm)
+    struct Second {
+        window: HWND,
+        pet: Pet,
+        screen: Screen,
+        surface: Option<Surface>,
+        labels: Option<crate::label::Labels>,
+        click_through: bool,
+        area: RECT,
+        dpr: f64,
+        /// Figur, Farbe, Größe (neu laden, wenn sich etwas ändert)
+        sig: String,
+    }
+    /// Fenster der zweiten Figur (beim Schließen kein Programmende)
+    static SECOND_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+    /// wie oft die Figuren einander Bescheid geben
+    const FRIEND_EVERY: f64 = 250.0;
+
     struct App {
         window: HWND,
         pet: Pet,
@@ -173,6 +191,8 @@ mod win {
         perch_watch: Option<(u64, Option<pt::Rect>)>,
         /// auf Ausflug: Arbeitsbereich drüben und Seite, von der sie dort hereinkam
         visit: Option<(RECT, i32)>,
+        second: Option<Second>,
+        friend_at: f64,
         click_through: bool,
         /// über Spielen und Videos im Vollbild ausgeblendet
         hidden: bool,
@@ -437,6 +457,8 @@ mod win {
                     interval: 16,
                     perch_watch: None,
                     visit: None,
+                    second: None,
+                    friend_at: 0.0,
                     click_through: true,
                     hidden: false,
                     last_raise: 0.0,
@@ -462,6 +484,7 @@ mod win {
             with(|app| {
                 app.add_tray();
                 app.focus_restore();
+                app.sync_second();
                 app.tick();
             });
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
@@ -544,6 +567,131 @@ mod win {
         pet.care.mood_value = s.num("laune").unwrap_or(70.0);
     }
 
+    /// Bild der Figur ins durchsichtige Fenster bringen
+    fn present_layered(
+        window: HWND,
+        screen: &Screen,
+        surface: &mut Option<Surface>,
+        labels_out: &mut Option<crate::label::Labels>,
+        pet: &Pet,
+        (area, dpr): (RECT, f64),
+        t: f64,
+    ) {
+        let labels = screen.labels(pet, t);
+        let img = &screen.img;
+        let (w, h) = (img.width, img.height);
+        if w == 0 || h == 0 {
+            return;
+        }
+        unsafe {
+            let screen_dc = GetDC(None);
+            if surface.as_ref().is_none_or(|s| s.w != w || s.h != h) {
+                if let Some(s) = surface.take() {
+                    SelectObject(s.dc, s.old);
+                    let _ = DeleteObject(HGDIOBJ(s.bitmap.0));
+                    let _ = DeleteDC(s.dc);
+                }
+                let dc = CreateCompatibleDC(Some(screen_dc));
+                let info = BITMAPINFO {
+                    bmiHeader: BITMAPINFOHEADER {
+                        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                        biWidth: w as i32,
+                        biHeight: -(h as i32),
+                        biPlanes: 1,
+                        biBitCount: 32,
+                        biCompression: BI_RGB.0,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                };
+                let mut bits = std::ptr::null_mut();
+                if let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+                    let old = SelectObject(dc, HGDIOBJ(bitmap.0));
+                    *surface = Some(Surface { dc, bitmap, old, bits: bits.cast(), w, h });
+                } else {
+                    let _ = DeleteDC(dc);
+                }
+            }
+            if let Some(s) = surface.as_ref() {
+                let out = std::slice::from_raw_parts_mut(s.bits, w * h * 4);
+                for (d, c) in out.as_chunks_mut::<4>().0.iter_mut().zip(img.data.as_chunks::<4>().0) {
+                    let a = c[3] as u32;
+                    d[0] = (c[2] as u32 * a / 255) as u8;
+                    d[1] = (c[1] as u32 * a / 255) as u8;
+                    d[2] = (c[0] as u32 * a / 255) as u8;
+                    d[3] = c[3];
+                }
+                if let Some(l) = labels_out.as_mut() {
+                    for b in &labels {
+                        let _ = l.draw(s.dc, w as i32, h as i32, b);
+                    }
+                }
+                let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+                let pos = POINT { x: area.left + (screen.view.0 * dpr).round() as i32, y: area.top + (screen.view.1 * dpr).round() as i32 };
+                let size = SIZE { cx: w as i32, cy: h as i32 };
+                let _ = UpdateLayeredWindow(
+                    window,
+                    Some(screen_dc),
+                    Some(&pos),
+                    Some(&size),
+                    Some(s.dc),
+                    Some(&POINT::default()),
+                    COLORREF(0),
+                    Some(&blend),
+                    ULW_ALPHA,
+                );
+            }
+            ReleaseDC(None, screen_dc);
+        }
+    }
+
+    /// Mauszeiger in DIP relativ zu einem Arbeitsbereich
+    fn cursor_in(area: RECT, dpr: f64) -> (f64, f64) {
+        let mut p = POINT::default();
+        unsafe {
+            let _ = GetCursorPos(&mut p);
+        }
+        ((p.x - area.left) as f64 / dpr, (p.y - area.top) as f64 / dpr)
+    }
+
+    /// Fenster für die zweite Figur (gleiche Fensterklasse)
+    fn create_second_window() -> Option<HWND> {
+        unsafe {
+            let instance = GetModuleHandleW(None).ok()?;
+            CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+                w!("ClaudeBuddyRust"),
+                w!("Claude Desktop Buddy (Rust, zweite Figur)"),
+                WS_POPUP,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )
+            .ok()
+        }
+    }
+
+    /// Einstellungen der zweiten Figur: wie die erste, aber eigener Name; Fenster, Fangen, Trinken und
+    /// Pausen-Erinnerungen macht nur die erste
+    fn apply_second_settings(pet: &mut Pet, s: &Settings) {
+        apply_day_settings(pet, s);
+        pet.spiel.catch_on = false;
+        pet.spiel.pet_name = s.str_or("name2", "").to_string();
+        pet.win.sit_on_windows = false;
+        pet.win.window_jumps = false;
+        pet.win.parkour_on = false;
+        pet.when.drink_on = false;
+        pet.when.pauses = false;
+        pet.friends.two_pets = true;
+        pet.friends.second = true;
+        pet.friends.play_together = s.bool_or("zusammenSpielen", true);
+    }
+
     fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
         APP.with(|a| a.try_borrow_mut().ok().and_then(|mut b| b.as_mut().map(f)))
     }
@@ -595,6 +743,7 @@ mod win {
                 weather: self.weather_lines().0,
                 weather_more: self.weather_lines().1,
                 ball_on: self.pet.ball_on(),
+                colors2: cat.iter().find(|c| c.id == s.str_or("zweiteFigur", "")).map(|e| e.farben.clone()).unwrap_or_default(),
             })
         }
 
@@ -725,7 +874,13 @@ mod win {
                 A::Hoop => self.command(ID_HOOP, &cat),
                 A::Preview => self.pet.start_preview(t),
                 A::WeatherNow => self.weather_refresh(),
-                A::Name | A::Token | A::AskMinutes | A::AskAlarm | A::Birthday | A::Place | A::Quit => {}
+                A::SecondFigure(id) => {
+                    self.settings.set("zweiteFigur", id.map_or(serde_json::Value::Null, |i| json!(i)));
+                    self.settings.set("farbe2", json!("original"));
+                    einstellungen::forget_pictures();
+                }
+                A::Color2(k) => self.settings.set("farbe2", json!(k)),
+                A::Name | A::Name2 | A::Token | A::AskMinutes | A::AskAlarm | A::Birthday | A::Place | A::Quit => {}
             }
             self.kick();
         }
@@ -985,11 +1140,7 @@ mod win {
         }
         /// Mauszeiger in DIP relativ zum Arbeitsbereich
         fn cursor(&self) -> (f64, f64) {
-            let mut p = POINT::default();
-            unsafe {
-                let _ = GetCursorPos(&mut p);
-            }
-            ((p.x - self.area.left) as f64 / self.dpr, (p.y - self.area.top) as f64 / self.dpr)
+            cursor_in(self.area, self.dpr)
         }
 
         fn tick(&mut self) {
@@ -1001,6 +1152,7 @@ mod win {
             self.pet.update(dt, t);
             self.handle_requests(t);
             self.watch_perch_timer();
+            self.tick_second(t, dt);
             self.screen.follow(&self.pet);
             self.screen.render(&mut self.pet, t);
             if !self.hidden {
@@ -1023,7 +1175,7 @@ mod win {
                     SetWindowLongPtrW(self.window, GWL_EXSTYLE, if through { ex | bit } else { ex & !bit });
                 }
             }
-            let fps = self.pet.target_fps(t).max(1);
+            let fps = self.pet.target_fps(t).max(self.second.as_ref().map_or(1, |s| s.pet.target_fps(t))).max(1);
             let interval = (1000 / fps).max(10);
             if interval != self.interval {
                 self.interval = interval;
@@ -1149,9 +1301,168 @@ mod win {
             }
             self.pet.set_size(size);
             self.screen = self.make_screen();
+            self.sync_second();
+        }
+
+        // ---------- Zweite Figur ----------
+
+        /// zweite Figur an- oder ausschalten, Figur, Farbe, Größe und Schalter übernehmen
+        fn sync_second(&mut self) {
+            let want = self.settings.str_or("zweiteFigur", "").to_string();
+            let cat = catalog();
+            if want.is_empty() || !cat.iter().any(|c| c.id == want) {
+                if let Some(sec) = self.second.take() {
+                    SECOND_WINDOW.store(0, std::sync::atomic::Ordering::Relaxed);
+                    unsafe {
+                        if let Some(su) = sec.surface {
+                            SelectObject(su.dc, su.old);
+                            let _ = DeleteObject(HGDIOBJ(su.bitmap.0));
+                            let _ = DeleteDC(su.dc);
+                        }
+                        let _ = DestroyWindow(sec.window);
+                    }
+                }
+                self.pet.friends.two_pets = false;
+                return;
+            }
+            let farbe = self.settings.str_or("farbe2", "original").to_string();
+            let size = self.settings.size();
+            let sig = format!("{want}|{farbe}|{size}");
+            let t = self.now();
+            if self.second.is_none() {
+                let Some(window) = create_second_window() else { return };
+                SECOND_WINDOW.store(window.0 as isize, std::sync::atomic::Ordering::Relaxed);
+                let area = work_area();
+                let dpr = fenster::dpr_of(&area).unwrap_or(self.dpr);
+                let (aw, ah) = ((area.right - area.left) as f64 / dpr, (area.bottom - area.top) as f64 / dpr);
+                let mut opt = self.settings.options();
+                opt.on_battery = self.pet.opt.on_battery;
+                let home = self.settings.num("home2X");
+                let mut pet = Pet::new(figure_for(&want, &farbe, size), opt, aw, ah, home, None, t, epoch_ms() as u64 ^ 0x9e37_79b9);
+                if home.is_none() {
+                    // neben der ersten Figur
+                    pet.x = (pet.x - pet.dw - 60.0 * size.max(0.6)).max(0.0);
+                    pet.home_x = pet.x;
+                }
+                pet.hour = self.pet.hour;
+                pet.saison.date = self.pet.saison.date;
+                pet.saison.started = self.pet.saison.started;
+                pet.saison.weather = self.pet.saison.weather.clone();
+                let screen = Screen::new(size, dpr);
+                self.second = Some(Second {
+                    window,
+                    pet,
+                    screen,
+                    surface: None,
+                    labels: crate::label::Labels::new(),
+                    click_through: true,
+                    area,
+                    dpr,
+                    sig: sig.clone(),
+                });
+                unsafe {
+                    let _ = ShowWindow(window, if self.hidden { SW_HIDE } else { SW_SHOWNOACTIVATE });
+                }
+            }
+            let Some(sec) = self.second.as_mut() else { return };
+            if sec.sig != sig {
+                sec.sig = sig;
+                sec.pet.set_figure(figure_for(&want, &farbe, size));
+                sec.pet.set_size(size);
+                sec.screen = Screen::new(size, sec.dpr);
+            }
+            let on_battery = sec.pet.opt.on_battery;
+            sec.pet.opt = self.settings.options();
+            sec.pet.opt.on_battery = on_battery;
+            sec.pet.dnd_until = self.pet.dnd_until;
+            apply_second_settings(&mut sec.pet, &self.settings);
+            self.pet.friends.two_pets = true;
+            self.pet.friends.play_together = self.settings.bool_or("zusammenSpielen", true);
+        }
+
+        /// zweite Figur: bewegen, malen, Zustand mit der ersten tauschen, Wünsche erfüllen
+        fn tick_second(&mut self, t: f64, dt: f64) {
+            let Some(sec) = self.second.as_mut() else { return };
+            let (cx, cy) = cursor_in(sec.area, sec.dpr);
+            sec.pet.pointer_move(cx, cy, t, local_day());
+            sec.pet.update(dt, t);
+            // einander Bescheid geben, gemeinsames Spiel weiterreichen
+            if t - self.friend_at > FRIEND_EVERY {
+                self.friend_at = t;
+                let (mine, other) = (self.pet.friend_state(t), sec.pet.friend_state(t));
+                // auf Ausflug: die andere ist nicht da
+                if self.visit.is_none() {
+                    self.pet.on_friend(other, t);
+                    sec.pet.on_friend(mine, t);
+                }
+            }
+            if let Some(plan) = self.pet.friends.want_duo.take() {
+                sec.pet.play_duo(plan, false, t);
+            }
+            sec.pet.friends.want_duo = None;
+            if let Some((x, _)) = sec.pet.save_home.take() {
+                self.settings.set("home2X", json!(x));
+            }
+            for d in std::mem::take(&mut sec.pet.care.want_mood) {
+                stats::change_mood(&mut self.settings, d, epoch_ms());
+            }
+            let mood = self.settings.num("laune").unwrap_or(70.0);
+            sec.pet.care.mood_value = mood;
+            self.pet.care.mood_value = mood;
+            for key in std::mem::take(&mut sec.pet.care.want_stat) {
+                if stats::count_stat(&mut self.settings, key, &day_key()) {
+                    sec.pet.celebrate_badge(t);
+                }
+            }
+            let want_size = sec.pet.want_size.take();
+            if sec.pet.spiel.want_wide.take().is_some() {
+                sec.screen = if sec.pet.ball_on() {
+                    Screen::new_wide(sec.pet.opt.size, sec.dpr, sec.pet.area_w)
+                } else {
+                    Screen::new(sec.pet.opt.size, sec.dpr)
+                };
+            }
+            let menu = std::mem::take(&mut sec.pet.want_menu);
+            sec.screen.follow(&sec.pet);
+            sec.screen.render(&mut sec.pet, t);
+            if !self.hidden {
+                present_layered(sec.window, &sec.screen, &mut sec.surface, &mut sec.labels, &sec.pet, (sec.area, sec.dpr), t);
+            }
+            let through = !sec.pet.holding() && !sec.pet.over(cx, cy) && !sec.pet.over_ball(cx, cy);
+            if through != sec.click_through {
+                sec.click_through = through;
+                unsafe {
+                    let ex = GetWindowLongPtrW(sec.window, GWL_EXSTYLE);
+                    let bit = WS_EX_TRANSPARENT.0 as isize;
+                    SetWindowLongPtrW(sec.window, GWL_EXSTYLE, if through { ex | bit } else { ex & !bit });
+                }
+            }
+            if let Some(size) = want_size {
+                self.set_size(size);
+            }
+            if menu {
+                unsafe {
+                    let _ = PostMessageW(Some(self.window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
+                }
+            }
+        }
+
+        /// Figur unter dem Fenster einer Maus-Nachricht, mit dem Zeiger in ihrem Arbeitsbereich
+        fn target(&mut self, window: HWND) -> (&mut Pet, f64, f64) {
+            match self.second.as_mut() {
+                Some(sec) if sec.window == window => {
+                    let (x, y) = cursor_in(sec.area, sec.dpr);
+                    (&mut sec.pet, x, y)
+                }
+                _ => {
+                    let (x, y) = cursor_in(self.area, self.dpr);
+                    (&mut self.pet, x, y)
+                }
+            }
         }
 
         fn kick(&mut self) {
+            self.sync_second();
             unsafe {
                 SetTimer(Some(self.window), TICK, 1, None);
             }
@@ -1159,76 +1470,7 @@ mod win {
         }
 
         fn present(&mut self, t: f64) {
-            let labels = self.screen.labels(&self.pet, t);
-            let img = &self.screen.img;
-            let (w, h) = (img.width, img.height);
-            if w == 0 || h == 0 {
-                return;
-            }
-            unsafe {
-                let screen_dc = GetDC(None);
-                if self.surface.as_ref().is_none_or(|s| s.w != w || s.h != h) {
-                    if let Some(s) = self.surface.take() {
-                        SelectObject(s.dc, s.old);
-                        let _ = DeleteObject(HGDIOBJ(s.bitmap.0));
-                        let _ = DeleteDC(s.dc);
-                    }
-                    let dc = CreateCompatibleDC(Some(screen_dc));
-                    let info = BITMAPINFO {
-                        bmiHeader: BITMAPINFOHEADER {
-                            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                            biWidth: w as i32,
-                            biHeight: -(h as i32),
-                            biPlanes: 1,
-                            biBitCount: 32,
-                            biCompression: BI_RGB.0,
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    };
-                    let mut bits = std::ptr::null_mut();
-                    if let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-                        let old = SelectObject(dc, HGDIOBJ(bitmap.0));
-                        self.surface = Some(Surface { dc, bitmap, old, bits: bits.cast(), w, h });
-                    } else {
-                        let _ = DeleteDC(dc);
-                    }
-                }
-                if let Some(s) = &self.surface {
-                    let out = std::slice::from_raw_parts_mut(s.bits, w * h * 4);
-                    for (d, c) in out.as_chunks_mut::<4>().0.iter_mut().zip(img.data.as_chunks::<4>().0) {
-                        let a = c[3] as u32;
-                        d[0] = (c[2] as u32 * a / 255) as u8;
-                        d[1] = (c[1] as u32 * a / 255) as u8;
-                        d[2] = (c[0] as u32 * a / 255) as u8;
-                        d[3] = c[3];
-                    }
-                    if let Some(l) = self.labels.as_mut() {
-                        for b in &labels {
-                            let _ = l.draw(s.dc, w as i32, h as i32, b);
-                        }
-                    }
-                    let blend =
-                        BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-                    let pos = POINT {
-                        x: self.area.left + (self.screen.view.0 * self.dpr).round() as i32,
-                        y: self.area.top + (self.screen.view.1 * self.dpr).round() as i32,
-                    };
-                    let size = SIZE { cx: w as i32, cy: h as i32 };
-                    let _ = UpdateLayeredWindow(
-                        self.window,
-                        Some(screen_dc),
-                        Some(&pos),
-                        Some(&size),
-                        Some(s.dc),
-                        Some(&POINT::default()),
-                        COLORREF(0),
-                        Some(&blend),
-                        ULW_ALPHA,
-                    );
-                }
-                ReleaseDC(None, screen_dc);
-            }
+            present_layered(self.window, &self.screen, &mut self.surface, &mut self.labels, &self.pet, (self.area, self.dpr), t);
         }
 
         /// Spiel, Video oder Präsentation im Vollbild: Figur ausblenden (außer „Auch im Vollbild zeigen“)
@@ -1261,6 +1503,9 @@ mod win {
             let t = self.now();
             let day = local_day();
             self.pet.on_key(t, day);
+            if let Some(sec) = self.second.as_mut() {
+                sec.pet.on_key(t, day);
+            }
             for ev in stats::count_key(&mut self.settings, &day_key()) {
                 match ev {
                     KeyEvent::Badge(_) => self.pet.celebrate_badge(t),
@@ -1287,6 +1532,9 @@ mod win {
             self.hidden = hide;
             unsafe {
                 let _ = ShowWindow(self.window, if hide { SW_HIDE } else { SW_SHOWNOACTIVATE });
+                if let Some(sec) = &self.second {
+                    let _ = ShowWindow(sec.window, if hide { SW_HIDE } else { SW_SHOWNOACTIVATE });
+                }
             }
         }
 
@@ -1319,6 +1567,16 @@ mod win {
             self.pet.set_area(aw, ah);
             self.pet.win.desk = Some(Box::new(fenster::Windows { area: self.area, dpr: self.dpr }));
             self.screen = self.make_screen();
+            if let Some(sec) = self.second.as_mut() {
+                sec.area = work_area();
+                sec.dpr = fenster::dpr_of(&sec.area).unwrap_or(self.dpr);
+                sec.pet.set_area((sec.area.right - sec.area.left) as f64 / sec.dpr, (sec.area.bottom - sec.area.top) as f64 / sec.dpr);
+                sec.screen = if sec.pet.ball_on() {
+                    Screen::new_wide(sec.pet.opt.size, sec.dpr, sec.pet.area_w)
+                } else {
+                    Screen::new(sec.pet.opt.size, sec.dpr)
+                };
+            }
         }
 
         // ---------- Tray ----------
@@ -1841,6 +2099,9 @@ mod win {
                 einstellungen::Action::Name => unsafe {
                     let _ = PostMessageW(Some(window), WM_ASK, WPARAM(2), LPARAM(0));
                 },
+                einstellungen::Action::Name2 => unsafe {
+                    let _ = PostMessageW(Some(window), WM_ASK, WPARAM(6), LPARAM(0));
+                },
                 einstellungen::Action::Token => unsafe {
                     let _ = PostMessageW(Some(window), WM_ASK, WPARAM(3), LPARAM(0));
                 },
@@ -1881,6 +2142,12 @@ mod win {
                         app.pet.opt.on_battery = on_battery();
                         app.pet.hour = local_hour();
                         app.pet.saison.date = local_date();
+                        if let Some(sec) = app.second.as_mut() {
+                            sec.pet.opt.on_battery = app.pet.opt.on_battery;
+                            sec.pet.hour = app.pet.hour;
+                            sec.pet.saison.date = app.pet.saison.date;
+                            sec.pet.saison.weather = app.pet.saison.weather.clone();
+                        }
                         // Wetter alle 15 Minuten
                         if app.pet.saison.extras.wetter && !app.weather_busy && epoch_ms() - app.weather_at > buddy_core::wetter::EVERY_MS {
                             app.weather_refresh();
@@ -1913,8 +2180,8 @@ mod win {
             WM_LBUTTONDOWN => {
                 with(|app| {
                     let t = app.now();
-                    let (x, y) = app.cursor();
-                    if app.pet.pointer_down(x, y, t, day) {
+                    let (pet, x, y) = app.target(window);
+                    if pet.pointer_down(x, y, t, day) {
                         unsafe {
                             SetCapture(window);
                         }
@@ -1924,17 +2191,17 @@ mod win {
             }
             WM_MOUSEMOVE => {
                 with(|app| {
-                    if app.pet.holding() {
-                        let t = app.now();
-                        let (x, y) = app.cursor();
-                        app.pet.pointer_move(x, y, t, day);
+                    let t = app.now();
+                    let (pet, x, y) = app.target(window);
+                    if pet.holding() {
+                        pet.pointer_move(x, y, t, day);
                     }
                 });
             }
             WM_LBUTTONUP => {
                 with(|app| {
                     let t = app.now();
-                    app.pet.pointer_up(t);
+                    app.target(window).0.pointer_up(t);
                     unsafe {
                         let _ = ReleaseCapture();
                     }
@@ -1943,19 +2210,21 @@ mod win {
             }
             WM_CAPTURECHANGED => {
                 with(|app| {
-                    if app.pet.holding() {
-                        let t = app.now();
-                        app.pet.pointer_up(t);
+                    let t = app.now();
+                    let pet = app.target(window).0;
+                    if pet.holding() {
+                        pet.pointer_up(t);
                     }
                 });
             }
             WM_RBUTTONUP => {
                 let open = with(|app| {
-                    let (x, y) = app.cursor();
-                    app.pet.right_click(x, y)
+                    let (pet, x, y) = app.target(window);
+                    let open = pet.right_click(x, y);
+                    pet.want_menu = false;
+                    open
                 });
                 if open == Some(true) {
-                    with(|app| app.pet.want_menu = false);
                     // Menü erst nach dem Ausleihen öffnen (es hat eine eigene Nachrichtenschleife)
                     unsafe {
                         let _ = PostMessageW(Some(window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
@@ -1967,8 +2236,8 @@ mod win {
                 let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
                 with(|app| {
                     let t = app.now();
-                    let (x, y) = app.cursor();
-                    app.pet.wheel(x, y, up, ctrl, t, day);
+                    let (pet, x, y) = app.target(window);
+                    pet.wheel(x, y, up, ctrl, t, day);
                     app.kick();
                 });
             }
@@ -2001,6 +2270,16 @@ mod win {
                 let now = now.split(',').next().unwrap_or("").to_string();
                 if let Some(text) = crate::ask::ask_text("Wetter-Ort", "Stadt oder Ort", "Das Wetter kommt von Open-Meteo (ohne Konto).", &now) {
                     with(|app| app.find_place(text.trim()));
+                }
+                einstellungen::refresh();
+            }
+            WM_ASK if wparam.0 == 6 => {
+                let now = with(|app| app.settings.str_or("name2", "").to_string()).unwrap_or_default();
+                if let Some(name) = crate::ask::ask_text("Name", "Name der zweiten Figur", "Leer lassen für den normalen Namen.", &now) {
+                    with(|app| {
+                        app.settings.set("name2", json!(name.trim()));
+                        app.kick();
+                    });
                 }
                 einstellungen::refresh();
             }
@@ -2056,6 +2335,9 @@ mod win {
             WM_RIGHTBUTTON => {
                 with(|app| {
                     app.pet.set_right_button(wparam.0 == 1);
+                    if let Some(sec) = app.second.as_mut() {
+                        sec.pet.set_right_button(wparam.0 == 1);
+                    }
                     app.kick();
                 });
             }
@@ -2079,6 +2361,7 @@ mod win {
                 with(|app| app.refresh_area());
             }
             WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+            WM_DESTROY if window.0 as isize == SECOND_WINDOW.load(std::sync::atomic::Ordering::Relaxed) => {}
             WM_DESTROY => unsafe { PostQuitMessage(0) },
             _ => {
                 let created = with(|app| app.taskbar_created).unwrap_or(0);

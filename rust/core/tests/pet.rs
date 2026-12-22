@@ -799,7 +799,7 @@ fn ausflug_auf_den_nachbar_bildschirm() {
     assert!(p.x < 0.0);
     step(&mut p, &mut t, 30.0);
     assert!(p.x > 100.0 && p.x < 1280.0 * 0.5, "nicht hereingelaufen: {}", p.x);
-    assert_eq!(p.home_x, home, "drüben ist nicht zu Hause");
+    assert!(p.save_home.is_none_or(|h| h.0 == home), "drüben ist nicht zu Hause");
     // Zeit um: läuft links wieder hinaus und nach Hause
     p.trip.until = t;
     for _ in 0..300 {
@@ -815,4 +815,93 @@ fn ausflug_auf_den_nachbar_bildschirm() {
     step(&mut p, &mut t, 30.0);
     assert!((p.x - home).abs() < 1.0, "nicht heimgekommen: {} statt {home}", p.x);
     assert!(!p.trip.visiting);
+}
+
+#[test]
+fn zwei_figuren_spielen_zusammen() {
+    use buddy_core::pet::{DuoKind, DuoPlan};
+    let mut a = pet("claude:original", Lively::Ruhig);
+    let mut b = pet("claude:original", Lively::Ruhig);
+    b.x = (b.x - b.dw - 60.0).max(0.0);
+    b.home_x = b.x;
+    for (p, second) in [(&mut a, false), (&mut b, true)] {
+        p.friends.two_pets = true;
+        p.friends.second = second;
+        p.friends.play_together = true;
+        p.hour = 16.0;
+    }
+    let mut t = 1000.0;
+    // beide laufen nebeneinander her: Zustand austauschen, nach ein paar Minuten plant a ein Spiel
+    let run = |a: &mut Pet, b: &mut Pet, t: &mut f64, secs: f64| {
+        let mut plans = Vec::new();
+        for i in 0..(secs * 30.0) as usize {
+            if (*t as i64 / 1000) % 120 == 0 {
+                a.on_key(*t, 1);
+                b.on_key(*t, 1);
+            }
+            a.update(1.0 / 30.0, *t);
+            b.update(1.0 / 30.0, *t);
+            if i % 8 == 0 {
+                let (sa, sb) = (a.friend_state(*t), b.friend_state(*t));
+                a.on_friend(sb, *t);
+                b.on_friend(sa, *t);
+            }
+            if let Some(plan) = a.friends.want_duo.take() {
+                b.play_duo(plan, false, *t);
+                plans.push(plan.kind);
+            }
+            assert!(b.friends.want_duo.is_none(), "die zweite Figur plant nicht");
+            *t += 1000.0 / 30.0;
+        }
+        plans
+    };
+    let mut plans = Vec::new();
+    for _ in 0..40 {
+        plans.extend(run(&mut a, &mut b, &mut t, 60.0));
+        if plans.len() >= 2 {
+            break;
+        }
+    }
+    assert!(!plans.is_empty(), "kein gemeinsames Spiel");
+    // High-Five direkt: beide laufen zum Treffpunkt, jubeln, Herz
+    for p in [&mut a, &mut b] {
+        p.state = State::Idle;
+        p.action = None;
+        p.walk_to = None;
+    }
+    run(&mut a, &mut b, &mut t, 15.0);
+    let meet = (a.x + b.x) / 2.0 + a.dw / 2.0;
+    let plan = DuoPlan { kind: DuoKind::HighFive, id: 999, ax: a.x, bx: b.x, meet, winner_a: true };
+    for p in [&mut a, &mut b] {
+        p.state = State::Idle;
+        p.action = None;
+        p.walk_to = None;
+    }
+    a.play_duo(plan, true, t);
+    b.play_duo(plan, false, t);
+    assert!(a.walk_to.is_some() && b.walk_to.is_some(), "laufen nicht los");
+    let mut cheered = false;
+    for _ in 0..(5 * 30) {
+        a.update(1.0 / 30.0, t);
+        b.update(1.0 / 30.0, t);
+        cheered |= a.action == Some("cheer") && b.action == Some("cheer");
+        t += 1000.0 / 30.0;
+    }
+    assert!(cheered, "kein High-Five");
+    assert!((a.x - b.x).abs() < a.dw * 1.3, "nicht beieinander: {} {}", a.x, b.x);
+    // die andere winkt: zurückwinken
+    let mut s = b.friend_state(t);
+    s.action = None;
+    a.on_friend(s, t);
+    a.state = State::Idle;
+    a.action = None;
+    s.action = Some("wave");
+    a.on_friend(s, t + 100.0);
+    let mut waved = false;
+    for _ in 0..60 {
+        t += 1000.0 / 30.0;
+        a.update(1.0 / 30.0, t);
+        waved |= matches!(a.action, Some("wave") | Some("hop"));
+    }
+    assert!(waved, "winkt nicht zurück");
 }

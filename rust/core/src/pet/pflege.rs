@@ -61,7 +61,7 @@ pub struct Care {
     /// fürs Programm: Laune ändern, Statistik zählen
     pub want_mood: Vec<f64>,
     pub want_stat: Vec<&'static str>,
-    meal: Option<(&'static str, i32, f64)>,
+    pub(super) meal: Option<(&'static str, i32, f64)>,
     last_food: &'static str,
     meal_done: Vec<(f64, u8)>,
     /// rechte Maustaste gedrückt (Streicheln)
