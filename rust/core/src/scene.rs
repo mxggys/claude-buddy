@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use crate::canvas::Canvas;
 use crate::sprites::{Figure, hex};
 
+mod saison;
 mod zubehoer;
+pub use saison::{Season, sparkler_tip};
 pub use zubehoer::{AT_MOUTH, ITEMS, Items, apply_gold, ember_cell, goldify, item, mouth_rows_name, zubehoer_held};
 
 /// Was gerade zu malen ist (Zeiten in Millisekunden)
@@ -51,6 +53,8 @@ pub struct Scene<'a> {
     /// Snus unter der Lippe, Sturmfeuerzeug offen
     pub snus: bool,
     pub zippo_open: bool,
+    /// Feiertage, Saison, Uhrzeit-Outfits, Wetter-Teile, Laterne
+    pub season: Season,
 }
 
 impl Scene<'_> {
@@ -81,6 +85,7 @@ impl Scene<'_> {
             munchies: false,
             snus: false,
             zippo_open: false,
+            season: Season::default(),
         }
     }
 }
@@ -362,22 +367,13 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
             p.prop("BELL", bx + dx, by + 2 * pm, &[]);
         }
     }
+    saison::egg(&mut p, s);
     app_props(&mut p, s, frame_name, eye_dy);
     if let (Some(k), Some((hx, hy))) = (s.sweat, fig.anchor("hat")) {
         let rows = fig.up(&[".b.", "bab", "bbb", ".b."]);
         p.paint(&rows, hx + 6 * pm, hy + js_round(k * 4.0 * pm as f64) as i32, &[], None, false);
     }
-    if let Some((rgb, a)) = s.tint {
-        // nur auf schon gemalte Punkte (source-atop): Deckkraft bleibt
-        for px in p.out.data.as_chunks_mut::<4>().0 {
-            if px[3] == 0 {
-                continue;
-            }
-            for i in 0..3 {
-                px[i] = js_round(rgb[i] as f64 * a + px[i] as f64 * (1.0 - a)) as u8;
-            }
-        }
-    }
+    saison::daylight(&mut p, s);
     p.out
 }
 

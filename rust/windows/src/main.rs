@@ -113,6 +113,27 @@ mod win {
     const WM_SETTINGS: u32 = WM_APP + 5;
     /// Ergebnis einer Update-Prüfung oder -Installation liegt bereit
     const WM_UPDATE: u32 = WM_APP + 6;
+    /// Wetter oder Ortssuche fertig
+    const WM_WEATHER: u32 = WM_APP + 7;
+    /// Feiertage & Wetter: Schalter (je Eintrag in `EXTRA_BOOLS`), Geburtstag, Ort, Wetter neu, Vorschau
+    const ID_EXTRA: usize = 500;
+    const ID_BIRTHDAY: usize = 520;
+    const ID_PLACE: usize = 521;
+    const ID_WEATHER_NOW: usize = 522;
+    const ID_PREVIEW: usize = 523;
+    const EXTRA_LABELS: [(&str, &str); 11] = [
+        ("weihnachten", "Weihnachtsmütze im Dezember"),
+        ("silvester", "Partyhut an Silvester und Neujahr"),
+        ("saison", "Saison-Teile (Lichterkette, Wunderkerze, Blumenkranz …)"),
+        ("laterne", "Laterne am Abend"),
+        ("outfits", "Morgens Kaffee, abends Schlafmütze"),
+        ("ostern", "Hasenohren und Osterei an Ostern"),
+        ("halloween", "Kürbis und Fledermäuse an Halloween"),
+        ("winterschnee", "Schnee im Winter (Schneemann, Dez. bis Feb.)"),
+        ("geburtstag", "Geburtstag: Partyhut und Konfetti"),
+        ("wetter", "Wetter (Schirm, Sonnenbrille, Regen, Schnee)"),
+        ("temperatur", "Wetter-Schild neben der Figur (mit Regenrisiko)"),
+    ];
     /// Schlüssel für den Update-Schlüssel in `einstellungen.json` (mit DPAPI verschlüsselt, Base64)
     const TOKEN_KEY: &str = "updateSchluesselRust";
     const ID_SMOKE_SELF: usize = 470;
@@ -164,7 +185,18 @@ mod win {
         update_checked: f64,
         update_busy: bool,
         report_copied: bool,
+        /// Wetter: zuletzt geholt (ms), läuft gerade, Problem als Text
+        weather_at: f64,
+        weather_busy: bool,
+        weather_problem: String,
     }
+
+    /// Ergebnis aus dem Wetter-Faden
+    enum WeatherMsg {
+        Weather(Result<buddy_core::wetter::Weather, String>),
+        Place(String, Result<Option<buddy_core::kalender::Place>, String>),
+    }
+    static WEATHER_RESULT: std::sync::Mutex<Option<WeatherMsg>> = std::sync::Mutex::new(None);
 
     /// Ergebnis aus dem Update-Faden
     enum UpdateMsg {
@@ -235,6 +267,15 @@ mod win {
     fn local_hour() -> f64 {
         let t = unsafe { GetLocalTime() };
         t.wHour as f64 + t.wMinute as f64 / 60.0
+    }
+    fn local_date() -> buddy_core::kalender::Date {
+        let t = unsafe { GetLocalTime() };
+        buddy_core::kalender::Date {
+            year: t.wYear as i32,
+            month: t.wMonth as u32,
+            day: t.wDay as u32,
+            hour: t.wHour as f64 + t.wMinute as f64 / 60.0,
+        }
     }
     fn local_day() -> i64 {
         let t = unsafe { GetLocalTime() };
@@ -357,6 +398,8 @@ mod win {
             let seed = epoch_ms() as u64;
             let mut pet = Pet::new(settings.figure(), opt, aw, ah, settings.home_x(), bottom, t, seed);
             pet.hour = local_hour();
+            pet.saison.date = local_date();
+            pet.saison.started = Some(local_date());
             pet.dnd_until = settings.dnd_until() - epoch_ms();
             apply_day_settings(&mut pet, &settings);
             pet.gift.ready = stats::gift_ready(&settings, &day_key());
@@ -397,6 +440,9 @@ mod win {
                     update_checked: 0.0,
                     update_busy: false,
                     report_copied: false,
+                    weather_at: 0.0,
+                    weather_busy: false,
+                    weather_problem: String::new(),
                 })
             });
             with(|app| {
@@ -440,6 +486,7 @@ mod win {
     }
 
     fn apply_day_settings(pet: &mut Pet, s: &Settings) {
+        pet.saison.extras = buddy_core::kalender::Extras::from_settings(s);
         pet.day.typing_on = s.bool_or("mittippen", true);
         pet.day.app_reactions = s.bool_or("appReaktionen", true);
         pet.day.pc_reactions = s.bool_or("pcZeit", true);
@@ -516,6 +563,8 @@ mod win {
                 autostart: autostart_on(),
                 overview: buddy_core::uebersicht::overview(s, &day_key()),
                 report_copied: self.report_copied,
+                weather: self.weather_lines().0,
+                weather_more: self.weather_lines().1,
             })
         }
 
@@ -641,7 +690,131 @@ mod win {
                         system::open(&p.to_string_lossy());
                     }
                 }
-                A::Name | A::Token | A::AskMinutes | A::AskAlarm | A::Quit => {}
+                A::Extra(k) => self.toggle_extra(k),
+                A::Preview => self.pet.start_preview(t),
+                A::WeatherNow => self.weather_refresh(),
+                A::Name | A::Token | A::AskMinutes | A::AskAlarm | A::Birthday | A::Place | A::Quit => {}
+            }
+            self.kick();
+        }
+
+        // ---------- Feiertage & Wetter ----------
+
+        fn set_extra(&mut self, key: &str, value: serde_json::Value) {
+            let mut e = self.settings.data.get("extras").cloned().filter(|v| v.is_object()).unwrap_or_else(|| json!({}));
+            e[key] = value;
+            self.settings.set("extras", e);
+            apply_day_settings(&mut self.pet, &self.settings);
+        }
+
+        fn toggle_extra(&mut self, key: &str) {
+            let on = self.settings.data.get("extras").and_then(|e| e.get(key)).and_then(|v| v.as_bool()).unwrap_or(key != "wetter");
+            self.set_extra(key, json!(!on));
+            if key == "wetter" {
+                if on {
+                    self.pet.saison.weather = None;
+                } else {
+                    self.weather_refresh();
+                }
+            }
+        }
+
+        fn set_birthday(&mut self, text: &str) {
+            let text = text.trim();
+            let mut parts = text.split('.').map(|p| p.trim().parse::<u32>().ok());
+            match (parts.next().flatten(), parts.next().flatten()) {
+                (Some(d), Some(m)) if (1..=31).contains(&d) && (1..=12).contains(&m) => {
+                    self.set_extra("geburtstagDatum", json!(format!("{d:02}.{m:02}.")))
+                }
+                _ if text.is_empty() => self.set_extra("geburtstagDatum", json!("")),
+                _ => self.balloon("Geburtstag", "Bitte als TT.MM. eingeben, zum Beispiel 17.03."),
+            }
+        }
+
+        /// Zeile und Zusatz fürs Menü und die Einstellungen
+        fn weather_lines(&self) -> (String, String) {
+            let e = &self.pet.saison.extras;
+            let place = e.ort.as_ref().map(|o| o.name.clone());
+            let mut line = place.clone().unwrap_or_else(|| "Kein Ort eingetragen".into());
+            let mut more = String::new();
+            if let (Some(w), Some(p), true) = (&self.pet.saison.weather, &place, e.wetter) {
+                line = w.line(p);
+                more = w.more();
+            }
+            if !self.weather_problem.is_empty() {
+                line = self.weather_problem.clone();
+            }
+            (line, more)
+        }
+
+        /// aktuelles Wetter im Hintergrund holen
+        fn weather_refresh(&mut self) {
+            let Some(place) = self.pet.saison.extras.ort.clone().filter(|_| self.pet.saison.extras.wetter) else { return };
+            if self.weather_busy {
+                return;
+            }
+            self.weather_busy = true;
+            self.weather_at = epoch_ms();
+            let window = self.window.0 as usize;
+            std::thread::spawn(move || {
+                let r = update::get_text(&buddy_core::wetter::weather_url(&place))
+                    .and_then(|json| buddy_core::wetter::parse_weather(&json).ok_or_else(|| "Antwort unverständlich".to_string()));
+                if let Ok(mut m) = WEATHER_RESULT.lock() {
+                    *m = Some(WeatherMsg::Weather(r));
+                }
+                unsafe {
+                    let _ = PostMessageW(Some(HWND(window as *mut _)), WM_WEATHER, WPARAM(0), LPARAM(0));
+                }
+            });
+        }
+
+        /// Ort suchen (Open-Meteo), danach Wetter einschalten
+        fn find_place(&mut self, query: &str) {
+            if query.is_empty() {
+                return;
+            }
+            let query = query.to_string();
+            let window = self.window.0 as usize;
+            std::thread::spawn(move || {
+                let r = update::get_text(&buddy_core::wetter::place_url(&query)).map(|json| buddy_core::wetter::parse_place(&json));
+                if let Ok(mut m) = WEATHER_RESULT.lock() {
+                    *m = Some(WeatherMsg::Place(query, r));
+                }
+                unsafe {
+                    let _ = PostMessageW(Some(HWND(window as *mut _)), WM_WEATHER, WPARAM(0), LPARAM(0));
+                }
+            });
+        }
+
+        fn weather_done(&mut self, msg: WeatherMsg) {
+            match msg {
+                WeatherMsg::Weather(r) => {
+                    self.weather_busy = false;
+                    match r {
+                        Ok(w) if self.pet.saison.extras.wetter => {
+                            self.pet.saison.weather = Some(w);
+                            self.weather_problem.clear();
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            self.weather_problem = "Wetter gerade nicht erreichbar".into();
+                            log!("wetter: {e}");
+                        }
+                    }
+                }
+                WeatherMsg::Place(query, Ok(Some(place))) => {
+                    self.weather_problem.clear();
+                    self.set_extra("ort", json!({ "name": place.name, "lat": place.lat, "lon": place.lon }));
+                    self.set_extra("wetter", json!(true));
+                    log!("wetter-ort: {}", query.len());
+                    self.weather_busy = false;
+                    self.weather_refresh();
+                }
+                WeatherMsg::Place(query, Ok(None)) => self.weather_problem = format!("„{query}“ nicht gefunden"),
+                WeatherMsg::Place(_, Err(e)) => {
+                    self.weather_problem = "Wetter gerade nicht erreichbar".into();
+                    log!("wetter: {e}");
+                }
             }
             self.kick();
         }
@@ -1204,6 +1377,35 @@ mod win {
                     item(m, ID_SMOKE_HIGH, "Wirkung (rote Augen, Heißhunger)", on("effekt"));
                     sub(menu, "Rauchen", m);
                 }
+                if let Ok(m) = CreatePopupMenu() {
+                    let e = buddy_core::kalender::Extras::from_settings(s);
+                    let ex = s.data.get("extras").cloned().unwrap_or_default();
+                    let on = |k: &str| ex.get(k).and_then(|v| v.as_bool()).unwrap_or(k != "wetter");
+                    for (i, (k, label)) in EXTRA_LABELS.iter().enumerate() {
+                        if *k == "wetter" {
+                            let label = if e.geburtstag_datum.is_empty() {
+                                "Geburtstag eintragen …".to_string()
+                            } else {
+                                format!("Geburtstag ändern … ({})", e.geburtstag_datum)
+                            };
+                            item(m, ID_BIRTHDAY, &label, false);
+                            sep(m);
+                        }
+                        item(m, ID_EXTRA + i, label, on(k));
+                        if *k == "wetter" {
+                            let (line, more) = self.weather_lines();
+                            let _ = AppendMenuW(m, MF_STRING | MF_GRAYED, 1, &HSTRING::from(line.as_str()));
+                            if !more.is_empty() {
+                                let _ = AppendMenuW(m, MF_STRING | MF_GRAYED, 1, &HSTRING::from(more.as_str()));
+                                item(m, ID_WEATHER_NOW, "Wetter jetzt aktualisieren", false);
+                            }
+                            item(m, ID_PLACE, if e.ort.is_some() { "Ort ändern …" } else { "Ort eintragen …" }, false);
+                        }
+                    }
+                    sep(m);
+                    item(m, ID_PREVIEW, "Extras kurz zeigen", false);
+                    sub(menu, "Feiertage & Wetter", m);
+                }
                 sep(menu);
                 if let Ok(m) = CreatePopupMenu() {
                     for (i, c) in cat.iter().enumerate() {
@@ -1459,9 +1661,22 @@ mod win {
                     apply_day_settings(&mut self.pet, &self.settings);
                 }
                 ID_SETTINGS | ID_STATS => unsafe {
-                    let _ = PostMessageW(Some(self.window), WM_SETTINGS, WPARAM(if cmd == ID_STATS { 6 } else { 0 }), LPARAM(0));
+                    let page = if cmd == ID_STATS { einstellungen::PAGE_STATS + 1 } else { 0 };
+                    let _ = PostMessageW(Some(self.window), WM_SETTINGS, WPARAM(page), LPARAM(0));
                 },
                 ID_UPDATE_INSTALL => self.update_install(),
+                c if (ID_EXTRA..ID_EXTRA + EXTRA_LABELS.len()).contains(&c) => self.toggle_extra(EXTRA_LABELS[c - ID_EXTRA].0),
+                ID_BIRTHDAY => unsafe {
+                    let _ = PostMessageW(Some(self.window), WM_ASK, WPARAM(4), LPARAM(0));
+                },
+                ID_PLACE => unsafe {
+                    let _ = PostMessageW(Some(self.window), WM_ASK, WPARAM(5), LPARAM(0));
+                },
+                ID_WEATHER_NOW => self.weather_refresh(),
+                ID_PREVIEW => {
+                    let t = self.now();
+                    self.pet.start_preview(t);
+                }
                 ID_QUIT => unsafe { PostQuitMessage(0) },
                 _ => {}
             }
@@ -1498,6 +1713,12 @@ mod win {
                 einstellungen::Action::Token => unsafe {
                     let _ = PostMessageW(Some(window), WM_ASK, WPARAM(3), LPARAM(0));
                 },
+                einstellungen::Action::Birthday => unsafe {
+                    let _ = PostMessageW(Some(window), WM_ASK, WPARAM(4), LPARAM(0));
+                },
+                einstellungen::Action::Place => unsafe {
+                    let _ = PostMessageW(Some(window), WM_ASK, WPARAM(5), LPARAM(0));
+                },
                 einstellungen::Action::Quit => unsafe { PostQuitMessage(0) },
                 a => {
                     with(|app| app.settings_action(a));
@@ -1525,6 +1746,11 @@ mod win {
                     with(|app| {
                         app.pet.opt.on_battery = on_battery();
                         app.pet.hour = local_hour();
+                        app.pet.saison.date = local_date();
+                        // Wetter alle 15 Minuten
+                        if app.pet.saison.extras.wetter && !app.weather_busy && epoch_ms() - app.weather_at > buddy_core::wetter::EVERY_MS {
+                            app.weather_refresh();
+                        }
                         // neuer Tag: neues Geschenk
                         if !app.pet.gift.ready && app.pet.gift.reveal.is_none() && stats::gift_ready(&app.settings, &day_key()) {
                             app.pet.gift.ready = true;
@@ -1619,6 +1845,28 @@ mod win {
                 let msg = UPDATE_RESULT.lock().ok().and_then(|mut m| m.take());
                 if let Some(msg) = msg {
                     with(|app| app.update_done(msg));
+                }
+                einstellungen::refresh();
+            }
+            WM_WEATHER => {
+                let msg = WEATHER_RESULT.lock().ok().and_then(|mut m| m.take());
+                if let Some(msg) = msg {
+                    with(|app| app.weather_done(msg));
+                }
+                einstellungen::refresh();
+            }
+            WM_ASK if wparam.0 == 4 => {
+                let now = with(|app| buddy_core::kalender::Extras::from_settings(&app.settings).geburtstag_datum).unwrap_or_default();
+                if let Some(text) = crate::ask::ask_text("Geburtstag", "Geburtstag (TT.MM.)", "Zum Beispiel 17.03. Leer lassen zum Löschen.", &now) {
+                    with(|app| app.set_birthday(&text));
+                }
+                einstellungen::refresh();
+            }
+            WM_ASK if wparam.0 == 5 => {
+                let now = with(|app| buddy_core::kalender::Extras::from_settings(&app.settings).ort.map(|o| o.name)).flatten().unwrap_or_default();
+                let now = now.split(',').next().unwrap_or("").to_string();
+                if let Some(text) = crate::ask::ask_text("Wetter-Ort", "Stadt oder Ort", "Das Wetter kommt von Open-Meteo (ohne Konto).", &now) {
+                    with(|app| app.find_place(text.trim()));
                 }
                 einstellungen::refresh();
             }

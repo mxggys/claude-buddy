@@ -526,12 +526,23 @@ pub(super) fn head(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
         let x = js_round(w as f64 / 2.0 - rows[0].chars().count() as f64 / 2.0) as i32;
         p.paint(&rows, x, y, &[], pr.pal.as_ref(), true);
     }
+    let rows = fig.frames.get(frame).or_else(|| fig.frames.get("idle")).cloned().unwrap_or_default();
+    super::saison::items(p, s, &rows, off_y);
     mouth(p, s, frame, off_y);
-    // Hut: an Mitte und Unterkante ausrichten
-    if let (Some(hat), Some((hx, hy))) = (s.items.hat.filter(|i| fig.props.contains_key(*i)), fig.anchor("hat")) {
-        let (hw, hh) = p.prop_size(hat);
-        p.prop(hat, hx - hw / 2, hy - hh + 1 + off_y, &[]);
+    super::saison::glasses(p, s, off_y);
+    // Hut: an Mitte und Unterkante ausrichten (Blumenkranz ist kein Zubehör-Bild)
+    let hat = s.items.hat.filter(|i| fig.props.contains_key(*i) || *i == "WREATH");
+    if let (Some(hat), Some((hx, hy))) = (hat, fig.anchor("hat")) {
+        if hat == "WREATH" {
+            let rows = fig.up(&super::saison::WREATH);
+            let rw = rows[0].chars().count() as i32;
+            p.paint(&rows, hx - rw / 2, hy - rows.len() as i32 + 1 + off_y, &[], None, false);
+        } else {
+            let (hw, hh) = p.prop_size(hat);
+            p.prop(hat, hx - hw / 2, hy - hh + 1 + off_y, &[]);
+        }
     }
+    super::saison::after_hat(p, s, off_y, hat.is_some());
     let _ = (h, t);
 }
 

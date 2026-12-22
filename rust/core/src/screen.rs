@@ -49,6 +49,7 @@ impl Screen {
 
     pub fn render(&mut self, pet: &mut Pet, t: f64) {
         self.img.data.fill(0);
+        self.snow(pet);
         // Schatten
         self.effect_lights(pet, t);
         let (sx, sy, rx, ry, a) = pet.shadow();
@@ -77,6 +78,7 @@ impl Screen {
                 }
             }
         }
+        self.temperature(pet);
         self.gift(pet, t);
         self.focus_ring(pet, t);
         self.particles(pet, fx);
@@ -113,6 +115,70 @@ impl Screen {
                     self.img.blend(x, y, col, arc);
                 }
             }
+        }
+    }
+
+    /// Schnee: liegt am Boden, dazu der Schneemann (von unten nach oben gebaut, wie `drawSnow`)
+    fn snow(&mut self, pet: &Pet) {
+        let snow = pet.saison.snow.clone();
+        let floor = pet.bottom_y() + pet.dh;
+        if snow.depth > 0.0 {
+            let h = js_round(snow.depth * 4.0 * pet.opt.size.max(0.6)).max(1.0);
+            let (left, width) = (self.view.0, self.vw);
+            self.rect(left, floor - h, width, h, [0xf4, 0xf8, 0xff], 1.0);
+            let low = js_round(h / 3.0).max(1.0);
+            self.rect(left, floor - low, width, low, [0xd8, 0xe4, 0xf4], 1.0);
+        }
+        let (Some(man_x), Some(rows)) = (snow.man_x, pet.fig.props.get("SNOWMAN").map(|p| p.rows.clone())) else { return };
+        if snow.man <= 0.0 {
+            return;
+        }
+        let show = (rows.len() as f64 * snow.man.min(1.0)).ceil() as usize;
+        let px = pet.scale;
+        let base = floor - rows.len() as f64 * px;
+        for (r, line) in rows.iter().enumerate().skip(rows.len() - show) {
+            for (c, ch) in line.chars().enumerate() {
+                let mut buf = [0u8; 4];
+                let Some(rgb) = pet.fig.prop_palette.get(ch.encode_utf8(&mut buf) as &str).and_then(|h| hex(h)) else { continue };
+                self.rect(js_round(man_x + c as f64 * px), js_round(base + r as f64 * px), px.ceil(), px.ceil(), rgb, 1.0);
+            }
+        }
+    }
+
+    /// kleines Wetter-Schild neben der Figur: Bild, Temperatur, Regenrisiko (wie `drawTemperature`)
+    fn temperature(&mut self, pet: &Pet) {
+        let e = &pet.saison.extras;
+        let Some(w) = pet.saison.weather.as_ref().filter(|_| e.wetter && e.temperatur) else { return };
+        let text = w.sign_text();
+        let px = js_round(2.0 * (pet.opt.size + 0.25).min(1.5)).max(2.0);
+        let ip = (px - 1.0).max(1.0);
+        let icon: Vec<String> = crate::wetter::icon_rows(w.icon()).iter().map(|r| r.to_string()).collect();
+        let glyphs: Vec<&[&str]> = text.chars().filter_map(crate::wetter::digit).collect();
+        let text_w = glyphs.iter().map(|g| (g[0].len() as f64 + 1.0) * px).sum::<f64>() - px;
+        let icon_w = 7.0 * ip;
+        let pad = px * 2.0;
+        let bw = pad + icon_w + px * 2.0 + text_w + pad;
+        let bh = (7.0 * ip).max(5.0 * px) + pad * 2.0;
+        let mut x = pet.x - bw - px * 3.0;
+        if x < self.view.0 + 2.0 {
+            x = pet.x + pet.dw + px * 3.0;
+        }
+        let x = js_round(x);
+        let y = js_round(pet.y + pet.dh * 0.45 - bh / 2.0);
+        self.rect(x + px, y, bw - px * 2.0, bh, [24, 20, 26], 0.72);
+        self.rect(x, y + px, bw, bh - px * 2.0, [24, 20, 26], 0.72);
+        self.small(pet, &icon, x + pad, y + (bh - 7.0 * ip) / 2.0, ip, 1.0);
+        let mut cx = x + pad + icon_w + px * 2.0;
+        let ty = y + (bh - 5.0 * px) / 2.0;
+        for g in glyphs {
+            for (r, line) in g.iter().enumerate() {
+                for (c, bit) in line.chars().enumerate() {
+                    if bit == '1' {
+                        self.rect(js_round(cx + c as f64 * px), js_round(ty + r as f64 * px), px, px, [0xff, 0xfa, 0xf0], 1.0);
+                    }
+                }
+            }
+            cx += (g[0].len() as f64 + 1.0) * px;
         }
     }
 
@@ -592,7 +658,18 @@ impl Screen {
                         (x, y) = (nx, ny);
                     }
                 }
-                Kind::Snow => self.rect(js_round(p.x), js_round(p.y), px, px, [255, 255, 255], 1.0),
+                Kind::Snow => self.rect(js_round(p.x), js_round(p.y), px, px, [255, 255, 255], alpha),
+                Kind::Rain => self.rect(js_round(p.x), js_round(p.y), js_round(px / 2.0).max(1.0), px * 3.0, [159, 208, 255], 0.8 * alpha),
+                Kind::Ember => {
+                    let q = js_round(px * 0.8).max(2.0);
+                    self.rect(js_round(p.x), js_round(p.y), q, q, p.color, (p.life * 2.0).clamp(0.0, 1.0));
+                }
+                Kind::Bat => {
+                    let wings: [&str; 3] =
+                        if (p.life * 40.0).floor() as i64 % 2 == 1 { ["k...k", "kkkkk", ".kkk."] } else { [".....", "kkkkk", "k.k.k"] };
+                    let rows: Vec<String> = wings.iter().map(|r| r.to_string()).collect();
+                    self.small(pet, &rows, p.x, p.y + (p.life * 25.0).sin() * 3.0, px, alpha);
+                }
                 Kind::Confetti => {
                     let turn = (p.life * 30.0 + p.seed).sin();
                     let (x, y) = (js_round(p.x), js_round(p.y));

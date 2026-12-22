@@ -108,6 +108,10 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   Menü: Figur, Farbe/Sorte, Größe, wie lebhaft, Energiesparen, Schwerkraft, Laufen, Maus, Nicht stören, Autostart,
   zurück an den Platz, Beenden; Bildrate wie in Electron, Akku-Erkennung, Bildschirm- und Skalierungswechsel).
   Offen bis „fertig“: auf echtem Windows anfühlen und messen (Ziel unter 25 MB).
+- **Etappe 2 (Alltag) als Vorschau:** Mittippen, Programme, Laune, Füttern, Geschenk, Zubehör, Gold, Rauchen,
+  Begleiter, Fokus-Timer, Trinken, Pausen, Wecker, Einstellungsfenster (Direct2D), Updater (DPAPI), Fehlerbericht.
+- **Etappe 3 begonnen:** Feiertage, Saison-Teile, Uhrzeit-Outfits, Laterne, Wetter (Open-Meteo, WinHttp),
+  Wetter-Schild, Schnee und Schneemann, Feierabend (`core/kalender.rs`, `core/wetter.rs`, `core/pet/saison.rs`).
 - Nach jeder Änderung an `src/sprites.js`: `node tools/export-sprites.js` und die Rust-Tests laufen lassen.
 
 **Etappe 0 – Grundgerüst**

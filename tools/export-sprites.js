@@ -147,6 +147,23 @@ const COLORS = [['original'], ['blau'], ['gruen'], ['lila'], ['rosa'], ['gold'],
         snusUntil = 0;
         grab('zippo', () => { clear(); buddyItem = 'ZIPPO'; zippoOpenUntil = T + 1000; return T; });
         zippoOpenUntil = 0;
+        // Feiertage und Saison (über „Extras kurz zeigen“): saison:<Phase>; Uhrzeit-Outfits, Laterne, Nachttischlampe:
+        // zeit:<Stunde>:<o = Outfits, l = Laterne, b = Bett>; Schneehaube
+        // seasonOn/rainy/sunny fragen die echte Uhr (now()): für diese Bilder auf T stellen
+        const realNow = performance.now.bind(performance);
+        performance.now = () => T;
+        for (const phase of ['santa', 'lights', 'sparkler', 'party', 'spring', 'easter', 'summer', 'martin', 'halloween', 'rain', 'sun']) {
+          const i = PREVIEW_PHASES.indexOf(phase);
+          grab(`saison:${phase}`, () => { clear(); extras.laterne = true; previewExtrasUntil = T + PREVIEW_MS - i * 3000 - 1500; return T; });
+          previewExtrasUntil = 0; extras.laterne = false;
+        }
+        for (const [hour, flags] of [[7, 'o'], [19.5, 'l'], [22.5, 'ol'], [23.5, 'l'], [23.5, 'lb']]) {
+          grab(`zeit:${hour}:${flags}`, () => { clear(); extras.outfits = flags.includes('o'); extras.laterne = flags.includes('l'); if (flags.includes('b')) buddyItem = 'BED'; return T; }, hour);
+          extras.outfits = false; extras.laterne = false;
+        }
+        grab('schneehaube', () => { clear(); snow.cap = 1; return T; });
+        snow.cap = 0;
+        performance.now = realNow;
         if (CHAR.props.COOKIE && ANCHORS.idea) grab('hunger', () => { clear(); munchiesUntil = T + 1000; return T; });
         munchiesUntil = 0;
         grab('goldumriss', () => { clear(); effectItem = 'GOLDOUTLINE'; return T; });

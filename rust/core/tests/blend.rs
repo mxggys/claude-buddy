@@ -2,7 +2,7 @@
 //! Pixel für Pixel mit kleiner Toleranz (Rundung beim Mischen).
 use std::collections::HashMap;
 
-use buddy_core::pet::daylight_tint;
+use buddy_core::pet::{daylight_tint, night_amount};
 use buddy_core::scene::{Scene, paint_figure};
 use buddy_core::sprites::Figure;
 
@@ -135,6 +135,43 @@ fn mischfarben_wie_in_electron() {
                     _ => {}
                 }
             }
+            n if n.starts_with("saison:") => match &n[7..] {
+                "santa" => s.items.hat = Some("SANTA"),
+                "party" => s.items.hat = Some("PARTY"),
+                "halloween" => s.items.hat = Some("PUMPKIN"),
+                "easter" => {
+                    s.items.hat = Some("EARS");
+                    s.season.egg = true;
+                }
+                "lights" => s.season.lights = true,
+                "sparkler" => s.season.sparkler = true,
+                "summer" => s.season.sunflower = true,
+                "martin" => {
+                    s.season.lantern = true;
+                    s.season.martin = true;
+                }
+                "rain" => s.season.umbrella = true,
+                "sun" => s.season.glasses = true,
+                _ => {}
+            },
+            n if n.starts_with("zeit:") => {
+                let parts: Vec<&str> = n.split(':').collect();
+                let hour: f64 = parts[1].parse().unwrap();
+                let flags = parts[2];
+                s.tint = daylight_tint(hour);
+                s.season.night = night_amount(hour);
+                if flags.contains('o') {
+                    s.season.morning_mug = (6.0..9.5).contains(&hour);
+                    if hour >= 22.0 {
+                        s.items.hat = Some("NIGHTCAP");
+                    }
+                }
+                s.season.lantern = flags.contains('l') && s.season.night > 0.5;
+                if flags.contains('b') {
+                    s.items.buddy = Some("BED");
+                }
+            }
+            "schneehaube" => s.season.snowcap = true,
             _ => panic!("{name}"),
         }
         let c = paint_figure(gold_fig.as_ref().unwrap_or(fig), &s);

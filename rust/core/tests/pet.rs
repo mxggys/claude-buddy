@@ -434,3 +434,109 @@ fn fokus_trinken_pause_wecker() {
     }
     assert!(drank, "kein Glas Wasser");
 }
+
+#[test]
+fn feiertage_wetter_schnee() {
+    use buddy_core::kalender::{Date, Extras};
+    use buddy_core::pet::Kind;
+    let mut p = pet("claude:original", Lively::Ruhig);
+    let mut screen = Screen::new(1.0, 1.0);
+    p.hour = 12.0;
+    // Heiligabend: Weihnachtsmütze, Lichterkette
+    p.saison.date = Date { year: 2026, month: 12, day: 24, hour: 12.0 };
+    let (s, _) = p.scene(1000.0);
+    assert_eq!(s.items.hat, Some("SANTA"));
+    assert!(s.season.lights && !s.season.lantern);
+    // eigenes Zubehör geht vor
+    p.items.hat = Some("CROWN");
+    assert_eq!(p.scene(1000.0).0.items.hat, Some("CROWN"));
+    p.items.hat = None;
+    // abends Laterne und Schlafmütze
+    p.hour = 22.5;
+    p.saison.date = Date { year: 2026, month: 6, day: 10, hour: 22.5 };
+    let (s, _) = p.scene(1000.0);
+    assert_eq!(s.items.hat, Some("NIGHTCAP"));
+    assert!(s.season.lantern && !s.season.martin && s.season.night > 0.9);
+    // Ostern: Hasenohren und Ei; im Frühling sonst Blumenkranz
+    p.hour = 12.0;
+    p.saison.date = Date { year: 2026, month: 4, day: 5, hour: 12.0 };
+    let (s, _) = p.scene(1000.0);
+    assert!(s.items.hat == Some("EARS") && s.season.egg);
+    p.saison.date = Date { year: 2026, month: 5, day: 2, hour: 12.0 };
+    assert_eq!(p.scene(1000.0).0.items.hat, Some("WREATH"));
+    // ausgeschaltet: nichts
+    p.saison.extras = Extras { saison: false, weihnachten: false, ..Extras::default() };
+    p.saison.date = Date { year: 2026, month: 12, day: 24, hour: 12.0 };
+    let (s, _) = p.scene(1000.0);
+    assert!(s.items.hat.is_none() && !s.season.lights);
+    // Vorschau: nacheinander Mütze … Sonne
+    p.start_preview(2000.0);
+    assert_eq!(p.scene(2500.0).0.items.hat, Some("SANTA"));
+    assert!(p.scene(2000.0 + 11.0 * 3000.0 + 10.0).0.season.umbrella);
+    assert!(p.scene(2000.0 + 12.0 * 3000.0 + 10.0).0.season.glasses);
+    p.saison.preview_until = 0.0;
+
+    // Regen mit Wetter-Ort: Schirm, Tropfen fallen (im Sommer, sonst schneit es)
+    p.saison.date = Date { year: 2026, month: 6, day: 10, hour: 12.0 };
+    p.saison.extras.wetter = true;
+    p.saison.weather = buddy_core::wetter::parse_weather(
+        r#"{"current":{"temperature_2m":8,"weather_code":63,"is_day":1,"rain":0.6,"snowfall":0,"cloud_cover":100}}"#,
+    );
+    let mut t = 10000.0;
+    for _ in 0..120 {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+    }
+    assert!(p.scene(t).0.season.umbrella);
+    assert!(p.particles.iter().any(|q| q.kind == Kind::Rain));
+    screen.follow(&p);
+    screen.render(&mut p, t);
+
+    // Schnee im Winter: liegt, Haube, Schneemann wird gebaut und schmilzt
+    p.saison.weather = None;
+    p.saison.extras = Extras::default();
+    p.saison.date = Date { year: 2026, month: 12, day: 24, hour: 12.0 };
+    assert!(p.snow_falls(t), "24.12.2026 ist ein Schneetag");
+    for _ in 0..(200 * 10) {
+        p.update(0.1, t);
+        t += 100.0;
+    }
+    assert!(p.saison.snow.depth > 0.99 && p.scene(t).0.season.snowcap);
+    assert!(p.saison.snow.man >= 1.0, "kein Schneemann: {:?}", p.saison.snow);
+    screen.follow(&p);
+    screen.render(&mut p, t);
+    p.saison.date.day = 25;
+    for _ in 0..(1500 * 2) {
+        p.update(0.5, t);
+        t += 500.0;
+    }
+    assert_eq!(p.saison.snow.depth, 0.0);
+    assert!(p.saison.snow.man < 1.0);
+
+    // Silvester um Mitternacht: Feuerwerk, Wunderkerze vorher
+    p.saison.date = Date { year: 2026, month: 12, day: 31, hour: 23.97 };
+    p.hour = 23.97;
+    p.particles.clear();
+    for _ in 0..100 {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+    }
+    assert!(p.particles.iter().filter(|q| q.kind == Kind::Ember).count() > 10);
+    // Halloween-Abend: Fledermaus
+    p.saison.date = Date { year: 2026, month: 10, day: 31, hour: 20.0 };
+    p.hour = 20.0;
+    p.particles.clear();
+    for _ in 0..(60 * 30) {
+        p.update(1.0 / 30.0, t);
+        t += 1000.0 / 30.0;
+        if p.particles.iter().any(|q| q.kind == Kind::Bat) {
+            break;
+        }
+    }
+    assert!(p.particles.iter().any(|q| q.kind == Kind::Bat));
+    // Wetter-Schild malen
+    p.saison.extras.wetter = true;
+    p.saison.weather = buddy_core::wetter::parse_weather(r#"{"current":{"temperature_2m":-3,"weather_code":0,"is_day":0,"cloud_cover":0}}"#);
+    screen.follow(&p);
+    screen.render(&mut p, t);
+}

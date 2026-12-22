@@ -4,6 +4,7 @@
 #![allow(clippy::collapsible_if)]
 
 pub mod canvas;
+pub mod kalender;
 pub mod pet;
 pub mod scene;
 pub mod screen;
@@ -13,3 +14,4 @@ pub mod sprites;
 pub mod stats;
 pub mod uebersicht;
 pub mod update;
+pub mod wetter;

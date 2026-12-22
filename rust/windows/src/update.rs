@@ -106,6 +106,13 @@ impl Drop for Handle {
     }
 }
 
+/// Text von einer HTTPS-Adresse holen (ohne Schlüssel), z. B. das Wetter
+pub fn get_text(url: &str) -> Result<String, String> {
+    let (host, path) = buddy_core::update::split_url(url).ok_or("ungültige Adresse")?;
+    let body = fetch(host, path, "application/json", None).map_err(|e| e.text())?;
+    String::from_utf8(body).map_err(|_| "keine Textantwort".to_string())
+}
+
 /// GET über HTTPS. Der Schlüssel geht nur an die API; deren Weiterleitung zur Datei wird ohne Schlüssel verfolgt.
 fn fetch(host: &str, path: &str, accept: &str, token: Option<&str>) -> Result<Vec<u8>, Fail> {
     let failed = |what: &str| Fail::Other(format!("{what}: {}", windows::core::Error::from_thread().message()));

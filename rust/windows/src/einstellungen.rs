@@ -54,8 +54,18 @@ const MICA_BUILD: u32 = 22621;
 const TICK_TIMER: usize = 9;
 
 /// Seiten mit Zeichen in der Navigation
-pub const PAGES: [(&str, &str); 7] =
-    [("⌂", "Start"), ("☺", "Figur"), ("✦", "Zubehör"), ("☍", "Verhalten"), ("♨", "Rauchen"), ("▤", "Statistik"), ("⚙", "System & Updates")];
+pub const PAGES: [(&str, &str); 8] = [
+    ("⌂", "Start"),
+    ("☺", "Figur"),
+    ("✦", "Zubehör"),
+    ("☍", "Verhalten"),
+    ("♨", "Rauchen"),
+    ("☂", "Feiertage & Wetter"),
+    ("▤", "Statistik"),
+    ("⚙", "System & Updates"),
+];
+/// Seite „Statistik“ (für „Tagesbilanz ansehen“)
+pub const PAGE_STATS: usize = 6;
 
 /// Plätze für Zubehör: Schlüssel, Anzeige, Erklärung
 pub const SLOTS: [(&str, &str, &str); 6] = [
@@ -74,6 +84,12 @@ pub enum Action {
     Toggle(&'static str),
     Rauchen(&'static str),
     RauchenOft(&'static str),
+    /// Schalter unter `extras` (Feiertage & Wetter)
+    Extra(&'static str),
+    Birthday,
+    Place,
+    Preview,
+    WeatherNow,
     Figure(String),
     Color(String),
     Size(f64),
@@ -118,6 +134,9 @@ pub struct View {
     pub autostart: bool,
     pub overview: Overview,
     pub report_copied: bool,
+    /// Wetter: „Berlin: 12 °C, bewölkt“ (oder ein Problem), Zusatz (gefühlt, Regenrisiko, Wind)
+    pub weather: String,
+    pub weather_more: String,
 }
 
 impl View {
@@ -693,7 +712,8 @@ impl Painter<'_> {
             2 => self.items(view, left, right, &mut y),
             3 => self.behaviour(view, left, right, &mut y),
             4 => self.smoking(view, left, right, &mut y),
-            5 => self.statistics(view, left, right, &mut y),
+            5 => self.holidays(view, left, right, &mut y),
+            6 => self.statistics(view, left, right, &mut y),
             _ => self.system(view, left, right, &mut y),
         };
         unsafe { self.target.PopAxisAlignedClip() };
@@ -1009,6 +1029,46 @@ impl Painter<'_> {
             y,
         )?;
         self.card("Joint & Bong", "Danach rote Augen und Heißhunger.", Control::Switch(on("effekt"), Action::Rauchen("effekt")), left, right, y)?;
+        Ok(())
+    }
+
+    fn holidays(&mut self, v: &View, left: f32, right: f32, y: &mut f32) -> Result<()> {
+        let e = v.data.get("extras").cloned().unwrap_or_default();
+        let on = |k: &str| e.get(k).and_then(|x| x.as_bool()).unwrap_or(!matches!(k, "wetter"));
+        let text = |k: &str| e.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let ex = |p: &mut Self, title: &str, detail: &str, key: &'static str, y: &mut f32| -> Result<()> {
+            p.card(title, detail, Control::Switch(on(key), Action::Extra(key)), left, right, y)
+        };
+        ex(self, "Weihnachtsmütze im Dezember", "", "weihnachten", y)?;
+        ex(self, "Partyhut an Silvester und Neujahr", "", "silvester", y)?;
+        ex(self, "Saison-Teile", "Lichterkette, Feuerwerk, Valentinsherzen, Blumenkranz, Sonnenblume, Martinslaterne.", "saison", y)?;
+        ex(self, "Laterne am Abend", "Steht nachts neben der Figur und taucht sie in warmes Licht.", "laterne", y)?;
+        ex(self, "Morgens Kaffee, abends Schlafmütze", "Bis halb zehn mit Kaffeebecher, ab 22 Uhr mit Schlafmütze.", "outfits", y)?;
+        ex(self, "Hasenohren und Osterei an Ostern", "", "ostern", y)?;
+        ex(self, "Kürbis und Fledermäuse an Halloween", "", "halloween", y)?;
+        ex(self, "Schnee im Winter", "Dezember bis Februar, mit Schneemann.", "winterschnee", y)?;
+        ex(self, "Geburtstag feiern", "Partyhut und Konfetti.", "geburtstag", y)?;
+        let date = text("geburtstagDatum");
+        let detail = if date.is_empty() { "Tag und Monat, zum Beispiel 17.03.".to_string() } else { format!("Eingetragen: {date}") };
+        self.card("Geburtstag", &detail, Control::Button("Eintragen …".into(), Action::Birthday, false), left, right, y)?;
+        self.card(
+            "Extras kurz zeigen",
+            "Alle Feiertags-Sachen einmal ansehen.",
+            Control::Button("Zeigen".into(), Action::Preview, false),
+            left,
+            right,
+            y,
+        )?;
+        self.section("Wetter", left, right, y)?;
+        let detail = if v.weather.is_empty() { "Schirm bei Regen, Sonnenbrille bei Sonne, Schnee.".to_string() } else { v.weather.clone() };
+        self.card("Wetter anzeigen", &detail, Control::Switch(on("wetter"), Action::Extra("wetter")), left, right, y)?;
+        if !v.weather_more.is_empty() {
+            self.card("Jetzt", &v.weather_more, Control::Button("Aktualisieren".into(), Action::WeatherNow, false), left, right, y)?;
+        }
+        let place = e.get("ort").and_then(|o| o.get("name")).and_then(|n| n.as_str()).unwrap_or("").to_string();
+        let detail = if place.is_empty() { "Stadt oder Ort. Das Wetter kommt von Open-Meteo.".to_string() } else { place };
+        self.card("Ort", &detail, Control::Button("Ändern …".into(), Action::Place, false), left, right, y)?;
+        ex(self, "Wetter-Schild neben der Figur", "Mit Temperatur und Regenrisiko.", "temperatur", y)?;
         Ok(())
     }
 

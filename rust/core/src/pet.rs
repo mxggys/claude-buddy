@@ -8,6 +8,7 @@ mod begleiter;
 mod geschenk;
 mod pflege;
 mod rauchen;
+mod saison;
 mod termine;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
@@ -89,6 +90,7 @@ pub static ACTIONS: &[Action] = &[
     p("startle", &["startle"], 400.0, 900.0),
     p("dizzy", &["dizzy1", "dizzy2"], 200.0, 2400.0),
     p("cheer", &["cheer1", "cheer2"], 250.0, 2200.0),
+    a("build", &["tapL", "tapR"], 220.0, 5000.0),
 ];
 const DUCK_ACTIONS: &[&str] = &["yawn", "stretch", "preen", "look", "idea", "hop", "peck", "shake", "waddle", "mushroom", "bounce", "sneeze", "spin"];
 const CALM_ACTIONS: &[&str] = &["look", "wink", "yawn", "stretch", "coffee", "wave", "blink", "water"];
@@ -154,6 +156,10 @@ pub enum Kind {
     Crumb,
     Food,
     Peel,
+    /// Regentropfen, Funken (Wunderkerze, Feuerwerk), Fledermaus
+    Rain,
+    Ember,
+    Bat,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -338,6 +344,8 @@ pub struct Pet {
     pub smoke: rauchen::Smoke,
     /// Fokus-Timer, Trinken, Pausen, Wecker
     pub when: termine::Termine,
+    /// Feiertage, Saison, Wetter, Schnee
+    pub saison: saison::Saison,
     /// Uhr der Figur beim letzten update (ms)
     clock: f64,
     /// Teile in Gold (seltenes Geschenk)
@@ -422,6 +430,7 @@ impl Pet {
             smoke: rauchen::Smoke::default(),
             gold: Vec::new(),
             when: termine::Termine::new(),
+            saison: saison::Saison::default(),
             clock: 0.0,
         };
         pet.apply_size(pet.opt.size);
@@ -1136,7 +1145,7 @@ impl Pet {
             app,
             sweat,
             stack,
-            items: self.items.clone(),
+            items: crate::scene::Items { hat: self.active_hat(t), ..self.items.clone() },
             sleep: self.state == State::Sleep,
             beak: self.beak_until > t,
             mouth_use: self.mouth_use_ms(t),
@@ -1145,6 +1154,7 @@ impl Pet {
             munchies: self.smoke.munchies_until > t,
             snus: self.smoke.snus_until > t,
             zippo_open: self.smoke.zippo_open_until > t,
+            season: self.season_scene(t),
             ..Scene::plain(frame, flip)
         };
         (scene, frame)
@@ -1280,6 +1290,7 @@ impl Pet {
         }
         self.y = self.ground_y();
         self.update_focus_typing(dt, t);
+        self.update_season(dt, t);
         self.update_ambient(dt, t);
         self.update_fizz(dt, t);
         if self.is_typing(t) {
@@ -1553,11 +1564,16 @@ impl Pet {
                     p.vy *= 0.9;
                     p.vx *= 0.94;
                 }
-                Kind::Drop => {
+                Kind::Drop | Kind::Rain => {
                     if p.y > ground {
                         p.life = 0.0;
                     }
                 }
+                Kind::Ember => {
+                    p.vy += 90.0 * dt;
+                    p.vx *= 0.98;
+                }
+                Kind::Bat => {}
                 Kind::Tap => p.vy += 400.0 * dt,
                 Kind::Smoke => {
                     if p.exhaled {
@@ -1624,6 +1640,9 @@ impl Pet {
                     Kind::Bokeh => 0.35,
                     Kind::Bubble => 2.2,
                     Kind::Spark => 4.0,
+                    Kind::Rain => 0.3,
+                    Kind::Ember => 1.2,
+                    Kind::Bat => 0.33,
                 };
         }
         self.particles.retain(|p| p.life > 0.0);
@@ -1947,6 +1966,19 @@ fn action_ms(name: &str) -> Option<f64> {
 }
 
 /// Tönung je Tageszeit (wie `daylightTint`): Farbe und Deckkraft
+/// wie dunkel die Nacht gerade ist (0…1, wie `daylightTint().night`)
+pub fn night_amount(h: f64) -> f64 {
+    let ramp = |a: f64, b: f64| ((h - a) / (b - a)).clamp(0.0, 1.0);
+    let night = if h >= 20.5 {
+        ramp(20.5, 22.5)
+    } else if h < 6.0 {
+        1.0 - ramp(5.0, 6.0)
+    } else {
+        0.0
+    };
+    if night > 0.01 { night } else { 0.0 }
+}
+
 pub fn daylight_tint(h: f64) -> Option<([u8; 3], f64)> {
     let ramp = |a: f64, b: f64| ((h - a) / (b - a)).clamp(0.0, 1.0);
     let morning = if (5.5..9.5).contains(&h) { ramp(5.5, 7.0).min(1.0 - ramp(8.0, 9.5)) } else { 0.0 };
