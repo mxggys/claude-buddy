@@ -992,22 +992,24 @@ impl Painter<'_> {
         if v.colors.len() > 1 {
             let farbe = v.str("farbe");
             let chosen = v.colors.iter().position(|(k, _)| k == farbe).or(Some(0));
-            // viele Farben: in Reihen zu je 6
-            for (n, chunk) in v.colors.chunks(6).enumerate() {
-                let title = if n == 0 { if v.colors.len() > 7 { "Sorte" } else { "Farbe" } } else { "" };
-                let sel = chosen.and_then(|c| (c / 6 == n).then_some(c % 6));
+            // eine Reihe passt neben den Titel, mehr kommen in Reihen unter den Titel
+            if v.colors.len() <= 6 {
                 self.card(
-                    title,
+                    "Farbe",
                     "",
                     Control::Choices(
-                        chunk.iter().map(|(_, l)| l.clone()).collect(),
-                        sel,
-                        chunk.iter().map(|(k, _)| Action::Color(k.clone())).collect(),
+                        v.colors.iter().map(|(_, l)| l.clone()).collect(),
+                        chosen,
+                        v.colors.iter().map(|(k, _)| Action::Color(k.clone())).collect(),
                     ),
                     left,
                     right,
                     y,
                 )?;
+            } else {
+                let title = if v.colors.len() > 7 { "Sorte" } else { "Farbe" };
+                let options = v.colors.iter().map(|(k, l)| (l.clone(), Action::Color(k.clone()))).collect();
+                self.choice_grid(title, "", options, chosen, 6, (left, right), y)?;
             }
         }
         // zweite Figur daneben
@@ -1016,22 +1018,8 @@ impl Painter<'_> {
         let mut options: Vec<(Option<String>, String)> = vec![(None, "Aus".into())];
         options.extend(v.figures.iter().map(|(id, name)| (Some(id.clone()), name.split(" (").next().unwrap_or(name).to_string())));
         let chosen = options.iter().position(|(id, _)| id.as_deref().unwrap_or("") == second);
-        for (n, chunk) in options.chunks(5).enumerate() {
-            let (title, detail) = if n == 0 { ("Zweite Figur daneben", "Die beiden spielen miteinander.") } else { ("", "") };
-            let sel = chosen.and_then(|c| (c / 5 == n).then_some(c % 5));
-            self.card(
-                title,
-                detail,
-                Control::Choices(
-                    chunk.iter().map(|(_, l)| l.clone()).collect(),
-                    sel,
-                    chunk.iter().map(|(id, _)| Action::SecondFigure(id.clone())).collect(),
-                ),
-                left,
-                right,
-                y,
-            )?;
-        }
+        let options = options.into_iter().map(|(id, l)| (l, Action::SecondFigure(id))).collect();
+        self.choice_grid("Zweite Figur daneben", "Die beiden spielen miteinander.", options, chosen, 6, (left, right), y)?;
         if !second.is_empty() {
             let name2 = v.str("name2");
             let detail = if name2.is_empty() { "Leer lassen für den normalen Namen.".to_string() } else { name2.to_string() };
@@ -1447,11 +1435,7 @@ impl Painter<'_> {
         } else {
             "Fehlt noch. Ohne Schlüssel gibt es keine Updates."
         };
-        if warn {
-            let c = self.frame(left, right, *y, 4.0)?;
-            self.fill(c, 2.0, self.colors.warn, 0.8)?;
-            *y += 6.0;
-        }
+        let token_top = *y;
         self.card(
             "Update-Schlüssel",
             detail,
@@ -1460,6 +1444,10 @@ impl Painter<'_> {
             right,
             y,
         )?;
+        if warn {
+            // Warnstreifen links in der Karte (wie die Infoleisten in Windows)
+            self.fill(rect(left + 1.0, token_top + 10.0, left + 4.0, token_top + CARD - 10.0), 1.5, self.colors.warn, 1.0)?;
+        }
         self.section("Leistung", left, right, y)?;
         let energy =
             v.data.get("energiesparen").and_then(|e| e.as_u64().or_else(|| e.as_bool().map(|b| if b { 2 } else { 0 }))).unwrap_or(0) as usize;
@@ -1561,24 +1549,8 @@ impl Painter<'_> {
                 self.switch_shape(rect(area.right - 40.0, mid - 10.0, area.right, mid + 10.0), on)?;
             }
             Control::Choices(options, chosen, actions) => {
-                // Segment-Leiste wie `.seg`: Rand, Trennlinien, gewähltes Feld in Akzentfarbe
-                let bar = rect(area.left, mid - 16.0, area.right, mid + 16.0);
-                let [cr, cg, cb, _] = self.colors.card;
-                self.fill(bar, 4.0, [cr, cg, cb], 1.0)?;
-                let w = (bar.right - bar.left) / options.len() as f32;
-                for (i, (o, a)) in options.iter().zip(actions).enumerate() {
-                    let x = bar.left + i as f32 * w;
-                    let r = rect(x, bar.top, x + w, bar.bottom);
-                    let sel = chosen == Some(i);
-                    if sel {
-                        self.fill(r, 4.0, self.colors.accent, 1.0)?;
-                    } else if i > 0 {
-                        self.fill(rect(x, bar.top + 1.0, x + 1.0, bar.bottom - 1.0), 0.0, self.colors.line, 1.0)?;
-                    }
-                    self.hit(r, Hit::App(a), 4.0)?;
-                    self.label(o, r, 12.5, sel, if sel { self.colors.on_accent } else { self.colors.ink }, 1.0, CENTER)?;
-                }
-                self.outline(bar, 4.0, self.colors.line, 1.0, 1.0)?;
+                let n = options.len();
+                self.segments(rect(area.left, mid - 16.0, area.right, mid + 16.0), options, chosen, actions, n)?;
             }
             Control::Button(text, action, primary) => {
                 let b = rect(area.left, mid - 16.0, area.right, mid + 16.0);
@@ -1762,6 +1734,65 @@ impl Painter<'_> {
                 self.target.DrawGeometry(&path, &brush, width, &stroke);
             }
         }
+        Ok(())
+    }
+
+    /// Segment-Leiste wie `.seg`: Rand, Trennlinien, gewähltes Feld in Akzentfarbe; `slots` Felder breit
+    /// (weniger Optionen lassen rechts Platz, damit Reihen untereinander gleich breite Felder haben)
+    fn segments(&mut self, row: D2D_RECT_F, options: Vec<String>, chosen: Option<usize>, actions: Vec<Action>, slots: usize) -> Result<()> {
+        let w = (row.right - row.left) / slots.max(1) as f32;
+        let bar = rect(row.left, row.top, row.left + w * options.len() as f32, row.bottom);
+        let [cr, cg, cb, _] = self.colors.card;
+        self.fill(bar, 4.0, [cr, cg, cb], 1.0)?;
+        for (i, (o, a)) in options.iter().zip(actions).enumerate() {
+            let x = bar.left + i as f32 * w;
+            let r = rect(x, bar.top, x + w, bar.bottom);
+            let sel = chosen == Some(i);
+            if sel {
+                self.fill(r, 4.0, self.colors.accent, 1.0)?;
+            } else if i > 0 {
+                self.fill(rect(x, bar.top + 1.0, x + 1.0, bar.bottom - 1.0), 0.0, self.colors.line, 1.0)?;
+            }
+            self.hit(r, Hit::App(a), 4.0)?;
+            self.label(o, r, 12.5, sel, if sel { self.colors.on_accent } else { self.colors.ink }, 1.0, CENTER)?;
+        }
+        self.outline(bar, 4.0, self.colors.line, 1.0, 1.0)
+    }
+
+    /// Karte mit Titel oben und vielen Optionen darunter, in Reihen zu je `per_row`
+    #[allow(clippy::too_many_arguments)]
+    fn choice_grid(
+        &mut self,
+        title: &str,
+        detail: &str,
+        options: Vec<(String, Action)>,
+        chosen: Option<usize>,
+        per_row: usize,
+        (left, right): (f32, f32),
+        y: &mut f32,
+    ) -> Result<()> {
+        let rows = options.len().div_ceil(per_row.max(1));
+        let head = if detail.is_empty() { 46.0 } else { 62.0 };
+        let c = self.frame(left, right, *y, head + rows as f32 * 38.0 + 10.0)?;
+        self.label(title, rect(c.left + 20.0, c.top + 12.0, c.right - 20.0, c.top + 36.0), 14.0, false, self.colors.ink, 1.0, LEADING)?;
+        if !detail.is_empty() {
+            self.label(
+                detail,
+                rect(c.left + 20.0, c.top + 34.0, c.right - 20.0, c.top + 54.0),
+                12.0,
+                false,
+                self.colors.ink,
+                self.colors.muted,
+                LEADING,
+            )?;
+        }
+        for (n, chunk) in options.chunks(per_row.max(1)).enumerate() {
+            let top = c.top + head + n as f32 * 38.0;
+            let sel = chosen.and_then(|k| (k / per_row == n).then_some(k % per_row));
+            let (labels, actions): (Vec<String>, Vec<Action>) = chunk.iter().cloned().unzip();
+            self.segments(rect(c.left + 20.0, top, c.right - 20.0, top + 32.0), labels, sel, actions, per_row)?;
+        }
+        *y = c.bottom + GAP;
         Ok(())
     }
 
