@@ -8,3 +8,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# für die Tests: so schnell wie release, aber ohne die lange Link-Optimierung der fertigen .exe
+[profile.pruefen]
+inherits = "release"
+lto = false
+codegen-units = 16

@@ -34,7 +34,7 @@ jobs:
         with:
           workspaces: rust
       # Figuren müssen Pixel für Pixel wie in Electron aussehen
-      - run: cargo test --release -p buddy-core
+      - run: cargo test --profile pruefen -p buddy-core
       - run: cargo fmt --check
       - run: cargo clippy --release -p buddy-core --tests --examples -- -D warnings
       - run: cargo clippy --release -p buddy-windows -- -D warnings
