@@ -398,7 +398,7 @@ mod win {
             log::catch_panics();
             update::clean_up();
             // nach einem Update wartet die neue Version, bis die alte beendet ist
-            let mut tries = if std::env::args().any(|a| a == "--nach-update") { 50 } else { 1 };
+            let mut tries = if std::env::args().any(|a| a == "--nach-update" || a == "--nach-absturz") { 50 } else { 1 };
             loop {
                 let held = CreateMutexW(None, true, w!("ClaudeBuddyRust.einmal"));
                 if held.is_ok() && GetLastError() == ERROR_ALREADY_EXISTS {

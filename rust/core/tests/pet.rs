@@ -78,33 +78,45 @@ fn schlaeft_nach_pause_und_wacht_auf() {
 
 #[test]
 fn alle_figuren_eine_stunde_im_zeitraffer() {
+    // jede Figur in einem eigenen Thread (gleiche Prüfungen, nur schneller)
+    let runs: Vec<_> = keys()
+        .into_iter()
+        .filter(|k| k.ends_with(":original"))
+        .map(|key| {
+            std::thread::spawn(move || {
+                let mut actions = std::collections::HashSet::new();
+                let mut p = pet(&key, Lively::Lebhaft);
+                let mut s = Screen::new(1.0, 1.25);
+                let mut t: f64 = 0.0;
+                let mut frames = 0;
+                while t < 60.0 * 60000.0 {
+                    // Maus kreist ab und zu, damit sie wach bleibt
+                    if (t as i64 / 1000) % 40 == 0 {
+                        let a = t / 300.0;
+                        p.pointer_move(1600.0 + a.cos() * 300.0, 800.0 + a.sin() * 200.0, t, 1);
+                    }
+                    p.update(1.0 / 30.0, t);
+                    if let Some(a) = p.action {
+                        actions.insert(a);
+                    }
+                    if (t as i64) % 2000 < 34 {
+                        s.follow(&p);
+                        s.render(&mut p, t);
+                        frames += 1;
+                        assert!(s.img.data.as_chunks::<4>().0.iter().any(|c| c[3] > 0), "{key}: leeres Bild bei {t}");
+                    }
+                    assert!(p.x.is_finite() && p.y.is_finite());
+                    assert!(p.y + p.dh <= 1040.01, "{key}: unter dem Boden");
+                    t += 1000.0 / 30.0;
+                }
+                assert!(frames > 100);
+                actions
+            })
+        })
+        .collect();
     let mut actions = std::collections::HashSet::new();
-    for key in keys().into_iter().filter(|k| k.ends_with(":original")) {
-        let mut p = pet(&key, Lively::Lebhaft);
-        let mut s = Screen::new(1.0, 1.25);
-        let mut t: f64 = 0.0;
-        let mut frames = 0;
-        while t < 60.0 * 60000.0 {
-            // Maus kreist ab und zu, damit sie wach bleibt
-            if (t as i64 / 1000) % 40 == 0 {
-                let a = t / 300.0;
-                p.pointer_move(1600.0 + a.cos() * 300.0, 800.0 + a.sin() * 200.0, t, 1);
-            }
-            p.update(1.0 / 30.0, t);
-            if let Some(a) = p.action {
-                actions.insert(a);
-            }
-            if (t as i64) % 2000 < 34 {
-                s.follow(&p);
-                s.render(&mut p, t);
-                frames += 1;
-                assert!(s.img.data.as_chunks::<4>().0.iter().any(|c| c[3] > 0), "{key}: leeres Bild bei {t}");
-            }
-            assert!(p.x.is_finite() && p.y.is_finite());
-            assert!(p.y + p.dh <= 1040.01, "{key}: unter dem Boden");
-            t += 1000.0 / 30.0;
-        }
-        assert!(frames > 100);
+    for r in runs {
+        actions.extend(r.join().expect("Figur im Zeitraffer"));
     }
     assert!(actions.len() > 15, "zu wenige Aktionen: {actions:?}");
 }

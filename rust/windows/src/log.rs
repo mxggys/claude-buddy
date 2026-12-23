@@ -36,11 +36,25 @@ pub fn tail(lines: usize) -> String {
     all[all.len().saturating_sub(lines)..].join("\n")
 }
 
-/// Abstürze ins Log schreiben
+/// Abstürze ins Log schreiben und das Programm neu starten. Nicht, wenn es schon nach einem Absturz neu
+/// gestartet wurde und keine 2 Minuten lief (sonst endlos neu starten).
 pub fn catch_panics() {
+    let started = std::time::Instant::now();
+    let restarted = std::env::args().any(|a| a == "--nach-absturz");
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         line(&format!("absturz: {info}"));
+        if !restarted || started.elapsed().as_secs() >= 120 {
+            if let Ok(exe) = std::env::current_exe() {
+                // die neue Instanz wartet, bis diese beendet ist (wie nach einem Update)
+                match std::process::Command::new(exe).arg("--nach-absturz").spawn() {
+                    Ok(_) => line("neustart nach absturz"),
+                    Err(e) => line(&format!("neustart fehlgeschlagen: {e}")),
+                }
+            }
+        } else {
+            line("kein neustart: gerade erst nach einem absturz gestartet");
+        }
         before(info);
     }));
 }
