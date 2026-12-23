@@ -187,7 +187,7 @@ impl View {
         self.data
             .get(key)
             .and_then(|v| v.as_bool())
-            .unwrap_or(!matches!(key, "laufen" | "imVollbild" | "fangen" | "aufFenstern" | "fensterSpringen" | "mikrofon"))
+            .unwrap_or(!matches!(key, "laufen" | "imVollbild" | "fangen" | "aufFenstern" | "fensterSpringen" | "mikrofon" | "plaudern"))
     }
     fn str(&self, key: &str) -> &str {
         self.data.get(key).and_then(|v| v.as_str()).unwrap_or("")
@@ -1229,7 +1229,10 @@ impl Painter<'_> {
         }
         sw(self, "Fangen spielen", "Rennt deinem Mauszeiger hinterher und jubelt, wenn sie ihn erwischt.", "fangen", y)?;
         self.section("Ruhig und aufgeräumt", left, right, y)?;
-        sw(self, "Symbole statt Text", "Nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase.", "symbole", y)?;
+        sw(self, "Sprüche und Fragen", "Aus: sagt nur noch „Claude ist fertig“, „Claude wartet“ und den Fokus-Timer, ohne Emojis.", "plaudern", y)?;
+        if v.on("plaudern") {
+            sw(self, "Symbole statt Text", "Nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase.", "symbole", y)?;
+        }
         sw(self, "Bitte nicht stören – automatisch", "In Meetings und bei Vollbild ganz still.", "autoRuhe", y)?;
         sw(self, "Ans Trinken erinnern", "Hebt alle 1–2 Stunden still ein Glas Wasser.", "trinken", y)?;
         sw(

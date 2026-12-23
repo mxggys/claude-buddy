@@ -1240,7 +1240,7 @@ impl Pet {
             mouth_use: self.mouth_use_ms(t),
             grin: self.smoke.grin_until > t,
             stoned: self.smoke.stoned_until > t,
-            munchies: self.smoke.munchies_until > t,
+            munchies: self.smoke.munchies_until > t && self.day.chatty,
             snus: self.smoke.snus_until > t,
             zippo_open: self.smoke.zippo_open_until > t,
             season: self.season_scene(t),

@@ -54,6 +54,8 @@ pub struct Alltag {
     pub pc_reactions: bool,
     pub auto_rest: bool,
     pub symbols: bool,
+    /// Sprüche, Fragen und Symbole; aus: nur Claude-Meldungen und Fokus-Timer, als Text ohne Emojis
+    pub chatty: bool,
     pub label: Label,
     /// eigener Name (Namensschild beim Draufzeigen)
     pub name: String,
@@ -97,6 +99,7 @@ impl Default for Alltag {
             pc_reactions: true,
             auto_rest: true,
             symbols: true,
+            chatty: false,
             label: Label::default(),
             name: String::new(),
             name_until: 0.0,
@@ -276,6 +279,19 @@ impl Pet {
     pub fn say(&mut self, text: &str, ms: f64, force: bool, t: f64) {
         let keep = text.starts_with("Heute ");
         if !force && self.quiet_now() && !keep {
+            return;
+        }
+        if !self.day.chatty {
+            // still: nur „Claude …“ und der Fokus-Timer (die kommen mit force), ohne Emojis
+            if !force && !text.starts_with("Claude ") {
+                return;
+            }
+            let plain: String = text.chars().filter(|c| emojis(&c.to_string()).is_empty() && *c != '\u{FE0F}' && *c != '\u{200D}').collect();
+            let plain = plain.trim();
+            if plain.is_empty() {
+                return;
+            }
+            self.day.label = Label { text: plain.to_string(), symbol: false, at: t, until: t + ms };
             return;
         }
         let mut sym = None;
