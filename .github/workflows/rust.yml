@@ -70,6 +70,71 @@ jobs:
           Start-Sleep -Seconds 3
           if (Running) { Get-Content $log; throw "läuft trotz Sperre weiter" }
           Get-Content $log
+      # echte Klicks: Rechtsklick auf die Figur und Klick aufs Tray-Symbol öffnen die Einstellungen, ohne Absturz
+      - name: Klick-Test
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class W {
+            public struct RECT { public int L, T, R, B; }
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+            [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern long GetWindowLongPtr(IntPtr h, int i);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+          }
+          "@
+          [W]::SetProcessDPIAware() | Out-Null
+          $log = "$env:APPDATA/claude-buddy/rust.log"
+          function Alive { [bool](Get-Process ClaudeBuddy -ErrorAction SilentlyContinue) }
+          function Fail($why) { Get-Content $log -ErrorAction SilentlyContinue; throw $why }
+          function Settings { [W]::FindWindow("ClaudeBuddySettings", $null) }
+          function Close-Settings { $s = Settings; if ($s -ne [IntPtr]::Zero) { [W]::PostMessage($s, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep -Seconds 1 } }
+          Start-Process target/release/ClaudeBuddy.exe
+          Start-Sleep -Seconds 6
+          $h = [W]::FindWindow("ClaudeBuddyRust", $null)
+          if ($h -eq [IntPtr]::Zero) { Fail "Figurenfenster nicht gefunden" }
+          # 1. Zeiger über die Figur: das Fenster nimmt Klicks nur an, wo die Figur ist (kein WS_EX_TRANSPARENT mehr)
+          $r = New-Object W+RECT
+          [W]::GetWindowRect($h, [ref]$r) | Out-Null
+          $cx = ($r.L + $r.R) / 2; $cy = $r.B - 40
+          $points = foreach ($x in ($r.L + 4)..($r.R - 4) | Where-Object { $_ % 8 -eq 0 }) {
+            foreach ($y in ($r.T + 4)..($r.B - 4) | Where-Object { $_ % 8 -eq 0 }) { [pscustomobject]@{ x = $x; y = $y; d = [math]::Abs($x - $cx) + [math]::Abs($y - $cy) } }
+          }
+          $hit = $null
+          foreach ($p in ($points | Sort-Object d | Select-Object -First 300)) {
+            [W]::SetCursorPos($p.x, $p.y) | Out-Null
+            Start-Sleep -Milliseconds 120
+            if (([W]::GetWindowLongPtr($h, -20) -band 0x20) -eq 0) { $hit = $p; break }
+          }
+          if (-not $hit) { Fail "Zeiger findet die Figur nicht" }
+          "Figur bei $($hit.x), $($hit.y)"
+          [W]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 80
+          [W]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Seconds 3
+          if (-not (Alive)) { Fail "Absturz nach Rechtsklick auf die Figur" }
+          if ((Settings) -eq [IntPtr]::Zero) { Fail "Rechtsklick auf die Figur öffnet die Einstellungen nicht" }
+          Close-Settings
+          [W]::SetCursorPos(5, 5) | Out-Null
+          # 2. Tray-Symbol links: Einstellungen (Nachricht wie von Windows: WM_APP + 1, WM_LBUTTONUP)
+          [W]::PostMessage($h, 0x8001, [IntPtr]::Zero, [IntPtr]0x0202) | Out-Null
+          Start-Sleep -Seconds 3
+          if (-not (Alive)) { Fail "Absturz nach Klick aufs Tray-Symbol" }
+          if ((Settings) -eq [IntPtr]::Zero) { Fail "Klick aufs Tray-Symbol öffnet die Einstellungen nicht" }
+          Close-Settings
+          # 3. Tray-Symbol rechts: kurzes Menü, mit Esc schließen
+          [W]::PostMessage($h, 0x8001, [IntPtr]::Zero, [IntPtr]0x0205) | Out-Null
+          Start-Sleep -Seconds 2
+          [W]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [W]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+          Start-Sleep -Seconds 2
+          if (-not (Alive)) { Fail "Absturz beim Tray-Menü" }
+          Stop-Process -Name ClaudeBuddy -Force
+          Get-Content $log
       # Bilder vom echten Einstellungsfenster, Seite für Seite, hell und dunkel (zum Prüfen ohne Windows-PC)
       - name: Bilder vom Einstellungsfenster
         if: inputs.bilder

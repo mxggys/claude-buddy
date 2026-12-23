@@ -174,11 +174,11 @@ pub struct View {
 
 /// Neuigkeiten, einmal nach jedem Update auf der Startseite (wie `CHANGELOG`)
 pub const NEWS: &[&str] = &[
-    "Neu gebaut: braucht viel weniger Speicher und startet schneller, sieht aber genauso aus",
-    "Fenster-Parkour: klettert auf deine Fenster, springt von Fenster zu Fenster und sitzt oben drauf",
-    "Claude Code: tippt mit, solange Claude arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet",
-    "Zwei Figuren spielen zusammen: High-Five, Fangen, Snack teilen, kurzer Streit um einen Keks",
-    "Persönlichkeit, Wiedersehensfreude, Desktop aufräumen, Saison-Teile und Laterne wie bisher",
+    "Einstellungen wieder im gewohnten Design, mit Schnell-Kacheln auf der Startseite",
+    "Rechtsklick auf die Figur öffnet die Einstellungen, das Tray-Menü ist jetzt kurz",
+    "Sprüche aus: nur noch „Claude ist fertig“, „Claude wartet“ und der Fokus-Timer",
+    "Wochenrückblick unter Statistik",
+    "Flüssig mit 60 Bildern pro Sekunde; nach einem Absturz startet der Buddy von selbst neu",
 ];
 
 impl View {

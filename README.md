@@ -8,6 +8,35 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 2.0.7
+- Tray-Menü kurz: Einstellungen, Nicht stören, Update installieren (falls da), Beenden. Alles andere steht in den Einstellungen.
+- Updates kommen nur noch aus den Rust-Releases (kein Ausweichen mehr auf das alte Vorab-Release).
+
+## Version 2.0.6
+- Nach einem Absturz startet der Buddy von selbst neu. Nicht, wenn er nach einem Absturz keine 2 Minuten lief (keine Endlosschleife); der Absturz steht im Log.
+- Einstellungen: Farben bzw. Sorten und die zweite Figur stehen jeweils in einer Karte, die Optionen in Reihen unter dem Titel.
+- Fehlt der Update-Schlüssel, hat seine Karte einen schmalen Warnstreifen links statt einer roten Linie zwischen den Karten.
+
+## Version 2.0.5
+- Sprüche und Fragen (Verhalten, aus): ohne sie zeigt die Figur nur noch „Claude ist fertig“, „Claude wartet auf dich“ und den Fokus-Timer, als Text ohne Emojis. Keine Gute-Nacht-, Pausen- oder Feierabend-Sprüche, keine Tagesbilanz in der Blase, keine Emoji-Blasen, keine Heißhunger-Blase, kein automatischer Wochenrückblick.
+
+## Version 2.0.4
+- Absturz beim Öffnen der Einstellungen (Rechtsklick, Klick aufs Tray-Symbol) behoben.
+
+## Version 2.0.3
+- Einstellungsfenster wieder im Design der Electron-Fassung: schwarz-weiß, Karten mit Rand, Schalter im Windows-11-Stil, Strich-Symbole in der Navigation.
+- Startseite: Schnell-Kacheln (Füttern, Ball, Nicht stören), Fokus-Timer, „Heute am PC“, Abschnitt „Spielen“.
+- Rechtsklick auf die Figur und Klick aufs Tray-Symbol öffnen die Einstellungen.
+- Wochenrückblick (Statistik): Tasten, Zeit, Füttern, Streicheln, Ballkontakte und bester Tag der letzten 7 Tage.
+
+## Version 2.0.2
+- Das Eingabefeld für den Update-Schlüssel schnitt lange Schlüssel ab; jetzt wird der ganze Schlüssel gespeichert.
+- Fest 60 Bilder pro Sekunde, solange Energiesparen aus ist.
+
+## Version 2.0.1
+- Updates mit dem richtigen Repository-Namen; fehlt der eigene Schlüssel, wird der aus der Electron-Fassung genommen.
+- Figuren-Daten liegen jetzt lesbar in `rust/sprites/quelle/`.
+
 ## Version 2.0.0
 - Neu gebaut in Rust: gleiches Aussehen, gleiche Funktionen, ein Bruchteil des Speichers. Eine einzelne .exe ist App und Installer.
 - Umstieg als normales Update: Einstellungen, Sammlung, Statistik und Update-Schlüssel werden übernommen, die Electron-Fassung wird entfernt.
