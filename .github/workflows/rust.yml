@@ -147,7 +147,8 @@ jobs:
             [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
           }
           "@
-          function MB { $p = Get-Process ClaudeBuddy -ErrorAction Stop; $c = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess = $($p.Id)"; [math]::Round($c.WorkingSetPrivate / 1MB, 1) }
+          # privater Arbeitssatz (Task-Manager) und private Bytes (alles Reservierte; sinkt nicht, wenn der Buddy aufräumt)
+          function MB { $p = Get-Process ClaudeBuddy -ErrorAction Stop; $c = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess = $($p.Id)"; [pscustomobject]@{ ws = [math]::Round($c.WorkingSetPrivate / 1MB, 1); priv = [math]::Round($p.PrivateMemorySize64 / 1MB, 1) } }
           Start-Process target/release/ClaudeBuddy.exe
           Start-Sleep -Seconds 20
           $idle = MB
@@ -159,9 +160,9 @@ jobs:
           [M]::PostMessage($s, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
           Start-Sleep -Seconds 12
           $after = MB
-          "Leerlauf: $idle MB · Einstellungen offen: $open MB · danach: $after MB"
+          foreach ($m in @(@("Leerlauf", $idle), @("Einstellungen offen", $open), @("danach", $after))) { "$($m[0]): Arbeitssatz $($m[1].ws) MB, private Bytes $($m[1].priv) MB" }
           Stop-Process -Name ClaudeBuddy -Force
-          if ($idle -gt 40 -or $after -gt 40) { throw "mehr als 40 MB Arbeitsspeicher" }
+          if ($idle.priv -gt 40 -or $after.priv -gt 40) { throw "mehr als 40 MB private Bytes" }
       # Bilder vom echten Einstellungsfenster, Seite für Seite, hell und dunkel (zum Prüfen ohne Windows-PC)
       - name: Bilder vom Einstellungsfenster
         if: inputs.bilder
