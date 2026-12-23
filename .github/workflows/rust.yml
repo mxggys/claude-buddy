@@ -1,5 +1,4 @@
 # Baut Claude Desktop Buddy (rust/) auf Windows, prüft alles und veröffentlicht:
-# - die Vorschau-.exe im Vorab-Release „rust-vorschau“ (jeder Build),
 # - ein neues Release v<Version> (Version aus rust/windows/Cargo.toml), sobald ein Push die Version erhöht
 #   (gibt es v<Version> schon, passiert nichts). Von Hand: Actions → Rust → Run workflow, „veroeffentlichen“.
 #   Die .exe darin ist App und Installer zugleich; latest.yml lässt auch die alte Electron-Fassung darauf umsteigen.
@@ -13,6 +12,10 @@ on:
     inputs:
       veroeffentlichen:
         description: 'Neues Release v<Version> veröffentlichen (kommt als Update)'
+        type: boolean
+        default: false
+      bilder:
+        description: 'Bilder aller Einstellungsseiten in den Branch einstellungen-bilder legen'
         type: boolean
         default: false
 
@@ -39,15 +42,34 @@ jobs:
       - run: cargo clippy --release -p buddy-core --tests --examples -- -D warnings
       - run: cargo clippy --release -p buddy-windows -- -D warnings
       - run: cargo build --release -p buddy-windows
-      - name: Vorschau veröffentlichen
+      # Bilder vom echten Einstellungsfenster, Seite für Seite (zum Prüfen des Designs ohne Windows-PC)
+      - name: Bilder vom Einstellungsfenster
+        if: inputs.bilder
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          New-Item -ItemType Directory -Force bilder | Out-Null
+          for ($i = 0; $i -lt 8; $i++) {
+            $p = Start-Process target/release/ClaudeBuddy.exe -ArgumentList "--einstellungen=$i" -PassThru
+            Start-Sleep -Seconds 6
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("bilder/seite-$i.png")
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep -Seconds 1
+          }
+          Copy-Item "$env:APPDATA/claude-buddy/rust.log" bilder/rust.log -ErrorAction SilentlyContinue
+      - name: Bilder hochladen
+        if: inputs.bilder
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp target/release/ClaudeBuddy.exe ClaudeBuddy-Rust-Vorschau.exe
-          gh release view rust-vorschau >/dev/null 2>&1 || gh release create rust-vorschau --prerelease --title "Rust-Vorschau" --notes "Vorschau der nativen Rust-Fassung. Nicht installieren, einfach starten. Rechtsklick auf die Figur oder das Tray-Symbol öffnet das Menü (dort auch Beenden)."
-          # derselbe Build als Installer zum Ausprobieren des Umstiegs
-          cp target/release/ClaudeBuddy.exe Claude-Desktop-Buddy-Setup-Vorschau.exe
-          gh release upload rust-vorschau ClaudeBuddy-Rust-Vorschau.exe Claude-Desktop-Buddy-Setup-Vorschau.exe --clobber
+          cd bilder
+          git init -q -b einstellungen-bilder
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Bilder der Einstellungen ($GITHUB_SHA)"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" einstellungen-bilder
       - name: Release veröffentlichen (neue Version)
         if: github.event_name == 'push' || inputs.veroeffentlichen
         env:

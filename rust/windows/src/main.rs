@@ -526,6 +526,10 @@ mod win {
                 app.tick();
             });
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            // „--einstellungen=3“: gleich eine Seite der Einstellungen öffnen (0 = Start; für Bilder aus der CI)
+            if let Some(page) = std::env::args().find_map(|a| a.strip_prefix("--einstellungen=").and_then(|n| n.parse::<usize>().ok())) {
+                let _ = PostMessageW(Some(window), WM_SETTINGS, WPARAM(page + 1), LPARAM(0));
+            }
             SetTimer(Some(window), TICK, 16, None);
             SetTimer(Some(window), POWER, 30_000, None);
             SetTimer(Some(window), WATCH, 1_000, None);
