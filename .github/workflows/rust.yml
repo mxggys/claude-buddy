@@ -92,11 +92,11 @@ jobs:
           $log = "$env:APPDATA/claude-buddy/rust.log"
           function Alive { [bool](Get-Process ClaudeBuddy -ErrorAction SilentlyContinue) }
           function Fail($why) { Get-Content $log -ErrorAction SilentlyContinue; throw $why }
-          function Settings { [W]::FindWindow("ClaudeBuddySettings", $null) }
+          function Settings { [W]::FindWindow("ClaudeBuddySettings", [NullString]::Value) }
           function Close-Settings { $s = Settings; if ($s -ne [IntPtr]::Zero) { [W]::PostMessage($s, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep -Seconds 1 } }
           Start-Process target/release/ClaudeBuddy.exe
           Start-Sleep -Seconds 6
-          $h = [W]::FindWindow("ClaudeBuddyRust", $null)
+          $h = [W]::FindWindow("ClaudeBuddyRust", [NullString]::Value)
           if ($h -eq [IntPtr]::Zero) { Fail "Figurenfenster nicht gefunden" }
           # 1. Zeiger über die Figur: das Fenster nimmt Klicks nur an, wo die Figur ist (kein WS_EX_TRANSPARENT mehr)
           $r = New-Object W+RECT
