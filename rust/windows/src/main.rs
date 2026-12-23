@@ -139,6 +139,8 @@ mod win {
     const GREET: usize = 6;
     /// Wiedersehen kurz nach dem Aufwachen
     const RESUME: usize = 7;
+    /// „--absturz-test“: nach 3 Sekunden absichtlich abstürzen (prüft in der CI den Neustart nach einem Absturz)
+    const CRASH_TEST: usize = 8;
     /// Feiertage & Wetter: Schalter (je Eintrag in `EXTRA_BOOLS`), Geburtstag, Ort, Wetter neu, Vorschau
     const ID_EXTRA: usize = 500;
     const ID_BIRTHDAY: usize = 520;
@@ -529,6 +531,9 @@ mod win {
             // „--einstellungen=3“: gleich eine Seite der Einstellungen öffnen (0 = Start; für Bilder aus der CI)
             if let Some(page) = std::env::args().find_map(|a| a.strip_prefix("--einstellungen=").and_then(|n| n.parse::<usize>().ok())) {
                 let _ = PostMessageW(Some(window), WM_SETTINGS, WPARAM(page + 1), LPARAM(0));
+            }
+            if std::env::args().any(|a| a == "--absturz-test") {
+                SetTimer(Some(window), CRASH_TEST, 3_000, None);
             }
             SetTimer(Some(window), TICK, 16, None);
             SetTimer(Some(window), POWER, 30_000, None);
@@ -1897,9 +1902,6 @@ mod win {
                     let flags = if checked { MF_STRING | MF_CHECKED } else { MF_STRING };
                     let _ = AppendMenuW(m, flags, id, &HSTRING::from(text));
                 };
-                let sub = |m: HMENU, text: &str, child: HMENU| {
-                    let _ = AppendMenuW(m, MF_POPUP, child.0 as usize, &HSTRING::from(text));
-                };
                 let sep = |m: HMENU| {
                     let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
                 };
@@ -1909,156 +1911,13 @@ mod win {
                 let title = if s.bool_or("launeAn", true) { format!("{name} · {}", stats::mood_word(s.num("laune").unwrap_or(70.0))) } else { name };
                 let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 1, &HSTRING::from(title));
                 sep(menu);
-                item(menu, ID_FEED, "Füttern", false);
-                item(menu, ID_BALL, if self.pet.ball_on() { "Ball wegräumen" } else { "Ball zum Spielen" }, false);
-                let focus_text = match self.focus {
-                    Some((ph, until, round)) => {
-                        format!("{} bis {} · Runde {round} – beenden", if ph == Phase::Work { "Fokus" } else { "Pause" }, clock(until))
-                    }
-                    None => "Fokus-Timer (25 Min.)".into(),
-                };
-                item(menu, ID_FOCUS, &focus_text, self.focus.is_some());
-                if let Ok(m) = CreatePopupMenu() {
-                    for (i, min) in TIMER_MINUTES.iter().enumerate() {
-                        item(m, ID_TIMER_MIN + i, &format!("In {}", pt::minutes_text(*min)), false);
-                    }
-                    item(m, ID_ASK_MIN, "Eigene Minuten …", false);
-                    item(m, ID_ASK_ALARM, "Wecker stellen …", false);
-                    if !self.timers.is_empty() {
-                        sep(m);
-                        for (i, (at, label)) in self.timers.iter().enumerate() {
-                            item(
-                                m,
-                                ID_TIMER_CANCEL + i,
-                                &format!("{} – klingelt um {} (abbrechen)", label.replace(" sind um", ""), clock(*at)),
-                                false,
-                            );
-                        }
-                    }
-                    sep(m);
-                    item(m, ID_DRINK, "Trinken-Erinnerung", s.bool_or("trinken", true));
-                    item(m, ID_PAUSES, "Pausen-Erinnerung", s.bool_or("pausen", true));
-                    item(m, ID_RING_DEMO, "Klingeln kurz zeigen", false);
-                    let title = match self.timers.first() {
-                        Some((at, _)) => format!("Erinnerung (nächste um {})", clock(*at)),
-                        None => "Erinnerung / Wecker".into(),
-                    };
-                    sub(menu, &title, m);
-                }
-                if let Ok(m) = CreatePopupMenu() {
-                    let owned: Vec<String> = s
-                        .data
-                        .get("sammlung")
-                        .and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-                        .unwrap_or_default();
-                    for (si, (slot, label)) in SLOTS.iter().enumerate() {
-                        let Ok(sm) = CreatePopupMenu() else { continue };
-                        let key = stats::slot_key(slot);
-                        let now = s.str_or(key, "");
-                        item(sm, ID_SLOT_NONE + si, "Nichts", now.is_empty());
-                        let all = buddy_core::scene::ITEMS.iter().filter(|i| i.2 == *slot).count();
-                        let mut mine = 0;
-                        for (ii, it) in buddy_core::scene::ITEMS.iter().enumerate() {
-                            if it.2 == *slot && owned.iter().any(|o| o == it.0) {
-                                mine += 1;
-                                item(sm, ID_ITEM + ii, it.1, now == it.0);
-                            }
-                        }
-                        let name = buddy_core::scene::ITEMS.iter().find(|i| i.0 == now).map_or("nichts", |i| i.1);
-                        sub(m, &format!("{label}: {name}   ({mine}/{all})"), sm);
-                    }
-                    sub(menu, "Zubehör", m);
-                }
-                if let Ok(m) = CreatePopupMenu() {
-                    let r = s.data.get("rauchen").cloned().unwrap_or_default();
-                    let on = |k: &str| r.get(k).and_then(|v| v.as_bool()) != Some(false);
-                    item(m, ID_SMOKE_SELF, "Raucht von selbst", on("selbst"));
-                    let rate = r.get("oft").and_then(|v| v.as_str()).unwrap_or("normal").to_string();
-                    for (i, (k, label, _)) in RATES.iter().enumerate() {
-                        item(m, ID_SMOKE_RATE + i, &format!("   {label}"), rate == *k);
-                    }
-                    item(m, ID_SMOKE_BURN, "Zigarette brennt ab", on("abbrennen"));
-                    item(m, ID_SMOKE_HIGH, "Wirkung (rote Augen, Heißhunger)", on("effekt"));
-                    sub(menu, "Rauchen", m);
-                }
-                if let Ok(m) = CreatePopupMenu() {
-                    let e = buddy_core::kalender::Extras::from_settings(s);
-                    let ex = s.data.get("extras").cloned().unwrap_or_default();
-                    let on = |k: &str| ex.get(k).and_then(|v| v.as_bool()).unwrap_or(k != "wetter");
-                    for (i, (k, label)) in EXTRA_LABELS.iter().enumerate() {
-                        if *k == "wetter" {
-                            let label = if e.geburtstag_datum.is_empty() {
-                                "Geburtstag eintragen …".to_string()
-                            } else {
-                                format!("Geburtstag ändern … ({})", e.geburtstag_datum)
-                            };
-                            item(m, ID_BIRTHDAY, &label, false);
-                            sep(m);
-                        }
-                        item(m, ID_EXTRA + i, label, on(k));
-                        if *k == "wetter" {
-                            let (line, more) = self.weather_lines();
-                            let _ = AppendMenuW(m, MF_STRING | MF_GRAYED, 1, &HSTRING::from(line.as_str()));
-                            if !more.is_empty() {
-                                let _ = AppendMenuW(m, MF_STRING | MF_GRAYED, 1, &HSTRING::from(more.as_str()));
-                                item(m, ID_WEATHER_NOW, "Wetter jetzt aktualisieren", false);
-                            }
-                            item(m, ID_PLACE, if e.ort.is_some() { "Ort ändern …" } else { "Ort eintragen …" }, false);
-                        }
-                    }
-                    sep(m);
-                    item(m, ID_PREVIEW, "Extras kurz zeigen", false);
-                    sub(menu, "Feiertage & Wetter", m);
-                }
-                sep(menu);
-                if let Ok(m) = CreatePopupMenu() {
-                    for (i, c) in cat.iter().enumerate() {
-                        item(m, ID_FIGURE + i, &c.name, c.id == s.figur());
-                    }
-                    sub(menu, "Figur", m);
-                }
-                if let (Some(c), Ok(m)) = (current, CreatePopupMenu()) {
-                    for (i, (k, label)) in c.farben.iter().enumerate() {
-                        item(m, ID_COLOR + i, label, k == s.farbe());
-                    }
-                    sub(menu, if c.farben.len() > 7 || c.farben.first().is_some_and(|f| f.1 != "Original") { "Sorte" } else { "Farbe" }, m);
-                }
-                if let Ok(m) = CreatePopupMenu() {
-                    for (i, v) in SIZE_PRESETS.iter().enumerate() {
-                        item(m, ID_SIZE + i, &format!("{} %", (v * 100.0).round()), (v - s.size()).abs() < 0.001);
-                    }
-                    sub(menu, &format!("Größe ({} %)", (s.size() * 100.0).round()), m);
-                }
-                if let Ok(m) = CreatePopupMenu() {
-                    for (i, l) in [Lively::Ruhig, Lively::Normal, Lively::Lebhaft].iter().enumerate() {
-                        let name = lively_name(*l);
-                        let label = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
-                        item(m, ID_LIVELY + i, &label, s.lively() == *l);
-                    }
-                    sub(menu, "Wie lebhaft", m);
-                }
-                if let Ok(m) = CreatePopupMenu() {
-                    for (i, label) in ["Aus", "Leicht", "Mittel", "Hart"].iter().enumerate() {
-                        item(m, ID_ENERGY + i, label, s.energy() as usize == i);
-                    }
-                    sub(menu, "Energiesparen", m);
-                }
-                item(menu, ID_GRAVITY, "Schwerkraft", self.pet.opt.gravity);
-                item(menu, ID_WALK, "Läuft herum", self.pet.opt.walking);
-                item(menu, ID_MOUSE, "Reagiert auf die Maus", self.pet.opt.mouse_reactions);
-                item(menu, ID_FULLSCREEN, "Auch im Vollbild zeigen", s.flag("imVollbild"));
-                sep(menu);
+                // kurz: alles Weitere steht in den Einstellungen
+                item(menu, ID_SETTINGS, "Einstellungen …", false);
                 let dnd = self.pet.dnd(t);
                 item(menu, ID_DND, if dnd { "Nicht stören – aufheben" } else { "Nicht stören (1 Stunde)" }, dnd);
-                item(menu, ID_AUTOSTART, "Mit Windows starten", autostart_on());
-                item(menu, ID_RESET, "Zurück an den Platz", false);
-                sep(menu);
                 if self.update_asset.is_some() {
                     item(menu, ID_UPDATE_INSTALL, "Neue Version installieren und neu starten", false);
                 }
-                item(menu, ID_STATS, "Tagesbilanz ansehen", false);
-                item(menu, ID_SETTINGS, "Einstellungen …", false);
                 sep(menu);
                 item(menu, ID_QUIT, "Beenden", false);
                 let mut p = POINT::default();
@@ -2366,6 +2225,7 @@ mod win {
                         app.kick();
                     });
                 }
+                CRASH_TEST => panic!("Absturz-Test"),
                 RESUME => {
                     unsafe {
                         let _ = KillTimer(Some(window), RESUME);

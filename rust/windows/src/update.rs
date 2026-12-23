@@ -6,7 +6,7 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 
 use buddy_core::sha256;
-use buddy_core::update::{Asset, PREVIEW_TAG, REPOSITORY, SETUP_PREFIX, differs, is_rust_release, release_asset, split_url};
+use buddy_core::update::{Asset, REPOSITORY, SETUP_PREFIX, differs, is_rust_release, release_asset, split_url};
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_QUERY_FLAG_NUMBER,
     WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
@@ -44,19 +44,14 @@ pub fn check(token: Option<&str>) -> Check {
         Err(Fail::Status(404)) => Err(Check::Failed("Noch keine Version veröffentlicht.".into())),
         Err(e) => Err(Check::Failed(e.text())),
     };
-    // erst das neueste Release; ist das noch die Electron-Fassung, die Vorschau
-    let latest = match get(format!("/repos/{REPOSITORY}/releases/latest")) {
+    // das neueste Release; Electron-Releases (v1.…) sind für diese Fassung kein Update
+    let body = match get(format!("/repos/{REPOSITORY}/releases/latest")) {
         Ok(b) => b,
         Err(c) => return c,
     };
-    let body = if is_rust_release(&latest) {
-        latest
-    } else {
-        match get(format!("/repos/{REPOSITORY}/releases/tags/{PREVIEW_TAG}")) {
-            Ok(b) => b,
-            Err(c) => return c,
-        }
-    };
+    if !is_rust_release(&body) {
+        return Check::Current;
+    }
     let Some(asset) = release_asset(&body) else { return Check::Failed(format!("{SETUP_PREFIX}….exe fehlt im Release")) };
     let Some(own) = own_digest() else { return Check::Failed("eigene Datei nicht lesbar".into()) };
     if differs(&asset, &own) { Check::Newer(asset) } else { Check::Current }

@@ -42,22 +42,55 @@ jobs:
       - run: cargo clippy --release -p buddy-core --tests --examples -- -D warnings
       - run: cargo clippy --release -p buddy-windows -- -D warnings
       - run: cargo build --release -p buddy-windows
-      # Bilder vom echten Einstellungsfenster, Seite für Seite (zum Prüfen des Designs ohne Windows-PC)
+      # stürzt das Programm ab, startet es sich neu; gleich nach einem Absturz-Neustart nicht noch einmal
+      - name: Neustart nach Absturz prüfen
+        shell: pwsh
+        run: |
+          $log = "$env:APPDATA/claude-buddy/rust.log"
+          $exe = (Resolve-Path target/release/ClaudeBuddy.exe).Path
+          function Wait-Log($text) {
+            for ($i = 0; $i -lt 40; $i++) {
+              if ((Test-Path $log) -and (Get-Content $log -Raw).Contains($text)) { return $true }
+              Start-Sleep -Milliseconds 500
+            }
+            return $false
+          }
+          function Running { [bool](Get-Process ClaudeBuddy -ErrorAction SilentlyContinue) }
+          Remove-Item $log -ErrorAction SilentlyContinue
+          Start-Process $exe -ArgumentList "--absturz-test"
+          if (-not (Wait-Log "neustart nach absturz")) { Get-Content $log; throw "kein Neustart nach dem Absturz" }
+          Start-Sleep -Seconds 4
+          if ((Select-String -Path $log -Pattern " start ").Count -lt 2) { Get-Content $log; throw "neue Instanz nicht gestartet" }
+          if (-not (Running)) { Get-Content $log; throw "läuft nach dem Neustart nicht" }
+          Stop-Process -Name ClaudeBuddy -Force
+          Start-Sleep -Seconds 1
+          Remove-Item $log
+          Start-Process $exe -ArgumentList "--nach-absturz", "--absturz-test"
+          if (-not (Wait-Log "kein neustart")) { Get-Content $log; throw "Sperre gegen endlose Neustarts greift nicht" }
+          Start-Sleep -Seconds 3
+          if (Running) { Get-Content $log; throw "läuft trotz Sperre weiter" }
+          Get-Content $log
+      # Bilder vom echten Einstellungsfenster, Seite für Seite, hell und dunkel (zum Prüfen ohne Windows-PC)
       - name: Bilder vom Einstellungsfenster
         if: inputs.bilder
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           New-Item -ItemType Directory -Force bilder | Out-Null
-          for ($i = 0; $i -lt 8; $i++) {
-            $p = Start-Process target/release/ClaudeBuddy.exe -ArgumentList "--einstellungen=$i" -PassThru
-            Start-Sleep -Seconds 6
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $bmp.Save("bilder/seite-$i.png")
-            Stop-Process -Id $p.Id -Force
-            Start-Sleep -Seconds 1
+          $theme = "HKCU:/Software/Microsoft/Windows/CurrentVersion/Themes/Personalize"
+          foreach ($mode in @(@{ name = "hell"; light = 1 }, @{ name = "dunkel"; light = 0 })) {
+            New-Item -Force -Path $theme -ErrorAction SilentlyContinue | Out-Null
+            Set-ItemProperty -Path $theme -Name AppsUseLightTheme -Type DWord -Value $mode.light
+            for ($i = 0; $i -lt 8; $i++) {
+              $p = Start-Process target/release/ClaudeBuddy.exe -ArgumentList "--einstellungen=$i" -PassThru
+              Start-Sleep -Seconds 6
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("bilder/seite-$i-$($mode.name).png")
+              Stop-Process -Id $p.Id -Force
+              Start-Sleep -Seconds 1
+            }
           }
           Copy-Item "$env:APPDATA/claude-buddy/rust.log" bilder/rust.log -ErrorAction SilentlyContinue
       - name: Bilder hochladen

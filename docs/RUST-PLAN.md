@@ -90,36 +90,18 @@ Auf Linux laufen alle `core`-Tests; `windows` wird mit `cargo check --target x86
 Gemessen wird in jeder Etappe auf deinem PC im Task-Manager. Eine Grenze von 40 MB im Leerlauf wird als Test im
 Selbsttest geprüft (`GetProcessMemoryInfo`, Private Working Set).
 
-## Etappen
+## Stand (Dezember 2026)
 
-Jede Etappe endet mit einer Version, die du installieren und testen kannst (eigener Name „Claude Desktop Buddy (Rust)“,
-eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Version läuft so lange als die Haupt-App weiter.
+- **Fertig und im Einsatz:** alle Etappen und der Umstieg. Seit v2.0.0 gibt es nur noch die Rust-Fassung, gemessen
+  16,8 MB Arbeitsspeicher bei 0,1 % CPU. Der Electron-Code liegt in `archiv/electron/` (letzte Fassung: `v1.71.0`).
+- **Releases:** ein Push, der die Version in `rust/windows/Cargo.toml` erhöht, veröffentlicht `v<Version>` mit
+  `Claude-Desktop-Buddy-Setup-<Version>.exe` und `latest.yml`. Der Updater nimmt nur Rust-Releases (`v2.…` und neuer).
+- **Prüfen ohne Windows-PC:** Actions → Rust → Run workflow mit „bilder“ legt Screenshots aller Einstellungsseiten
+  (hell und dunkel) in den Branch `einstellungen-bilder`. Die CI prüft außerdem den Neustart nach einem Absturz.
+- Figuren-Daten stehen als JSON in `rust/sprites/quelle/`; `build.rs` packt sie, `NEUE_REFS=1` schreibt die
+  Prüfbilder nach gewollten Änderungen neu.
 
-## Stand
-
-- **Etappe 0 fertig:** Cargo-Workspace (`rust/core`, `rust/windows`), Figuren-Export (`node tools/export-sprites.js`
-  → `rust/sprites/figures.bin`, 78 Figuren/Farben/Sorten), alle 7.332 Posen pixelgleich, Build in GitHub Actions
-  (Vorab-Release „rust-vorschau“).
-- **Etappe 1 (Figur lebt) als Vorschau:** `core/scene.rs` malt Pose, Augen und das Zubehör der Leerlauf-Aktionen
-  (980 Szenen pixelgleich zu Electron), `core/pet.rs` (Aktionen, Blinzeln, Atmen, Müdigkeit, Schlaf, Schwerkraft,
-  Ziehen, Werfen, Hüpfen, Laufen, Streicheln, Erschrecken, Schwindel, Drehen am Mausrad, Strg + Mausrad = Größe),
-  `core/screen.rs` (Fenster folgt der Figur, Schatten, Drehen/Stauchen, z, Sterne, Herzen, Staub, Wolken),
-  `core/settings.rs` (gleiche `einstellungen.json`, fremde Schlüssel bleiben), `windows/` (Tray-Symbol aus der Figur,
-  Menü: Figur, Farbe/Sorte, Größe, wie lebhaft, Energiesparen, Schwerkraft, Laufen, Maus, Nicht stören, Autostart,
-  zurück an den Platz, Beenden; Bildrate wie in Electron, Akku-Erkennung, Bildschirm- und Skalierungswechsel).
-  Offen bis „fertig“: auf echtem Windows anfühlen und messen (Ziel unter 25 MB).
-- **Etappe 2 (Alltag) als Vorschau:** Mittippen, Programme, Laune, Füttern, Geschenk, Zubehör, Gold, Rauchen,
-  Begleiter, Fokus-Timer, Trinken, Pausen, Wecker, Einstellungsfenster (Direct2D), Updater (DPAPI), Fehlerbericht.
-- **Etappe 3 begonnen:** Feiertage, Saison-Teile, Uhrzeit-Outfits, Laterne, Wetter (Open-Meteo, WinHttp),
-  Wetter-Schild, Schnee und Schneemann, Feierabend (`core/kalender.rs`, `core/wetter.rs`, `core/pet/saison.rs`).
-  Ball, Korbwerfen, Anschleichen, Fangen (`core/pet/spiel.rs`). Auf Fenster setzen, aufs aktive Fenster springen,
-  Fenster-Parkour, Klettern, Ausflug auf den Nachbar-Bildschirm (`core/pet/fenster.rs`, `windows/fenster.rs`).
-  Zweite Figur mit eigenem Fenster, Zurückwinken, Grüßen und Duo-Spielen (`core/pet/freunde.rs`).
-  Claude-Code-Begleiter, Wiedersehensfreude, Morgengruß, Feierabend, Persönlichkeit, Desktop aufräumen,
-  neue Datei, Downloads, DesktopFlora (`core/pet/umwelt.rs`, `core/claude.rs`, `windows/umwelt.rs`),
-  Mund zum Mikrofon (WASAPI, nur Lautstärke, `windows/mikrofon.rs`), Schere-Stein-Papier, „Neu in Version“,
-  Schirm bei DesktopFlora-Regen. Changelog abgeglichen: Etappe 3 vollständig, fehlt nur der Test auf echtem Windows.
-- Figuren-Daten stehen seit 2.0.1 als JSON in `rust/sprites/quelle/` (vorher aus `src/sprites.js` exportiert); `build.rs` packt sie, `NEUE_REFS=1` schreibt die Prüfbilder nach gewollten Änderungen neu.
+## Etappen (erledigt)
 
 **Etappe 0 – Grundgerüst**
 - Cargo-Workspace, Sprite-Export, Bildvergleich gegen die Electron-Bilder, Windows-Build in GitHub Actions.
@@ -151,9 +133,7 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
   „Apps“-Eintrag (`--uninstall`), startet.
 - Electron 1.71 braucht kein letztes Update: das Release v2.0.0 enthält `latest.yml`, electron-updater lädt den
   Installer wie ein normales Update.
-- GitHub Actions baut nur noch Rust. Release v<Version> nur von Hand (Actions → Rust → Run workflow →
-  „veroeffentlichen“); bis dahin liegt der Installer zum Testen als `Claude-Desktop-Buddy-Setup-Vorschau.exe` in
-  „rust-vorschau“.
+- GitHub Actions baut nur noch Rust; Releases siehe „Stand“.
 
 ## Ersatz für Electron- und Node-Bausteine
 
@@ -174,9 +154,4 @@ eigener Einstellungsordner mit Kopie der alten Einstellungen). Die Electron-Vers
 
 - Aussehen und Verhalten wie heute. Was sich doch ändert, steht im Changelog.
 - Abgelehnte Teile und Funktionen kommen nicht zurück; der Update-Schlüssel steht nie im Code; kein Eingriff in den Explorer.
-- Jede Etappe: Tests grün, Speicher gemessen, dann erst hochladen.
-
-## Grob geschätzter Aufwand
-
-Etwa 9.000 Zeilen JavaScript werden zu Rust. Etappe 0: 1–2 Sitzungen, Etappe 1: 3–4, Etappe 2: 3–4, Etappe 3: 4–5,
-Umstieg: 1. Dazu Nachbessern nach deinen Tests.
+- Vor jedem Hochladen: Tests, Format und Clippy grün.
