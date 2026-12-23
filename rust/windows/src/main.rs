@@ -56,6 +56,7 @@ mod win {
     use buddy_core::screen::Screen;
     use buddy_core::settings::{SIZE_PRESETS, Settings, catalog, figure_for, lively_name};
     use buddy_core::stats::{self, KeyEvent};
+    use buddy_core::uebersicht;
     use serde_json::json;
     use windows::Win32::Foundation::{COLORREF, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
     use windows::Win32::Graphics::Gdi::{
@@ -940,6 +941,7 @@ mod win {
                 A::Reset => self.command(ID_RESET, &cat),
                 A::UpdateCheck => self.update_check(),
                 A::UpdateInstall => self.update_install(),
+                A::Recap => self.show_recap(),
                 A::Report => {
                     self.report_copied = system::copy_text(&self.report());
                     log!("fehlerbericht kopiert");
@@ -1398,8 +1400,9 @@ mod win {
                 self.screen = self.make_screen();
             }
             if std::mem::take(&mut self.pet.want_menu) {
+                // Rechtsklick auf die Figur: Einstellungen auf der Startseite (wie in Electron)
                 unsafe {
-                    let _ = PostMessageW(Some(self.window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
+                    let _ = PostMessageW(Some(self.window), WM_SETTINGS, WPARAM(1), LPARAM(0));
                 }
             }
             let _ = t;
@@ -1639,7 +1642,7 @@ mod win {
             }
             if menu {
                 unsafe {
-                    let _ = PostMessageW(Some(self.window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
+                    let _ = PostMessageW(Some(self.window), WM_SETTINGS, WPARAM(1), LPARAM(0));
                 }
             }
         }
@@ -1694,6 +1697,26 @@ mod win {
                 self.pet.show_summary(&text, t);
                 self.kick();
             }
+            // Wochenrückblick: Sonntag ab 18 Uhr oder, falls verpasst, Montag bis Mittwoch, einmal pro Woche
+            let today = uebersicht::day_number(&day).unwrap_or(0);
+            if let Some(sunday) = uebersicht::recap_sunday(today, local_hour() as u32) {
+                let key = uebersicht::day_key_of(sunday);
+                if self.settings.data.get("rueckblick").and_then(|v| v.as_str()) != Some(key.as_str()) {
+                    self.settings.set("rueckblick", serde_json::json!(key));
+                    self.show_recap();
+                }
+            }
+        }
+
+        fn show_recap(&mut self) {
+            let today = uebersicht::day_number(&day_key()).unwrap_or(0);
+            let lines = uebersicht::week_lines(&self.settings, today);
+            let name = self.settings_view().map_or_else(|| "Buddy".to_string(), |v| v.name);
+            self.balloon(&format!("Wochenrückblick mit {name}"), &lines.join("\n"));
+            let t = self.now();
+            self.pet.celebrate_badge(t);
+            self.kick();
+            log!("wochenrückblick");
         }
 
         fn on_key(&mut self) {
@@ -2445,9 +2468,9 @@ mod win {
                     open
                 });
                 if open == Some(true) {
-                    // Menü erst nach dem Ausleihen öffnen (es hat eine eigene Nachrichtenschleife)
+                    // Rechtsklick auf die Figur: Einstellungen auf der Startseite (das kleine Menü gibt es am Tray-Symbol)
                     unsafe {
-                        let _ = PostMessageW(Some(window), WM_TRAY, WPARAM(0), LPARAM(WM_RBUTTONUP as isize));
+                        let _ = PostMessageW(Some(window), WM_SETTINGS, WPARAM(1), LPARAM(0));
                     }
                 }
             }
@@ -2590,7 +2613,7 @@ mod win {
             WM_TRAY => {
                 let event = (lparam.0 & 0xffff) as u32;
                 if event == WM_LBUTTONUP {
-                    open_settings(window, None);
+                    open_settings(window, Some(0));
                 } else if event == WM_RBUTTONUP {
                     // das Menü läuft in einer eigenen Schleife: App dafür kurz herausnehmen
                     let app = APP.with(|a| a.borrow_mut().take());

@@ -69,6 +69,8 @@ pub struct Overview {
     pub badges: Vec<(u64, Option<String>)>,
     /// Spiel-Abzeichen: Text, erreicht
     pub play_badges: Vec<(String, bool)>,
+    /// Wochenrückblick der letzten 7 Tage
+    pub week: Vec<String>,
 }
 
 /// „3 Std. 20 Min.“, „45 Min.“, „120 Std.“
@@ -95,6 +97,79 @@ pub fn thousands(n: u64) -> String {
         out.push(c);
     }
     out
+}
+
+/// Tag aus „Tagen seit 1.1.1970“ (Umkehrung von `kalender::days_from_civil`)
+fn civil_from_days(z: i64) -> (i32, u32, u32) {
+    let z = z + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = (yoe + era * 400 + i64::from(m <= 2)) as i32;
+    (y, m, d)
+}
+
+/// Schlüssel eines Tages wie in den Einstellungen: „2026-12-22“
+pub fn day_key_of(days: i64) -> String {
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// „2026-12-22“ → Tage seit 1.1.1970
+pub fn day_number(key: &str) -> Option<i64> {
+    let mut it = key.split('-').map(|p| p.parse::<i64>().ok());
+    let (y, m, d) = (it.next()??, it.next()??, it.next()??);
+    Some(crate::kalender::days_from_civil(y as i32, m as u32, d as u32))
+}
+
+/// Wochentag (0 = Sonntag) eines Tages seit 1.1.1970 (ein Donnerstag)
+pub fn weekday_of(days: i64) -> u32 {
+    (days + 4).rem_euclid(7) as u32
+}
+
+/// Wochenrückblick der letzten 7 Tage bis `today` (Tage seit 1970), wie `weekLines` in Electron
+pub fn week_lines(s: &Settings, today: i64) -> Vec<String> {
+    const DAYS: [&str; 7] = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+    let keys_of = s.data.get("zaehler").and_then(|z| z.get("tage"));
+    let tage = s.data.get("tage");
+    let (mut keys, mut min, mut fed, mut pet, mut ball) = (0u64, 0.0, 0.0, 0.0, 0.0);
+    let mut best: Option<(i64, u64)> = None;
+    for i in 0..7 {
+        let day = today - i;
+        let k = day_key_of(day);
+        let n_keys = keys_of.and_then(|t| t.get(&k)).and_then(|v| v.as_u64()).unwrap_or(0);
+        keys += n_keys;
+        if best.is_none_or(|(_, b)| n_keys > b) {
+            best = Some((day, n_keys));
+        }
+        if let Some(d) = tage.and_then(|t| t.get(&k)) {
+            min += n(d.get("min"));
+            fed += n(d.get("gefuettert"));
+            pet += n(d.get("gestreichelt"));
+            ball += n(d.get("ball"));
+        }
+    }
+    let mut out = vec![
+        format!("{} Tasten · {} zusammen", thousands(keys), format_duration(min)),
+        format!("{}× gefüttert · {}× gestreichelt · {} Ballkontakte", thousands(fed as u64), thousands(pet as u64), thousands(ball as u64)),
+    ];
+    if let Some((day, k)) = best.filter(|(_, k)| *k > 0) {
+        out.push(format!("Bester Tag: {} mit {} Tasten", DAYS[weekday_of(day) as usize], thousands(k)));
+    }
+    out
+}
+
+/// Sonntag, für den der Wochenrückblick fällig ist: Sonntag ab 18 Uhr oder, falls verpasst, Montag bis Mittwoch
+pub fn recap_sunday(today: i64, hour: u32) -> Option<i64> {
+    match weekday_of(today) {
+        0 if hour >= 18 => Some(today),
+        w @ 1..=3 => Some(today - w as i64),
+        _ => None,
+    }
 }
 
 fn n(v: Option<&Value>) -> f64 {
@@ -155,12 +230,42 @@ pub fn overview(s: &Settings, day: &str) -> Overview {
             play_badges.push((format!("{label} {}×", thousands(*step)), got));
         }
     }
-    Overview { today, keys_today, keys_total, keys_record, together: format_duration(n(get("laufzeitMin"))), play, character, badges, play_badges }
+    let week = day_number(day).map(|d| week_lines(s, d)).unwrap_or_default();
+    Overview {
+        today,
+        keys_today,
+        keys_total,
+        keys_record,
+        together: format_duration(n(get("laufzeitMin"))),
+        play,
+        character,
+        badges,
+        play_badges,
+        week,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wochenrueckblick() {
+        use crate::kalender::days_from_civil;
+        let today = days_from_civil(2026, 12, 23);
+        assert_eq!(day_key_of(today), "2026-12-23");
+        assert_eq!(day_number("2026-12-23"), Some(today));
+        assert_eq!(weekday_of(today), 3); // Mittwoch
+        assert_eq!(recap_sunday(today, 10), Some(days_from_civil(2026, 12, 20)));
+        assert_eq!(recap_sunday(days_from_civil(2026, 12, 20), 17), None);
+        assert_eq!(recap_sunday(days_from_civil(2026, 12, 24), 20), None);
+        let mut st = Settings::load(std::path::Path::new("/gibt/es/nicht.json"));
+        st.data = serde_json::from_str(r#"{"zaehler":{"tage":{"2026-12-23":100,"2026-12-21":900,"2026-12-10":5000}},"tage":{"2026-12-22":{"min":125,"gefuettert":3,"gestreichelt":4,"ball":12}}}"#).unwrap();
+        let l = week_lines(&st, today);
+        assert_eq!(l[0], "1.000 Tasten · 2 Std. 5 Min. zusammen");
+        assert_eq!(l[1], "3× gefüttert · 4× gestreichelt · 12 Ballkontakte");
+        assert_eq!(l[2], "Bester Tag: Montag mit 900 Tasten");
+    }
     use serde_json::json;
 
     #[test]

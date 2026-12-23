@@ -10,13 +10,17 @@ use std::mem::size_of;
 use buddy_core::canvas::Canvas;
 use buddy_core::uebersicht::{Overview, thousands};
 use windows::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT};
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_HOLLOW,
+    D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
+};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_BITMAP_PROPERTIES, D2D1_DRAW_TEXT_OPTIONS_CLIP,
-    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT,
-    D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_PRESENT_OPTIONS_NONE, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_DEFAULT,
-    D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory,
-    ID2D1HwndRenderTarget, ID2D1RenderTarget,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT, D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_LINE_JOIN_ROUND,
+    D2D1_PRESENT_OPTIONS_NONE, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT,
+    D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1RenderTarget,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_NORMAL,
@@ -66,6 +70,39 @@ pub const PAGES: [(&str, &str); 8] = [
 ];
 /// Seite „Statistik“ (für „Tagesbilanz ansehen“)
 pub const PAGE_STATS: usize = 6;
+
+/// Strich-Symbole wie im Electron-Fenster (SVG, 24 × 24, Strich 1,6): Pfade mit M, L, C, A, Z und Kreise „O x y r“
+const ICONS: [&[&str]; 12] = [
+    // Start, Figur, Zubehör, Verhalten
+    &["M4 11 L12 4 L20 11 L20 20 L15 20 L15 14 L9 14 L9 20 L4 20 Z"],
+    &["O 12 8 4", "M4 21 C5.5 17 8.5 15 12 15 C15.5 15 18.5 17 20 21"],
+    &["M4 15 C4 11 7.6 8 12 8 C16.4 8 20 11 20 15", "M2 15 L19 15 L22 13"],
+    &["M4 18 L9 11 L13 15 L20 6"],
+    // Rauchen, Feiertage & Wetter, Statistik, System (Zahnrad wird berechnet)
+    &["M3 15 L17 15 L17 18 L3 18 Z", "M19 15 L21 15 L21 18 L19 18", "M16 11 C16 9 18 9 18 7 C18 5 16 5 16 3"],
+    &[
+        "O 12 12 4",
+        "M12 2 L12 4",
+        "M12 20 L12 22",
+        "M2 12 L4 12",
+        "M20 12 L22 12",
+        "M5 5 L6.5 6.5",
+        "M17.5 17.5 L19 19",
+        "M5 19 L6.5 17.5",
+        "M17.5 6.5 L19 5",
+    ],
+    &["M5 20 L5 10", "M12 20 L12 4", "M19 20 L19 13"],
+    &["O 12 12 3", "GEAR"],
+    // Beenden, Füttern, Ball, Nicht stören
+    &["M12 3 L12 12", "M6.5 6.5 A8 8 0 1 0 17.5 6.5"],
+    &["M7 3 L7 11", "M5 3 L5 7 A2 2 0 0 0 9 7 L9 3", "M7 11 L7 21", "M17 3 C15 3 14 6 14 9 C14 12 15 12 17 12 L17 21"],
+    &["O 12 12 8", "M4.5 9.5 C9.5 10.5 14.5 10.5 19.5 9.5", "M4.5 14.5 C9.5 13.5 14.5 13.5 19.5 14.5"],
+    &["M20 14.5 A8 8 0 1 1 9.5 4 A6.5 6.5 0 0 0 20 14.5 Z"],
+];
+const ICON_QUIT: usize = 8;
+const ICON_FEED: usize = 9;
+const ICON_BALL: usize = 10;
+const ICON_DND: usize = 11;
 
 /// Plätze für Zubehör: Schlüssel, Anzeige, Erklärung
 pub const SLOTS: [(&str, &str, &str); 6] = [
@@ -124,6 +161,8 @@ pub enum Action {
     UpdateInstall,
     Token,
     Report,
+    /// Wochenrückblick als Meldung zeigen
+    Recap,
     OpenLog,
     Quit,
 }
@@ -592,10 +631,14 @@ fn light_theme() -> bool {
     status == ERROR_SUCCESS && light != 0
 }
 
+/// Farben wie im Electron-Einstellungsfenster (Windows-11-Stil in Schwarz-Weiß, folgt hell/dunkel)
 struct Palette {
     base: [f32; 4],
     card: [f32; 4],
+    /// Rand der Karten
+    line: [f32; 3],
     ink: [f32; 3],
+    /// Deckkraft der Schrift für Erklärungen
     muted: f32,
     accent: [f32; 3],
     on_accent: [f32; 3],
@@ -603,27 +646,37 @@ struct Palette {
     warn: [f32; 3],
 }
 
-fn palette(mica: bool) -> Palette {
+fn hexf(v: u32) -> [f32; 3] {
+    [((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0]
+}
+
+fn palette(_mica: bool) -> Palette {
     if light_theme() {
+        let [r, g, b] = hexf(0xfbfbfb);
+        let [br, bg, bb] = hexf(0xf3f3f3);
         Palette {
-            base: [0.95, 0.95, 0.96, if mica { 0.0 } else { 1.0 }],
-            card: [1.0, 1.0, 1.0, 0.72],
-            ink: [0.1, 0.1, 0.11],
-            muted: 0.62,
-            accent: [0.85, 0.47, 0.34],
+            base: [br, bg, bb, 1.0],
+            card: [r, g, b, 1.0],
+            line: hexf(0xe5e5e5),
+            ink: hexf(0x1b1b1b),
+            muted: 0.72,
+            accent: hexf(0x1b1b1b),
             on_accent: [1.0; 3],
-            gold: [0.72, 0.53, 0.04],
+            gold: hexf(0xc9962a),
             warn: [0.77, 0.2, 0.16],
         }
     } else {
+        let [r, g, b] = hexf(0x2b2b2b);
+        let [br, bg, bb] = hexf(0x202020);
         Palette {
-            base: [0.125, 0.125, 0.13, if mica { 0.0 } else { 1.0 }],
-            card: [1.0, 1.0, 1.0, 0.055],
-            ink: [1.0, 1.0, 1.0],
-            muted: 0.62,
-            accent: [0.92, 0.58, 0.45],
-            on_accent: [0.0, 0.0, 0.0],
-            gold: [0.95, 0.8, 0.39],
+            base: [br, bg, bb, 1.0],
+            card: [r, g, b, 1.0],
+            line: hexf(0x1d1d1d),
+            ink: [1.0; 3],
+            muted: 0.78,
+            accent: [1.0; 3],
+            on_accent: [0.0; 3],
+            gold: hexf(0xe2b33c),
             warn: [1.0, 0.55, 0.5],
         }
     }
@@ -717,7 +770,7 @@ impl Painter<'_> {
             self.colors.muted,
             LEADING,
         )?;
-        for (i, (sign, name)) in PAGES.iter().enumerate() {
+        for (i, (_, name)) in PAGES.iter().enumerate() {
             let top = 84.0 + i as f32 * 42.0;
             let r = rect(12.0, top, NAV - 12.0, top + 38.0);
             if i == page {
@@ -725,12 +778,12 @@ impl Painter<'_> {
                 self.fill(rect(r.left, r.top + 10.0, r.left + 3.0, r.bottom - 10.0), 1.5, self.colors.accent, 1.0)?;
             }
             self.hit(r, Hit::Page(i), 6.0)?;
-            self.glyph(sign, rect(r.left + 12.0, r.top, r.left + 40.0, r.bottom), 15.0, self.colors.ink)?;
+            self.icon(i, r.left + 12.0, r.top + 10.0, 18.0, self.colors.ink)?;
             self.label(name, rect(r.left + 48.0, r.top, r.right, r.bottom), 13.5, i == page, self.colors.ink, 1.0, LEADING)?;
         }
         let quit = rect(12.0, HEIGHT - 56.0, NAV - 12.0, HEIGHT - 16.0);
         self.hit(quit, Hit::App(Action::Quit), 6.0)?;
-        self.glyph("⏻", rect(quit.left + 12.0, quit.top, quit.left + 40.0, quit.bottom), 15.0, self.colors.ink)?;
+        self.icon(ICON_QUIT, quit.left + 12.0, quit.top + 11.0, 18.0, self.colors.ink)?;
         self.label("Beenden", rect(quit.left + 48.0, quit.top, quit.right, quit.bottom), 13.5, false, self.colors.ink, 1.0, LEADING)?;
 
         let (left, right) = (NAV + MARGIN - 12.0, WIDTH - MARGIN);
@@ -797,10 +850,7 @@ impl Painter<'_> {
                 LEADING,
             )?;
             let b = rect(c.right - 116.0, c.top + 10.0, c.right - 16.0, c.top + 40.0);
-            self.fill(b, 5.0, self.colors.ink, 0.08)?;
-            self.outline(b, 5.0, self.colors.ink, 0.12, 1.0)?;
-            self.hit(b, Hit::App(Action::NewsSeen), 5.0)?;
-            self.label("Gelesen", b, 12.5, false, self.colors.ink, 1.0, CENTER)?;
+            self.button_at(b, "Gelesen", Action::NewsSeen, false)?;
             for (i, n) in NEWS.iter().enumerate() {
                 let top = c.top + 48.0 + i as f32 * line;
                 self.label(
@@ -830,22 +880,59 @@ impl Painter<'_> {
             LEADING,
         )?;
         *y += 150.0 + GAP;
+        // Schnell: drei Kacheln mit Symbol (wie `.quick` in Electron)
         self.section("Schnell", left, right, y)?;
-        self.card("Füttern", "Ein Snack, je Figur ihr Lieblingsessen.", Control::Button("Füttern".into(), Action::Feed, false), left, right, y)?;
-        let (title, detail, button) = if v.ball_on {
-            ("Ball wegräumen", "Der Ball liegt gerade draußen.", "Wegräumen")
-        } else {
-            ("Ball zum Spielen", "Kicken, werfen, jonglieren.", "Ball holen")
+        let (ball_title, ball_detail) =
+            if v.ball_on { ("Ball wegräumen", "Der Ball liegt gerade draußen.") } else { ("Ball zum Spielen", "Kicken, werfen, jonglieren.") };
+        let dnd_detail = v.dnd.as_ref().map(|until| format!("Ruhig bis {until}."));
+        let quick = [
+            (ICON_FEED, "Füttern", "Ein Snack, je Figur ihr Lieblingsessen.".to_string(), Action::Feed, false),
+            (ICON_BALL, ball_title, ball_detail.to_string(), Action::Ball, v.ball_on),
+            (
+                ICON_DND,
+                if v.dnd.is_some() { "Nicht stören aufheben" } else { "Nicht stören" },
+                dnd_detail.unwrap_or_else(|| "Eine Stunde Ruhe.".into()),
+                Action::Dnd,
+                v.dnd.is_some(),
+            ),
+        ];
+        let w = (right - left - 2.0 * 6.0) / 3.0;
+        let h = 72.0;
+        for (i, (icon, title, detail, action, on)) in quick.into_iter().enumerate() {
+            let x = left + i as f32 * (w + 6.0);
+            let r = rect(x, *y, x + w, *y + h);
+            let [cr, cg, cb, _] = self.colors.card;
+            self.fill(r, 6.0, [cr, cg, cb], 1.0)?;
+            if on {
+                self.outline(r, 6.0, self.colors.accent, 1.0, 2.0)?;
+            } else {
+                self.outline(r, 6.0, self.colors.line, 1.0, 1.0)?;
+            }
+            self.hit(r, Hit::App(action), 6.0)?;
+            self.icon(icon, r.left + 16.0, r.top + (h - 22.0) / 2.0, 22.0, self.colors.ink)?;
+            self.label(title, rect(r.left + 50.0, r.top + 12.0, r.right - 10.0, r.top + 34.0), 14.0, true, self.colors.ink, 1.0, LEADING)?;
+            self.label(
+                &detail,
+                rect(r.left + 50.0, r.top + 34.0, r.right - 10.0, r.bottom - 8.0),
+                12.0,
+                false,
+                self.colors.ink,
+                self.colors.muted,
+                LEADING,
+            )?;
+        }
+        *y += h + GAP;
+        self.section("Fokus", left, right, y)?;
+        let (detail, button, primary) = match &v.focus {
+            Some(text) => (text.clone(), "Beenden", false),
+            None => ("25 Minuten konzentriert, dann 5 Minuten Pause. Die Figur sitzt still daneben.".to_string(), "Starten", true),
         };
-        self.card(title, detail, Control::Button(button.into(), Action::Ball, false), left, right, y)?;
-        self.card(
-            "Korbwerfen",
-            "Ball in den Korb werfen: ziehen und loslassen. Die Figur wirft auch mit.",
-            Control::Button(if v.ball_on { "Beenden" } else { "Starten" }.into(), Action::Hoop, false),
-            left,
-            right,
-            y,
-        )?;
+        self.card("Fokus-Timer", &detail, Control::Button(button.into(), Action::Focus, primary), left, right, y)?;
+        // Heute am PC (wie `todayCard`)
+        let o = &v.overview;
+        let bars: Vec<(String, f32, String)> = o.today.cats.iter().take(4).map(|(n, m, t)| (n.clone(), *m as f32, t.clone())).collect();
+        self.bars("Heute am PC", &o.today.text, &bars, "Noch nichts gezählt.", true, left, right, y)?;
+        self.section("Spielen", left, right, y)?;
         let score = |k: &str| v.data.get("schnick").and_then(|s| s.get(k)).and_then(|n| n.as_u64()).unwrap_or(0);
         let name = if v.name.is_empty() { "Buddy" } else { v.name.as_str() };
         let detail = if v.rps_last.is_empty() {
@@ -861,17 +948,14 @@ impl Painter<'_> {
             right,
             y,
         )?;
-        let dnd = match &v.dnd {
-            Some(until) => format!("Ruhig bis {until}."),
-            None => "Eine Stunde Ruhe: keine Aktionen, keine Blasen.".into(),
-        };
-        self.card("Nicht stören", &dnd, Control::Switch(v.dnd.is_some(), Action::Dnd), left, right, y)?;
-        self.section("Fokus", left, right, y)?;
-        let (detail, button, primary) = match &v.focus {
-            Some(text) => (text.clone(), "Beenden", false),
-            None => ("25 Minuten konzentriert, dann 5 Minuten Pause. Die Figur sitzt still daneben.".to_string(), "Starten", true),
-        };
-        self.card("Fokus-Timer", &detail, Control::Button(button.into(), Action::Focus, primary), left, right, y)?;
+        self.card(
+            "Korbwerfen",
+            "Ball in den Korb werfen: ziehen und loslassen. Die Figur wirft auch mit.",
+            Control::Button(if v.ball_on { "Beenden" } else { "Starten" }.into(), Action::Hoop, false),
+            left,
+            right,
+            y,
+        )?;
         self.section("Erinnerung und Wecker", left, right, y)?;
         let mins = [5.0, 10.0, 15.0, 30.0, 60.0];
         self.card(
@@ -919,11 +1003,8 @@ impl Painter<'_> {
             let r =
                 rect(x0 + col * width, c.top + 42.0 + row * (tile + GAP), x0 + col * width + width - GAP, c.top + 42.0 + row * (tile + GAP) + tile);
             let chosen = *id == v.figure_id;
-            if chosen {
-                self.fill(r, 6.0, self.colors.accent, 0.18)?;
-                self.outline(r, 6.0, self.colors.accent, 1.0, 2.0)?;
-            }
-            self.hit(r, Hit::App(Action::Figure(id.clone())), 6.0)?;
+            self.tile_frame(r, chosen, false)?;
+            self.hit(r, Hit::App(Action::Figure(id.clone())), 8.0)?;
             self.picture_at(&format!("figur:{id}"), r.left + (r.right - r.left - 60.0) / 2.0, r.top + 6.0, 60.0, 60.0)?;
             let short = name.split(" (").next().unwrap_or(name);
             self.label(short, rect(r.left + 4.0, r.bottom - 26.0, r.right - 4.0, r.bottom - 4.0), 11.0, chosen, self.colors.ink, 1.0, CENTER)?;
@@ -1278,6 +1359,16 @@ impl Painter<'_> {
             "Noch keine Programme erkannt (Code, Musik, Videos …)."
         };
         self.bars("Tagesbilanz", &o.today.text, &bars, empty, true, left, right, y)?;
+        if !o.week.is_empty() {
+            self.card(
+                "Wochenrückblick (letzte 7 Tage)",
+                &o.week.join("\n"),
+                Control::Button("Als Meldung".into(), Action::Recap, false),
+                left,
+                right,
+                y,
+            )?;
+        }
         self.section("Tasten", left, right, y)?;
         self.boxes(
             &[
@@ -1443,28 +1534,31 @@ impl Painter<'_> {
     fn frame(&self, left: f32, right: f32, top: f32, height: f32) -> Result<D2D_RECT_F> {
         let c = rect(left, top, right, top + height);
         let [r, g, b, a] = self.colors.card;
-        self.fill(c, 6.0, [r, g, b], a)?;
-        self.outline(c, 6.0, self.colors.ink, 0.06, 1.0)?;
+        self.fill(c, 8.0, [r, g, b], a)?;
+        self.outline(c, 8.0, self.colors.line, 1.0, 1.0)?;
         Ok(c)
     }
 
     fn tile_frame(&self, r: D2D_RECT_F, chosen: bool, golden: bool) -> Result<()> {
+        let [cr, cg, cb, _] = self.colors.card;
+        self.fill(r, 8.0, [cr, cg, cb], 1.0)?;
+        if golden {
+            self.fill(r, 8.0, self.colors.gold, 0.10)?;
+        }
         if chosen {
-            self.fill(r, 6.0, self.colors.accent, 0.18)?;
-            self.outline(r, 6.0, self.colors.accent, 1.0, 2.0)?;
+            self.outline(r, 8.0, self.colors.accent, 1.0, 2.0)?;
         } else {
-            self.fill(r, 6.0, self.colors.ink, 0.04)?;
-            if golden {
-                self.outline(r, 6.0, self.colors.gold, 0.7, 1.0)?;
-            }
+            self.outline(r, 8.0, if golden { self.colors.gold } else { self.colors.line }, if golden { 0.85 } else { 1.0 }, 1.0)?;
         }
         Ok(())
     }
 
     fn card(&mut self, title: &str, detail: &str, control: Control, left: f32, right: f32, y: &mut f32) -> Result<()> {
-        let c = self.frame(left, right, *y, CARD)?;
+        // jede weitere Zeile der Erklärung macht die Karte höher
+        let extra = detail.lines().count().saturating_sub(1) as f32 * 17.0;
+        let c = self.frame(left, right, *y, CARD + extra)?;
         let cw = match &control {
-            Control::Switch(..) => 110.0,
+            Control::Switch(..) => 56.0,
             Control::Choices(o, ..) => (o.len() as f32 * 84.0).min(420.0),
             Control::Button(t, ..) => (t.chars().count() as f32 * 7.6 + 36.0).max(120.0),
             Control::Size(_) => 300.0,
@@ -1473,49 +1567,46 @@ impl Painter<'_> {
         let (tt, tb) = if detail.is_empty() { (c.top, c.bottom) } else { (c.top + 12.0, c.top + 36.0) };
         self.label(title, rect(c.left + 20.0, tt, tr, tb), 14.0, false, self.colors.ink, 1.0, LEADING)?;
         if !detail.is_empty() {
-            self.label(detail, rect(c.left + 20.0, c.top + 34.0, tr, c.top + 56.0), 12.0, false, self.colors.ink, self.colors.muted, LEADING)?;
+            self.label(
+                detail,
+                rect(c.left + 20.0, c.top + 34.0, tr, c.top + 56.0 + extra),
+                12.0,
+                false,
+                self.colors.ink,
+                self.colors.muted,
+                LEADING,
+            )?;
         }
         let area = rect(c.right - cw - 16.0, c.top, c.right - 16.0, c.bottom);
         let mid = (c.top + c.bottom) / 2.0;
         match control {
             Control::Switch(on, action) => {
-                self.label(
-                    if on { "Ein" } else { "Aus" },
-                    rect(area.left, area.top, area.right - 54.0, area.bottom),
-                    13.0,
-                    false,
-                    self.colors.ink,
-                    1.0,
-                    TRAILING,
-                )?;
-                self.hit(c, Hit::App(action), 6.0)?;
-                self.switch_shape(rect(area.right - 44.0, mid - 10.0, area.right, mid + 10.0), on)?;
+                self.hit(c, Hit::App(action), 8.0)?;
+                self.switch_shape(rect(area.right - 40.0, mid - 10.0, area.right, mid + 10.0), on)?;
             }
             Control::Choices(options, chosen, actions) => {
+                // Segment-Leiste wie `.seg`: Rand, Trennlinien, gewähltes Feld in Akzentfarbe
                 let bar = rect(area.left, mid - 16.0, area.right, mid + 16.0);
-                self.fill(bar, 6.0, self.colors.ink, 0.06)?;
-                let w = (bar.right - bar.left - 4.0) / options.len() as f32;
+                let [cr, cg, cb, _] = self.colors.card;
+                self.fill(bar, 4.0, [cr, cg, cb], 1.0)?;
+                let w = (bar.right - bar.left) / options.len() as f32;
                 for (i, (o, a)) in options.iter().zip(actions).enumerate() {
-                    let x = bar.left + 2.0 + i as f32 * w;
-                    let r = rect(x, bar.top + 2.0, x + w, bar.bottom - 2.0);
+                    let x = bar.left + i as f32 * w;
+                    let r = rect(x, bar.top, x + w, bar.bottom);
                     let sel = chosen == Some(i);
                     if sel {
-                        self.fill(r, 5.0, self.colors.accent, 1.0)?;
+                        self.fill(r, 4.0, self.colors.accent, 1.0)?;
+                    } else if i > 0 {
+                        self.fill(rect(x, bar.top + 1.0, x + 1.0, bar.bottom - 1.0), 0.0, self.colors.line, 1.0)?;
                     }
-                    self.hit(r, Hit::App(a), 5.0)?;
+                    self.hit(r, Hit::App(a), 4.0)?;
                     self.label(o, r, 12.5, sel, if sel { self.colors.on_accent } else { self.colors.ink }, 1.0, CENTER)?;
                 }
+                self.outline(bar, 4.0, self.colors.line, 1.0, 1.0)?;
             }
             Control::Button(text, action, primary) => {
                 let b = rect(area.left, mid - 16.0, area.right, mid + 16.0);
-                if primary {
-                    self.fill(b, 5.0, self.colors.accent, 1.0)?;
-                } else {
-                    self.fill(b, 5.0, self.colors.ink, 0.08)?;
-                    self.outline(b, 5.0, self.colors.ink, 0.12, 1.0)?;
-                }
-                self.hit(b, Hit::App(action), 5.0)?;
-                self.label(&text, b, 12.5, primary, if primary { self.colors.on_accent } else { self.colors.ink }, 1.0, CENTER)?;
+                self.button_at(b, &text, action, primary)?;
             }
             Control::Size(value) => {
                 self.label(
@@ -1541,7 +1632,7 @@ impl Painter<'_> {
                 self.hits.push((rect(track.left, c.top + 8.0, track.right, c.bottom - 8.0), Hit::Slider));
             }
         }
-        *y += CARD + GAP;
+        *y += CARD + extra + GAP;
         Ok(())
     }
 
@@ -1619,18 +1710,121 @@ impl Painter<'_> {
         Ok(())
     }
 
+    /// Strich-Symbol `ICONS[i]` in einem Quadrat (links oben `x`, `y`, Kantenlänge `size`)
+    fn icon(&self, i: usize, x: f32, y: f32, size: f32, rgb: [f32; 3]) -> Result<()> {
+        let k = size / 24.0;
+        let at = |px: f32, py: f32| Vector2 { X: x + px * k, Y: y + py * k };
+        unsafe {
+            let factory = self.target.GetFactory()?;
+            let brush = self.target.CreateSolidColorBrush(&color(rgb, 1.0), None)?;
+            let props = D2D1_STROKE_STYLE_PROPERTIES {
+                startCap: D2D1_CAP_STYLE_ROUND,
+                endCap: D2D1_CAP_STYLE_ROUND,
+                lineJoin: D2D1_LINE_JOIN_ROUND,
+                miterLimit: 10.0,
+                ..Default::default()
+            };
+            let stroke = factory.CreateStrokeStyle(&props, None)?;
+            let width = 1.6 * k;
+            for part in ICONS[i] {
+                let nums = |t: &str| t.split_whitespace().filter_map(|n| n.parse::<f32>().ok()).collect::<Vec<_>>();
+                if let Some(rest) = part.strip_prefix("O ") {
+                    let n = nums(rest);
+                    let e = D2D1_ELLIPSE { point: at(n[0], n[1]), radiusX: n[2] * k, radiusY: n[2] * k };
+                    self.target.DrawEllipse(&e, &brush, width, &stroke);
+                    continue;
+                }
+                let path = factory.CreatePathGeometry()?;
+                let sink = path.Open()?;
+                if *part == "GEAR" {
+                    // Zahnrad: 8 Zähne zwischen Radius 7 und 9,5
+                    for j in 0..=32 {
+                        let a = j as f32 / 32.0 * std::f32::consts::TAU;
+                        let r = if (j / 2) % 2 == 0 { 9.5 } else { 7.0 };
+                        let p = at(12.0 + r * a.cos(), 12.0 + r * a.sin());
+                        if j == 0 {
+                            sink.BeginFigure(p, D2D1_FIGURE_BEGIN_HOLLOW);
+                        } else {
+                            sink.AddLine(p);
+                        }
+                    }
+                    sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                } else {
+                    let mut open = false;
+                    let mut tokens = part.split_whitespace().peekable();
+                    while let Some(cmd) = tokens.next() {
+                        let mut take = |n: usize| (0..n).filter_map(|_| tokens.next()?.parse::<f32>().ok()).collect::<Vec<_>>();
+                        match cmd.chars().next().unwrap_or(' ') {
+                            'M' => {
+                                let v = take(2);
+                                if open {
+                                    sink.EndFigure(D2D1_FIGURE_END_OPEN);
+                                }
+                                sink.BeginFigure(at(v[0], v[1]), D2D1_FIGURE_BEGIN_HOLLOW);
+                                open = true;
+                            }
+                            'L' => {
+                                let v = take(2);
+                                sink.AddLine(at(v[0], v[1]));
+                            }
+                            'C' => {
+                                let v = take(6);
+                                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1: at(v[0], v[1]), point2: at(v[2], v[3]), point3: at(v[4], v[5]) });
+                            }
+                            'A' => {
+                                let v = take(7);
+                                sink.AddArc(&D2D1_ARC_SEGMENT {
+                                    point: at(v[5], v[6]),
+                                    size: D2D_SIZE_F { width: v[0] * k, height: v[1] * k },
+                                    rotationAngle: v[2],
+                                    sweepDirection: if v[4] > 0.5 { D2D1_SWEEP_DIRECTION_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE },
+                                    arcSize: if v[3] > 0.5 { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
+                                });
+                            }
+                            'Z' => {
+                                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                                open = false;
+                            }
+                            _ => {}
+                        }
+                    }
+                    if open {
+                        sink.EndFigure(D2D1_FIGURE_END_OPEN);
+                    }
+                }
+                sink.Close()?;
+                self.target.DrawGeometry(&path, &brush, width, &stroke);
+            }
+        }
+        Ok(())
+    }
+
+    /// Knopf wie `.btn`: Kartenfarbe mit Rand, Ecken 4; Hauptknopf in Akzentfarbe
+    fn button_at(&mut self, b: D2D_RECT_F, text: &str, action: Action, primary: bool) -> Result<()> {
+        if primary {
+            self.fill(b, 4.0, self.colors.accent, 1.0)?;
+        } else {
+            let [cr, cg, cb, _] = self.colors.card;
+            self.fill(b, 4.0, [cr, cg, cb], 1.0)?;
+            self.outline(b, 4.0, self.colors.ink, 0.12, 1.0)?;
+        }
+        self.hit(b, Hit::App(action), 4.0)?;
+        self.label(text, b, 12.5, primary, if primary { self.colors.on_accent } else { self.colors.ink }, 1.0, CENTER)
+    }
+
     fn switch_shape(&self, r: D2D_RECT_F, on: bool) -> Result<()> {
+        // Windows 11: aus = Rand und Knopf in Grau links, an = gefüllt in Akzentfarbe, Knopf rechts
         let radius = (r.bottom - r.top) / 2.0;
         if on {
             self.fill(r, radius, self.colors.accent, 1.0)?;
         } else {
-            self.outline(r, radius, self.colors.ink, 0.6, 1.0)?;
+            self.outline(r, radius, self.colors.ink, self.colors.muted, 1.0)?;
         }
-        let knob = if on { radius - 5.0 } else { radius - 6.0 };
-        let x = if on { r.right - radius } else { r.left + radius };
-        let ink = if on { self.colors.on_accent } else { self.colors.ink };
+        let knob = 6.0;
+        let x = if on { r.right - 3.0 - knob } else { r.left + 3.0 + knob };
+        let (ink, alpha) = if on { (self.colors.on_accent, 1.0) } else { (self.colors.ink, self.colors.muted) };
         unsafe {
-            let brush = self.target.CreateSolidColorBrush(&color(ink, if on { 1.0 } else { 0.75 }), None)?;
+            let brush = self.target.CreateSolidColorBrush(&color(ink, alpha), None)?;
             self.target.FillEllipse(&D2D1_ELLIPSE { point: Vector2 { X: x, Y: r.top + radius }, radiusX: knob, radiusY: knob }, &brush);
         }
         Ok(())
