@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "buddy-windows"
-version = "2.0.7"
+version = "2.0.8"
 dependencies = [
  "buddy-core",
  "serde_json",
