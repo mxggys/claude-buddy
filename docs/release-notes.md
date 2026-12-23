@@ -1,7 +1,5 @@
-Claude Desktop Buddy, neu gebaut in Rust: gleiches Aussehen, gleiche Funktionen, viel weniger Speicher.
-
-- Wer die bisherige Fassung hat, bekommt dies als normales Update. Einstellungen, Sammlung, Statistik und
-  Update-Schlüssel werden übernommen, die alte Fassung wird entfernt.
+- Update: Rechtsklick aufs Tray-Symbol → „Neue Version installieren und neu starten“. Einstellungen, Sammlung,
+  Statistik und Update-Schlüssel bleiben.
 - Neu installieren: die `.exe` herunterladen und doppelklicken. Sie installiert sich nach
-  `%LOCALAPPDATA%\Programs\ClaudeDesktopBuddy` und startet.
+  `%LOCALAPPDATA%\Programs\ClaudeDesktopBuddy` und startet (eine ältere Electron-Fassung wird dabei übernommen und entfernt).
 - Entfernen: Windows-Einstellungen → Apps → „Claude Desktop Buddy“.

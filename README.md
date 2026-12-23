@@ -8,6 +8,9 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 2.0.8
+- „Neu in Version“ auf der Startseite der Einstellungen zeigt die Neuerungen seit 2.0.
+
 ## Version 2.0.7
 - Tray-Menü kurz: Einstellungen, Nicht stören, Update installieren (falls da), Beenden. Alles andere steht in den Einstellungen.
 - Updates kommen nur noch aus den Rust-Releases (kein Ausweichen mehr auf das alte Vorab-Release).

@@ -96,8 +96,10 @@ Selbsttest geprüft (`GetProcessMemoryInfo`, Private Working Set).
   16,8 MB Arbeitsspeicher bei 0,1 % CPU. Der Electron-Code liegt in `archiv/electron/` (letzte Fassung: `v1.71.0`).
 - **Releases:** ein Push, der die Version in `rust/windows/Cargo.toml` erhöht, veröffentlicht `v<Version>` mit
   `Claude-Desktop-Buddy-Setup-<Version>.exe` und `latest.yml`. Der Updater nimmt nur Rust-Releases (`v2.…` und neuer).
+  Der Release-Text ist der Abschnitt „## Version <Version>“ aus dem README (vorher eintragen), darunter `docs/release-notes.md`.
 - **Prüfen ohne Windows-PC:** Actions → Rust → Run workflow mit „bilder“ legt Screenshots aller Einstellungsseiten
-  (hell und dunkel) in den Branch `einstellungen-bilder`. Die CI prüft außerdem den Neustart nach einem Absturz.
+  (hell und dunkel) in den Branch `einstellungen-bilder`. Die CI prüft außerdem den Neustart nach einem Absturz, echte Klicks (Rechtsklick auf die Figur, Tray-Symbol)
+  und den Arbeitsspeicher (unter 40 MB).
 - Figuren-Daten stehen als JSON in `rust/sprites/quelle/`; `build.rs` packt sie, `NEUE_REFS=1` schreibt die
   Prüfbilder nach gewollten Änderungen neu.
 

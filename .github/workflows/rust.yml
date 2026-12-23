@@ -135,6 +135,33 @@ jobs:
           if (-not (Alive)) { Fail "Absturz beim Tray-Menü" }
           Stop-Process -Name ClaudeBuddy -Force
           Get-Content $log
+      # Arbeitsspeicher wie im Task-Manager („Arbeitsspeicher“ = privater Arbeitssatz): im Leerlauf und nach den
+      # Einstellungen unter 40 MB
+      - name: Speicher prüfen
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class M {
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+          }
+          "@
+          function MB { $p = Get-Process ClaudeBuddy -ErrorAction Stop; $c = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess = $($p.Id)"; [math]::Round($c.WorkingSetPrivate / 1MB, 1) }
+          Start-Process target/release/ClaudeBuddy.exe
+          Start-Sleep -Seconds 20
+          $idle = MB
+          $h = [M]::FindWindow("ClaudeBuddyRust", [NullString]::Value)
+          [M]::PostMessage($h, 0x8001, [IntPtr]::Zero, [IntPtr]0x0202) | Out-Null
+          Start-Sleep -Seconds 4
+          $open = MB
+          $s = [M]::FindWindow("ClaudeBuddySettings", [NullString]::Value)
+          [M]::PostMessage($s, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+          Start-Sleep -Seconds 12
+          $after = MB
+          "Leerlauf: $idle MB · Einstellungen offen: $open MB · danach: $after MB"
+          Stop-Process -Name ClaudeBuddy -Force
+          if ($idle -gt 40 -or $after -gt 40) { throw "mehr als 40 MB Arbeitsspeicher" }
       # Bilder vom echten Einstellungsfenster, Seite für Seite, hell und dunkel (zum Prüfen ohne Windows-PC)
       - name: Bilder vom Einstellungsfenster
         if: inputs.bilder
@@ -182,4 +209,9 @@ jobs:
           printf "version: %s\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\nreleaseDate: '%s'\n" \
             "$V" "$F" "$SHA" "$SIZE" "$F" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" > latest.yml
           cat latest.yml
-          gh release create "v$V" "$F" latest.yml --title "$V" --notes-file ../docs/release-notes.md
+          # Text: der Abschnitt „## Version <V>“ aus dem README, darunter Installieren/Entfernen
+          awk -v head="## Version $V" '$0 == head { f = 1; next } /^## / { f = 0 } f' ../README.md | sed '/./,$!d' > notes.md
+          if [ -s notes.md ]; then printf '\n---\n\n' >> notes.md; fi
+          cat ../docs/release-notes.md >> notes.md
+          cat notes.md
+          gh release create "v$V" "$F" latest.yml --title "$V" --notes-file notes.md
