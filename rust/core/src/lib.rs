@@ -7,6 +7,7 @@ pub mod canvas;
 pub mod claude;
 pub mod kalender;
 pub mod pet;
+pub mod pfad;
 pub mod scene;
 pub mod screen;
 pub mod settings;

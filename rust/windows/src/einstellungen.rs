@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::mem::size_of;
 
 use buddy_core::canvas::Canvas;
+use buddy_core::pfad::{self, ICONS, Seg};
 use buddy_core::uebersicht::{Overview, thousands};
 use windows::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -71,34 +72,6 @@ pub const PAGES: [(&str, &str); 8] = [
 /// Seite „Statistik“ (für „Tagesbilanz ansehen“)
 pub const PAGE_STATS: usize = 6;
 
-/// Strich-Symbole wie im Electron-Fenster (SVG, 24 × 24, Strich 1,6): Pfade mit M, L, C, A, Z und Kreise „O x y r“
-const ICONS: [&[&str]; 12] = [
-    // Start, Figur, Zubehör, Verhalten
-    &["M4 11 L12 4 L20 11 L20 20 L15 20 L15 14 L9 14 L9 20 L4 20 Z"],
-    &["O 12 8 4", "M4 21 C5.5 17 8.5 15 12 15 C15.5 15 18.5 17 20 21"],
-    &["M4 15 C4 11 7.6 8 12 8 C16.4 8 20 11 20 15", "M2 15 L19 15 L22 13"],
-    &["M4 18 L9 11 L13 15 L20 6"],
-    // Rauchen, Feiertage & Wetter, Statistik, System (Zahnrad wird berechnet)
-    &["M3 15 L17 15 L17 18 L3 18 Z", "M19 15 L21 15 L21 18 L19 18", "M16 11 C16 9 18 9 18 7 C18 5 16 5 16 3"],
-    &[
-        "O 12 12 4",
-        "M12 2 L12 4",
-        "M12 20 L12 22",
-        "M2 12 L4 12",
-        "M20 12 L22 12",
-        "M5 5 L6.5 6.5",
-        "M17.5 17.5 L19 19",
-        "M5 19 L6.5 17.5",
-        "M17.5 6.5 L19 5",
-    ],
-    &["M5 20 L5 10", "M12 20 L12 4", "M19 20 L19 13"],
-    &["O 12 12 3", "GEAR"],
-    // Beenden, Füttern, Ball, Nicht stören
-    &["M12 3 L12 12", "M6.5 6.5 A8 8 0 1 0 17.5 6.5"],
-    &["M7 3 L7 11", "M5 3 L5 7 A2 2 0 0 0 9 7 L9 3", "M7 11 L7 21", "M17 3 C15 3 14 6 14 9 C14 12 15 12 17 12 L17 21"],
-    &["O 12 12 8", "M4.5 9.5 C9.5 10.5 14.5 10.5 19.5 9.5", "M4.5 14.5 C9.5 13.5 14.5 13.5 19.5 14.5"],
-    &["M20 14.5 A8 8 0 1 1 9.5 4 A6.5 6.5 0 0 0 20 14.5 Z"],
-];
 const ICON_QUIT: usize = 8;
 const ICON_FEED: usize = 9;
 const ICON_BALL: usize = 10;
@@ -1727,10 +1700,8 @@ impl Painter<'_> {
             let stroke = factory.CreateStrokeStyle(&props, None)?;
             let width = 1.6 * k;
             for part in ICONS[i] {
-                let nums = |t: &str| t.split_whitespace().filter_map(|n| n.parse::<f32>().ok()).collect::<Vec<_>>();
-                if let Some(rest) = part.strip_prefix("O ") {
-                    let n = nums(rest);
-                    let e = D2D1_ELLIPSE { point: at(n[0], n[1]), radiusX: n[2] * k, radiusY: n[2] * k };
+                if let [Seg::Circle(cx, cy, r)] = pfad::parse(part).as_slice() {
+                    let e = D2D1_ELLIPSE { point: at(*cx, *cy), radiusX: r * k, radiusY: r * k };
                     self.target.DrawEllipse(&e, &brush, width, &stroke);
                     continue;
                 }
@@ -1751,41 +1722,33 @@ impl Painter<'_> {
                     sink.EndFigure(D2D1_FIGURE_END_CLOSED);
                 } else {
                     let mut open = false;
-                    let mut tokens = part.split_whitespace().peekable();
-                    while let Some(cmd) = tokens.next() {
-                        let mut take = |n: usize| (0..n).filter_map(|_| tokens.next()?.parse::<f32>().ok()).collect::<Vec<_>>();
-                        match cmd.chars().next().unwrap_or(' ') {
-                            'M' => {
-                                let v = take(2);
+                    for seg in pfad::parse(part) {
+                        match seg {
+                            Seg::Move(x, y) => {
                                 if open {
                                     sink.EndFigure(D2D1_FIGURE_END_OPEN);
                                 }
-                                sink.BeginFigure(at(v[0], v[1]), D2D1_FIGURE_BEGIN_HOLLOW);
+                                sink.BeginFigure(at(x, y), D2D1_FIGURE_BEGIN_HOLLOW);
                                 open = true;
                             }
-                            'L' => {
-                                let v = take(2);
-                                sink.AddLine(at(v[0], v[1]));
+                            // ohne begonnene Figur nichts anhängen (Direct2D würde sonst den Pfad verwerfen)
+                            _ if !open => {}
+                            Seg::Line(x, y) => sink.AddLine(at(x, y)),
+                            Seg::Cubic(v) => {
+                                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1: at(v[0], v[1]), point2: at(v[2], v[3]), point3: at(v[4], v[5]) })
                             }
-                            'C' => {
-                                let v = take(6);
-                                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1: at(v[0], v[1]), point2: at(v[2], v[3]), point3: at(v[4], v[5]) });
-                            }
-                            'A' => {
-                                let v = take(7);
-                                sink.AddArc(&D2D1_ARC_SEGMENT {
-                                    point: at(v[5], v[6]),
-                                    size: D2D_SIZE_F { width: v[0] * k, height: v[1] * k },
-                                    rotationAngle: v[2],
-                                    sweepDirection: if v[4] > 0.5 { D2D1_SWEEP_DIRECTION_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE },
-                                    arcSize: if v[3] > 0.5 { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
-                                });
-                            }
-                            'Z' => {
+                            Seg::Arc(v) => sink.AddArc(&D2D1_ARC_SEGMENT {
+                                point: at(v[5], v[6]),
+                                size: D2D_SIZE_F { width: v[0] * k, height: v[1] * k },
+                                rotationAngle: v[2],
+                                sweepDirection: if v[4] > 0.5 { D2D1_SWEEP_DIRECTION_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE },
+                                arcSize: if v[3] > 0.5 { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
+                            }),
+                            Seg::Close => {
                                 sink.EndFigure(D2D1_FIGURE_END_CLOSED);
                                 open = false;
                             }
-                            _ => {}
+                            Seg::Circle(..) => {}
                         }
                     }
                     if open {
