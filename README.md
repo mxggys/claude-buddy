@@ -8,6 +8,12 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 2.0.11
+- Zubehör aussortiert: 32 Teile sind raus (u. a. Zahnstocher, Grillz, Bubble-Tea, Bett, Teddy, Kamin, Kühlschrank, Schal, Goldkette, Sturmfeuerzeug, Zauberhut, Tiara, Frosch, Quietscheente, Schnecke und acht Effekte).
+- 20 Teile neu gezeichnet: Vape, Neon-Vape (jetzt mit eigenem Bild), XXL- und Gold-Joint, alle drei Kronen, Capybara, Aschenbecher, Shisha, Bong, die vier Dosen, Snus-Dose und Zigarettenschachtel.
+- Gold-Umriss ist jetzt eine echte goldene Kontur mit wanderndem Glanz.
+- Polarlicht als leuchtender Vorhang hinter der Figur, Rauchring-Profi bläst plastische Ringe und Ringketten.
+
 ## Version 2.0.10
 - Programm-Symbol aus der Figur in der .exe: Startmenü, Windows-Einstellungen → Apps und Explorer zeigen Mini-Claude statt des leeren Standard-Symbols.
 - Das Log notiert den Claude-Status (arbeitet, wartet, fertig) und Meldungen, ohne Inhalte aus der Sitzung.

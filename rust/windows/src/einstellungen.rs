@@ -178,11 +178,11 @@ pub struct View {
 
 /// Neuigkeiten, einmal nach jedem Update auf der Startseite (wie `CHANGELOG`)
 pub const NEWS: &[&str] = &[
+    "Zubehör aussortiert: 32 Teile raus, 20 Teile und drei Effekte neu gezeichnet",
     "Einstellungen wieder im gewohnten Design, mit Schnell-Kacheln auf der Startseite",
     "Rechtsklick auf die Figur öffnet die Einstellungen, das Tray-Menü ist jetzt kurz",
     "Sprüche aus: nur noch „Claude ist fertig“, „Claude wartet“ und der Fokus-Timer",
     "Wochenrückblick unter Statistik",
-    "Flüssig mit 60 Bildern pro Sekunde; nach einem Absturz startet der Buddy von selbst neu",
 ];
 
 impl View {
