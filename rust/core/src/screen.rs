@@ -23,6 +23,8 @@ pub struct Screen {
 }
 
 /// Ballspiel: breiter Streifen über die ganze Breite des Arbeitsbereichs (wie `windowSize` mit `wide`)
+mod wetter;
+
 pub fn wide_size(size: f64, area_w: f64) -> (f64, f64) {
     (area_w, window_size(size).1 + js_round(340.0 * size.max(1.0)))
 }
@@ -66,6 +68,7 @@ impl Screen {
         self.snow(pet);
         // Schatten
         self.effect_lights(pet, t);
+        self.wetter_back(pet, t);
         // hängt am Fenster: kein Boden darunter
         if !pet.hanging() {
             let (sx, sy, rx, ry, a) = pet.shadow();
@@ -102,6 +105,7 @@ impl Screen {
         self.hoop(pet);
         self.ball(pet);
         self.rps(pet, t, fx);
+        self.wetter_front(pet, t);
     }
 
     /// Schere, Stein, Papier: helle Blase über dem Kopf mit wippender Faust, dann beide Zeichen (wie `drawRps`)
@@ -900,6 +904,8 @@ pub struct LabelBox {
     pub flash: bool,
     /// dunkle Schrift ohne Schild (Schere, Stein, Papier)
     pub ink: bool,
+    /// helle Schrift ohne Schild (Wetter-Spiel)
+    pub light: bool,
 }
 
 impl Screen {
@@ -945,6 +951,7 @@ impl Screen {
     /// alle Schilder: Sprechblase oder Pausen-Schild, dazu am Korb Spielstand und „Korb!“
     pub fn labels(&self, pet: &Pet, t: f64) -> Vec<LabelBox> {
         let mut out: Vec<LabelBox> = self.label(pet, t).into_iter().collect();
+        self.wetter_labels(pet, &mut out);
         if let Some(r) = pet.spiel.rps.as_ref() {
             let since = t - r.start;
             let px = js_round(2.0 * pet.opt.size.min(1.5)).max(1.0) * 1.5;

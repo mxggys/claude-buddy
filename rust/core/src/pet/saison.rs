@@ -122,8 +122,10 @@ impl Pet {
             lamp: false,
             night,
             egg: preview == Some("easter") || (e.ostern && self.saison.date.easter()),
-            glasses: self.sunny(t) && awake,
-            umbrella: self.rainy(t) || matches!(self.env.flora_weather.as_str(), "rain" | "hail"),
+            glasses: (self.sunny(t) || self.spiel.wetter.as_ref().is_some_and(|w| w.glasses())) && awake,
+            umbrella: self.rainy(t)
+                || matches!(self.env.flora_weather.as_str(), "rain" | "hail")
+                || self.spiel.wetter.as_ref().is_some_and(|w| w.umbrella()),
             snowcap: self.saison.snow.cap > 0.5,
         }
     }
@@ -265,6 +267,9 @@ impl Pet {
 
     /// Schnee liegt mit der Zeit am Boden, dann baut sie einen Schneemann (wie `updateSnow`)
     fn update_snow(&mut self, dt: f64, t: f64) {
+        if self.spiel.wetter.is_some() {
+            return;
+        }
         let falling = self.snow_falls(t) && !self.hard_save();
         let s = &mut self.saison.snow;
         if falling {

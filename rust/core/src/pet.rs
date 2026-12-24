@@ -14,6 +14,7 @@ mod saison;
 mod spiel;
 mod termine;
 mod umwelt;
+pub mod wetterspiel;
 
 pub use alltag::{Label, STACK_EVERY, classify, fmt_min, summary};
 pub use fenster::{Desk, Perch, Platform, Rect, Side, Trip};
@@ -1257,7 +1258,7 @@ impl Pet {
             let angle = roll / 900.0 * std::f64::consts::TAU;
             return Pose { foot_x, foot_y, w, h, top: self.dh / 2.0 - up, pivot_up: self.dh / 2.0, angle };
         }
-        Pose { foot_x, foot_y, w, h, top: -up, pivot_up: 0.0, angle: self.can_tilt(t) }
+        Pose { foot_x, foot_y, w, h, top: -up, pivot_up: 0.0, angle: self.can_tilt(t) + self.wetter_lean(t) }
     }
 
     fn can_tilt(&self, t: f64) -> f64 {
@@ -1314,6 +1315,7 @@ impl Pet {
         // Ball fliegt auch weiter, während man die Figur hält
         self.update_ball(dt, t);
         self.update_rps(t);
+        self.update_wetter(dt, t);
         self.update_food(dt, t);
         self.update_meal(t);
         self.update_gift(dt, t);
@@ -1331,19 +1333,22 @@ impl Pet {
             return;
         }
         self.check_perch_edge();
-        self.update_pounce(dt, t);
-        self.update_return_home(t);
-        self.update_app_life(t);
-        self.update_claude(t);
-        self.update_day_moments(t);
-        self.update_trip(t);
-        self.update_parkour(t);
-        self.update_climb(dt, t);
-        self.duo_tick(t);
-        self.update_duo(t);
-        self.update_welcome(t);
-        self.update_sweep(t);
-        self.update_walk(dt, t);
+        // im Wetter-Spiel bleibt die Figur im Feld: kein Herumlaufen, Klettern, Ausflüge
+        if self.spiel.wetter.is_none() {
+            self.update_pounce(dt, t);
+            self.update_return_home(t);
+            self.update_app_life(t);
+            self.update_claude(t);
+            self.update_day_moments(t);
+            self.update_trip(t);
+            self.update_parkour(t);
+            self.update_climb(dt, t);
+            self.duo_tick(t);
+            self.update_duo(t);
+            self.update_welcome(t);
+            self.update_sweep(t);
+            self.update_walk(dt, t);
+        }
         let k = self.opt.size.max(0.6);
         if self.acting(t) && self.on_ground {
             let (lo, hi) = (self.edge(), self.area_w - self.dw - self.edge());
@@ -1788,6 +1793,7 @@ impl Pet {
         let busy = self.dragging
             || self.spiel.ball.on
             || self.spiel.rps.is_some()
+            || self.spiel.wetter.is_some()
             || self.win.perch.is_some_and(|p| p.climbing)
             || self.sliding
             || self.walk_to.is_some()
@@ -1832,6 +1838,9 @@ impl Pet {
 
     /// Mauszeiger (DIP im Arbeitsbereich), wird regelmäßig gemeldet; `None`: außerhalb
     pub fn pointer_move(&mut self, x: f64, y: f64, t: f64, day: i64) {
+        if self.wetter_pointer_move(x) {
+            return;
+        }
         if self.ball_pointer_move(x, y, t) {
             self.cursor = Some((x, y));
             self.last_cursor_move = t;
@@ -1938,6 +1947,10 @@ impl Pet {
 
     /// linke Taste gedrückt; `true`, wenn die Figur getroffen wurde
     pub fn pointer_down(&mut self, x: f64, y: f64, t: f64, day: i64) -> bool {
+        // Regler des Wetter-Spiels
+        if self.wetter_pointer_down(x, y, t) {
+            return true;
+        }
         // Geschenk auspacken hat Vorrang (liegt nie über der Figur)
         if self.over_gift(x, y) {
             self.open_gift(t);
@@ -1968,6 +1981,9 @@ impl Pet {
 
     /// linke Taste losgelassen: Klick = Hüpfer, Ziehen = neuer Stammplatz oder Wurf
     pub fn pointer_up(&mut self, t: f64) {
+        if self.wetter_pointer_up() {
+            return;
+        }
         if self.ball_pointer_up(t) {
             return;
         }

@@ -843,6 +843,7 @@ mod win {
                 cc_hooks: umwelt::hooks_installed(),
                 cc_error: self.cc_error.clone(),
                 rps_last: self.rps_last.clone(),
+                wetter_on: self.pet.wetter_on(),
                 colors2: cat.iter().find(|c| c.id == s.str_or("zweiteFigur", "")).map(|e| e.farben.clone()).unwrap_or_default(),
             })
         }
@@ -977,6 +978,7 @@ mod win {
                 A::Ball => self.command(ID_BALL, &cat),
                 A::Hoop => self.command(ID_HOOP, &cat),
                 A::Rps(you) => self.rps(you, t),
+                A::Wetter => self.pet.toggle_wetter(t),
                 A::NewsSeen => self.settings.set("gesehenVersion", json!(env!("CARGO_PKG_VERSION"))),
                 A::Preview => self.pet.start_preview(t),
                 A::WeatherNow => self.weather_refresh(),
@@ -1304,7 +1306,11 @@ mod win {
                 }
             }
             // durchklickbar, außer der Zeiger liegt auf der Figur
-            let through = !self.pet.holding() && !self.pet.over(cx, cy) && !self.pet.over_gift(cx, cy) && !self.pet.over_ball(cx, cy);
+            let through = !self.pet.holding()
+                && !self.pet.over(cx, cy)
+                && !self.pet.over_gift(cx, cy)
+                && !self.pet.over_ball(cx, cy)
+                && !self.pet.over_wetter(cx, cy);
             if through != self.click_through {
                 self.click_through = through;
                 unsafe {
@@ -1429,7 +1435,11 @@ mod win {
 
         /// Fensterbild: normal klein, beim Ballspiel ein breiter Streifen
         fn make_screen(&self) -> Screen {
-            if self.pet.ball_on() { Screen::new_wide(self.pet.opt.size, self.dpr, self.pet.area_w) } else { Screen::new(self.pet.opt.size, self.dpr) }
+            if self.pet.ball_on() || self.pet.wetter_on() {
+                Screen::new_wide(self.pet.opt.size, self.dpr, self.pet.area_w)
+            } else {
+                Screen::new(self.pet.opt.size, self.dpr)
+            }
         }
 
         fn set_size(&mut self, size: f64) {

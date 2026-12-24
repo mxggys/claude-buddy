@@ -51,6 +51,8 @@ pub struct Spiel {
     pub pet_name: String,
     /// Schere, Stein, Papier: läuft gerade eine Runde
     pub rps: Option<Rps>,
+    /// Wetter-Spiel läuft
+    pub wetter: Option<super::wetterspiel::Wetter>,
 }
 
 /// Schere, Stein, Papier (wie `playRps`): 0 = Schere, 1 = Stein, 2 = Papier
@@ -108,7 +110,7 @@ impl Pet {
     }
     /// Maus hält gerade etwas fest (Figur oder Ball)
     pub fn holding(&self) -> bool {
-        self.dragging || self.spiel.ball.held
+        self.wetter_dragging() || self.dragging || self.spiel.ball.held
     }
 
     /// erzwungen laufen (auch wenn „Läuft herum“ aus ist): Heimweg, Anschleichen, Ball

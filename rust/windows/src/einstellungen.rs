@@ -104,6 +104,8 @@ pub enum Action {
     Hoop,
     /// Schere, Stein, Papier: 0 = Schere, 1 = Stein, 2 = Papier
     Rps(u8),
+    /// Wetter-Spiel an/aus
+    Wetter,
     /// „Neu in Version“ gelesen
     NewsSeen,
     Birthday,
@@ -174,15 +176,17 @@ pub struct View {
     pub cc_error: String,
     /// letzte Runde Schere, Stein, Papier
     pub rps_last: String,
+    /// Wetter-Spiel läuft
+    pub wetter_on: bool,
 }
 
 /// Neuigkeiten, einmal nach jedem Update auf der Startseite (wie `CHANGELOG`)
 pub const NEWS: &[&str] = &[
+    "Wetter-Spiel: Schnee, Regen, Wind und Sonne per Regler, die Figur reagiert (Spielen)",
     "Zubehör aussortiert: 32 Teile raus, 20 Teile und drei Effekte neu gezeichnet",
     "Einstellungen wieder im gewohnten Design, mit Schnell-Kacheln auf der Startseite",
     "Rechtsklick auf die Figur öffnet die Einstellungen, das Tray-Menü ist jetzt kurz",
     "Sprüche aus: nur noch „Claude ist fertig“, „Claude wartet“ und der Fokus-Timer",
-    "Wochenrückblick unter Statistik",
 ];
 
 impl View {
@@ -979,6 +983,14 @@ impl Painter<'_> {
             "Schere, Stein, Papier",
             &detail,
             Control::Choices(vec!["Schere".into(), "Stein".into(), "Papier".into()], None, vec![Action::Rps(0), Action::Rps(1), Action::Rps(2)]),
+            left,
+            right,
+            y,
+        )?;
+        self.card(
+            "Wetter-Spiel",
+            "Ein Feld um die Figur: Schnee, Regen, Wind und Sonne per Regler einstellen, sie reagiert darauf.",
+            Control::Button(if v.wetter_on { "Beenden" } else { "Starten" }.into(), Action::Wetter, !v.wetter_on),
             left,
             right,
             y,

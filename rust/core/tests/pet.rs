@@ -1055,3 +1055,60 @@ fn schere_stein_papier_und_flora_schirm() {
     let (scene, _) = p.scene(t);
     assert!(scene.season.umbrella, "kein Schirm bei Flora-Regen");
 }
+
+#[test]
+fn wetter_spiel() {
+    let mut p = pet("claude:original", Lively::Normal);
+    let mut screen = Screen::new_wide(1.0, 1.5, p.area_w);
+    let mut t = 2000.0;
+    let step = |p: &mut Pet, screen: &mut Screen, t: &mut f64, ms: f64| {
+        let end = *t + ms;
+        while *t < end {
+            p.update(1.0 / 30.0, *t);
+            screen.follow(p);
+            screen.render(p, *t);
+            *t += 1000.0 / 30.0;
+        }
+    };
+    step(&mut p, &mut screen, &mut t, 500.0);
+    p.toggle_wetter(t);
+    assert!(p.wetter_on());
+    assert_eq!(p.spiel.want_wide.take(), Some(true));
+    let home = p.x;
+    // Regler „Regen“ auf etwa 80 % ziehen
+    let l = p.wetter_layout();
+    let (a, b, y) = l.tracks[1];
+    assert!(p.over_wetter(a, y));
+    assert!(p.pointer_down(a, y, t, 0));
+    assert!(p.holding());
+    p.pointer_move(a + (b - a) * 0.8, y, t, 0);
+    p.pointer_up(t);
+    assert!(!p.holding());
+    let rain = p.spiel.wetter.as_ref().unwrap().level[1];
+    assert!((rain - 0.8).abs() < 0.02, "Regen {rain}");
+    step(&mut p, &mut screen, &mut t, 3000.0);
+    let (scene, _) = p.scene(t);
+    assert!(scene.season.umbrella, "kein Schirm bei Regen");
+    // alle Regentropfen bleiben im Feld
+    let (x0, _, x1, _) = p.wetter_layout().field;
+    assert!(p.particles.iter().any(|q| q.kind == buddy_core::pet::Kind::Rain));
+    assert!(p.particles.iter().filter(|q| q.kind == buddy_core::pet::Kind::Rain).all(|q| q.x >= x0 - 1.0 && q.x <= x1 + 1.0));
+    // Schneesturm: Haube auf dem Kopf, Schnee am Boden, Figur friert und neigt sich
+    p.spiel.wetter.as_mut().unwrap().level = [1.0, 0.0, 0.9, 0.0];
+    step(&mut p, &mut screen, &mut t, 12000.0);
+    let w = p.spiel.wetter.as_ref().unwrap();
+    assert!(w.cap > 0.5 && w.pile > 0.3 && w.cold > 0.5, "Schnee {} {} {}", w.cap, w.pile, w.cold);
+    assert!(p.scene(t).0.season.snowcap);
+    assert!(p.wetter_lean(t) > 0.03);
+    // die Figur bleibt im Feld stehen
+    assert!((p.x - home).abs() < 1.0, "weggelaufen: {} → {}", home, p.x);
+    // Beschriftung: Titel, vier Namen, vier Prozente
+    assert_eq!(screen.labels(&p, t).iter().filter(|l| l.light).count(), 9);
+    // Schließen-Knopf beendet das Spiel und räumt auf
+    let (cx, cy, _) = p.wetter_layout().close;
+    assert!(!p.pointer_down(cx, cy, t, 0));
+    assert!(!p.wetter_on());
+    assert_eq!(p.spiel.want_wide.take(), Some(false));
+    step(&mut p, &mut screen, &mut t, 500.0);
+    assert!(!p.scene(t).0.season.snowcap);
+}
