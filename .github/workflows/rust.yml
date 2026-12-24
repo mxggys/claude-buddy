@@ -42,6 +42,20 @@ jobs:
       - run: cargo clippy --release -p buddy-core --tests --examples -- -D warnings
       - run: cargo clippy --release -p buddy-windows -- -D warnings
       - run: cargo build --release -p buddy-windows
+      # Programm-Symbol steckt in der .exe (Startmenü, Apps, Explorer)
+      - name: Programm-Symbol prüfen
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class R {
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string f, IntPtr h, uint flags);
+            [DllImport("kernel32.dll")] public static extern IntPtr FindResource(IntPtr m, IntPtr name, IntPtr type);
+          }
+          "@
+          $m = [R]::LoadLibraryEx((Resolve-Path target/release/ClaudeBuddy.exe).Path, [IntPtr]::Zero, 2)
+          if ([R]::FindResource($m, [IntPtr]1, [IntPtr]14) -eq [IntPtr]::Zero) { throw "kein Programm-Symbol in der .exe" }
+          "Programm-Symbol vorhanden"
       # Claude Code vorgetäuscht: Sitzung arbeitet, wird fertig, stellt eine Frage; der Buddy erkennt alles und läuft weiter
       - name: Claude-Test
         shell: pwsh
