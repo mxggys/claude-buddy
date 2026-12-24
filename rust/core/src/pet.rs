@@ -1218,7 +1218,7 @@ impl Pet {
         let drops = self.drops.iter().map(|d| (d.0, d.1)).collect();
         let typing = self.is_typing(t).then_some((self.day.wing_down, if self.day.pressed_until > t { self.day.pressed_key } else { None }));
         let app = if self.day.app_reactions && self.state != State::Sleep && !self.hard_save() { self.day.app } else { None };
-        let sweat = (self.day.sweat_until > t).then(|| 1.0 - (self.day.sweat_until - t) / 2200.0);
+        let sweat = (self.day.sweat_until > t).then_some(1.0 - (self.day.sweat_until - t) / 2200.0);
         let stack = self.stack_now(self.day.stack_day);
         let scene = Scene {
             look,
