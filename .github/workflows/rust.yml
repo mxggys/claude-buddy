@@ -42,6 +42,36 @@ jobs:
       - run: cargo clippy --release -p buddy-core --tests --examples -- -D warnings
       - run: cargo clippy --release -p buddy-windows -- -D warnings
       - run: cargo build --release -p buddy-windows
+      # Claude Code vorgetäuscht: Sitzung arbeitet, wird fertig, stellt eine Frage; der Buddy erkennt alles und läuft weiter
+      - name: Claude-Test
+        shell: pwsh
+        run: |
+          $log = "$env:APPDATA/claude-buddy/rust.log"
+          function Wait-Log($text, $secs) {
+            for ($i = 0; $i -lt $secs * 2; $i++) {
+              if ((Test-Path $log) -and (Get-Content $log -Raw).Contains($text)) { return $true }
+              Start-Sleep -Milliseconds 500
+            }
+            return $false
+          }
+          function Fail($why) { Get-Content $log -ErrorAction SilentlyContinue; throw $why }
+          $env:CLAUDE_CONFIG_DIR = "$env:RUNNER_TEMP/claude-test"
+          $dir = "$env:CLAUDE_CONFIG_DIR/projects/test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $f = "$dir/sitzung.jsonl"
+          '{"type":"user","message":{"content":"Bitte baue das"}}' | Set-Content $f
+          Remove-Item $log -ErrorAction SilentlyContinue
+          Start-Process target/release/ClaudeBuddy.exe
+          if (-not (Wait-Log "claude: arbeitet" 25)) { Fail "erkennt nicht, dass Claude arbeitet" }
+          Start-Sleep -Seconds 22
+          '{"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Fertig"}]}}' | Add-Content $f
+          if (-not (Wait-Log "claude: fertig nach" 10)) { Fail "erkennt nicht, dass Claude fertig ist" }
+          if (-not (Wait-Log "claude: ruhig" 5)) { Fail "Tray-Punkt geht nach dem Fertigwerden nicht weg" }
+          '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"AskUserQuestion","input":{}}]}}' | Add-Content $f
+          if (-not (Wait-Log "claude: wartet" 10)) { Fail "erkennt nicht, dass Claude auf dich wartet" }
+          if (-not (Get-Process ClaudeBuddy -ErrorAction SilentlyContinue)) { Fail "Absturz im Claude-Test" }
+          Stop-Process -Name ClaudeBuddy -Force
+          Get-Content $log
       # stürzt das Programm ab, startet es sich neu; gleich nach einem Absturz-Neustart nicht noch einmal
       - name: Neustart nach Absturz prüfen
         shell: pwsh

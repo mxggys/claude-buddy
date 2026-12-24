@@ -14,6 +14,7 @@ pub mod settings;
 pub mod sha256;
 pub mod sprites;
 pub mod stats;
+pub mod symbol;
 pub mod uebersicht;
 pub mod umstieg;
 pub mod update;

@@ -1460,7 +1460,8 @@ mod win {
                         self.claude_notice("Claude wartet auf dich");
                     }
                 }
-                umwelt::Event::ClaudeDone(_) => {
+                umwelt::Event::ClaudeDone(ms) => {
+                    log!("claude: fertig nach {} s", (ms / 1000.0).round());
                     self.set_tray_claude(Claude::Idle);
                     self.claude_notice("Claude ist fertig");
                 }
@@ -1490,6 +1491,7 @@ mod win {
             let away = self.hidden || idle_secs() >= 120.0;
             if away && self.settings.bool_or("claudeMeldung", true) && !self.pet.dnd(t) && self.pet.day.app != Some("meeting") {
                 self.balloon("Claude Code", text);
+                log!("meldung: {text}");
             }
         }
 
@@ -1499,6 +1501,14 @@ mod win {
                 return;
             }
             self.tray_claude = c;
+            log!(
+                "claude: {}",
+                match c {
+                    Claude::Working => "arbeitet",
+                    Claude::Question => "wartet",
+                    Claude::Idle => "ruhig",
+                }
+            );
             self.make_icon();
             unsafe {
                 let _ = Shell_NotifyIconW(NIM_MODIFY, &self.tray_data());
