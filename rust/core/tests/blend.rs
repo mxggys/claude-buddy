@@ -83,7 +83,6 @@ fn mischfarben_wie_in_electron() {
                 let parts: Vec<&str> = n.split(':').collect();
                 s.items.mouth = Some(leak(parts[1]));
                 s.mouth_use = parts[2].parse().unwrap();
-                s.grin = parts[1] == "GRILLZ";
             }
             n if n.starts_with("anzuenden:") => {
                 let parts: Vec<&str> = n.split(':').collect();
@@ -108,10 +107,6 @@ fn mischfarben_wie_in_electron() {
             "snus" => {
                 s.items.buddy = Some("SNUSCAN");
                 s.snus = true;
-            }
-            "zippo" => {
-                s.items.buddy = Some("ZIPPO");
-                s.zippo_open = true;
             }
             "hunger" => s.munchies = true,
             "goldumriss" => s.items.effect = Some("GOLDOUTLINE"),
@@ -180,9 +175,6 @@ fn mischfarben_wie_in_electron() {
                     }
                 }
                 s.season.lantern = flags.contains('l') && s.season.night > 0.5;
-                if flags.contains('b') {
-                    s.items.buddy = Some("BED");
-                }
             }
             "schneehaube" => s.season.snowcap = true,
             _ => panic!("{name}"),

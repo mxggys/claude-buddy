@@ -90,8 +90,6 @@ pub static ACTIONS: &[Action] = &[
     a("bong", &["coffee", "sip", "sip", "sip", "sip", "coffee", "happy"], 350.0, 2450.0),
     a("energy", &["coffee", "sip", "sip", "sip", "coffee"], 380.0, 1900.0),
     a("snus", &["idle", "smokeHold", "smokeHold", "happy"], 400.0, 1600.0),
-    a("boba", &["coffee", "sip", "sip", "sip", "coffee", "happy"], 380.0, 2280.0),
-    a("fridge", &["idle", "happy", "happy"], 400.0, 1200.0),
     a("shisha", &["idle", "smokeUp", "smokeUp", "smokeUp", "smokeUp", "idle", "happy", "happy"], 300.0, 2400.0),
     a("coffee", &["coffee", "coffee", "coffee", "sip", "sip", "coffee", "coffee", "sip", "coffee"], 600.0, 5400.0),
     a("greet", &["wave1", "wave2"], 220.0, 2200.0),
@@ -156,10 +154,6 @@ pub enum Kind {
     Ring,
     Glint,
     Gold,
-    Flame,
-    Diamond,
-    Crystal,
-    Bokeh,
     Snow,
     Bubble,
     Spark,
@@ -239,9 +233,6 @@ enum Later {
     CalmDown,
     CigReset,
     RelightExhale,
-    BuddyHeart,
-    FridgeCan,
-    BounceAfter,
     Bubble(bool),
     BuddyCloud(bool),
     Hyper,
@@ -1000,10 +991,7 @@ impl Pet {
             | Later::CalmDown
             | Later::CigReset
             | Later::RelightExhale) => self.smoke_later(w, t),
-            w
-            @ (Later::BuddyHeart | Later::FridgeCan | Later::BounceAfter | Later::Bubble(_) | Later::BuddyCloud(_) | Later::Hyper | Later::Snus) => {
-                self.buddy_later(w, t)
-            }
+            w @ (Later::Bubble(_) | Later::BuddyCloud(_) | Later::Hyper | Later::Snus) => self.buddy_later(w, t),
             Later::PauseWave => self.start_action(if self.front() { "wave" } else { "hop" }, t),
             Later::MorningWave => {
                 if !self.dnd(t) {
@@ -1238,11 +1226,9 @@ impl Pet {
             sleep: self.state == State::Sleep,
             beak: self.beak_until > t,
             mouth_use: self.mouth_use_ms(t),
-            grin: self.smoke.grin_until > t,
             stoned: self.smoke.stoned_until > t,
             munchies: self.smoke.munchies_until > t && self.day.chatty,
             snus: self.smoke.snus_until > t,
-            zippo_open: self.smoke.zippo_open_until > t,
             season: self.season_scene(t),
             ..Scene::plain(frame, flip)
         };
@@ -1749,7 +1735,6 @@ impl Pet {
                     p.vx *= 0.97;
                 }
                 Kind::Gold => p.vx = (p.life * 8.0 + p.seed).sin() * 8.0,
-                Kind::Flame => p.vx = (p.life * 14.0 + p.seed).sin() * 12.0,
                 Kind::Snow => {
                     if p.y > ground {
                         p.life = 0.0;
@@ -1757,7 +1742,7 @@ impl Pet {
                 }
                 Kind::Bubble => p.vx = (p.life * 12.0).sin() * 6.0,
                 Kind::Spark => {}
-                Kind::Glint | Kind::Diamond | Kind::Crystal | Kind::Bokeh => {}
+                Kind::Glint => {}
                 Kind::Confetti => {
                     p.vy = (p.vy + 160.0 * dt).min(70.0);
                     p.vx = p.vx * 0.98 + (p.life * 18.0 + p.seed).sin() * 40.0 * dt;
@@ -1787,11 +1772,7 @@ impl Pet {
                     Kind::Ring => 0.55,
                     Kind::Glint => 1.8,
                     Kind::Gold => 0.6,
-                    Kind::Flame => 1.6,
-                    Kind::Diamond => 1.1,
-                    Kind::Crystal => 0.5,
                     Kind::Snow => 0.2,
-                    Kind::Bokeh => 0.35,
                     Kind::Bubble => 2.2,
                     Kind::Spark => 4.0,
                     Kind::Rain => 0.3,

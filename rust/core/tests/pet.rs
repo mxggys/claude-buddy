@@ -297,24 +297,7 @@ fn rauchen_und_effekte() {
     assert_eq!(p.items.butts, 1);
     assert_eq!(p.items.cig_left.ceil(), 9.0);
     // Vape und alle Effekte zeichnen ohne Fehler
-    for fx in [
-        "FIREAURA",
-        "SMOKEAURA",
-        "RINGPRO",
-        "GOLDDUST",
-        "GLITTER",
-        "GOLDOUTLINE",
-        "DIAMOND",
-        "SNOWAROUND",
-        "BREATH",
-        "COZYGLOW",
-        "AURORA",
-        "STARCIRCLE",
-        "BOKEH",
-        "FROSTFLOOR",
-        "GOLDSHADOW",
-        "CRYSTALS",
-    ] {
+    for fx in ["SMOKEAURA", "RINGPRO", "GOLDDUST", "GLITTER", "GOLDOUTLINE", "SNOWAROUND", "COZYGLOW", "AURORA"] {
         p.smoke.effect = Some(fx);
         p.items.effect = Some(fx);
         p.items.mouth = Some(if fx == "RINGPRO" { "CIGAR" } else { "FRUITVAPE" });
@@ -355,14 +338,6 @@ fn begleiter_benutzen() {
     assert!(p.smoke.stoned_until > t);
     step(&mut p, &mut screen, &mut t, 7500.0);
     assert!(p.smoke.munchies_until > t, "kein Heißhunger");
-    // Kühlschrank: auf, Dose trinken, danach Hüpfer
-    p.items.buddy = Some("FRIDGE");
-    p.action = None;
-    assert!(p.use_buddy(t));
-    assert_eq!(p.action, Some("fridge"));
-    step(&mut p, &mut screen, &mut t, 1300.0);
-    assert_eq!(p.action, Some("energy"));
-    step(&mut p, &mut screen, &mut t, 2500.0);
     // Energy-Dose: danach kurz hyper mit Funken
     p.items.buddy = Some("ENERGYCAN");
     p.action = None;
@@ -377,16 +352,16 @@ fn begleiter_benutzen() {
     step(&mut p, &mut screen, &mut t, 1000.0);
     assert!(p.smoke.snus_until > t);
     // von selbst: irgendwann benutzt er den Begleiter
-    p.items.buddy = Some("ZIPPO");
+    p.items.buddy = Some("SHISHA");
     p.smoke.by_itself = true;
     p.smoke.rate = 2.2;
     p.action = None;
-    let mut opened = false;
+    let mut used = false;
     for _ in 0..60 {
         step(&mut p, &mut screen, &mut t, 1000.0);
-        opened |= p.smoke.zippo_open_until > t;
+        used |= p.action == Some("shisha");
     }
-    assert!(opened, "Zippo nie von selbst geöffnet");
+    assert!(used, "Shisha nie von selbst benutzt");
 }
 
 #[test]

@@ -118,8 +118,6 @@ impl Pet {
     pub fn on_gift(&mut self, item: Option<&'static str>, golden: bool, t: f64) {
         let slot = item.and_then(|i| ITEMS.iter().find(|x| x.0 == i)).map(|x| x.2);
         let preview = match item {
-            Some("NEONVAPE") => Some("VAPE"),
-            Some("BED") => Some("MINITEDDY"),
             Some(_) if slot == Some("effekt") => Some("STAR"),
             other => other,
         };

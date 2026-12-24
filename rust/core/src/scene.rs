@@ -46,13 +46,11 @@ pub struct Scene<'a> {
     pub beak: bool,
     /// Mund-Teil wird gerade benutzt: seit wie vielen ms (−1: nicht)
     pub mouth_use: f64,
-    /// Grillz zeigen, rote Augen, Heißhunger
-    pub grin: bool,
+    /// rote Augen, Heißhunger
     pub stoned: bool,
     pub munchies: bool,
-    /// Snus unter der Lippe, Sturmfeuerzeug offen
+    /// Snus unter der Lippe
     pub snus: bool,
-    pub zippo_open: bool,
     /// Feiertage, Saison, Uhrzeit-Outfits, Wetter-Teile, Laterne
     pub season: Season,
 }
@@ -80,11 +78,9 @@ impl Scene<'_> {
             sleep: frame.starts_with("sleep"),
             beak: false,
             mouth_use: -1.0,
-            grin: false,
             stoned: false,
             munchies: false,
             snus: false,
-            zippo_open: false,
             season: Season::default(),
         }
     }
@@ -195,6 +191,45 @@ impl Painter<'_> {
     }
 }
 
+/// goldene Kontur außen um alles schon Gemalte: oben/links hell, unten/rechts dunkel, ein Glanz läuft schräg darüber
+fn gold_outline(out: &mut Canvas, t: f64, pm: i32) {
+    let (w, h) = (out.width as i32, out.height as i32);
+    let mask: Vec<bool> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| out.get(x, y)[3] > 0).collect();
+    let solid = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && mask[(y * w + x) as usize];
+    let th = (pm + 1) / 2;
+    let period = (w + h) as f64 * 1.6;
+    let sweep = (t / 7.0) % period - h as f64 * 0.3;
+    for y in 0..h {
+        for x in 0..w {
+            if solid(x, y) {
+                continue;
+            }
+            // nächster Figurpunkt in Reichweite: Richtung bestimmt Licht oder Schatten
+            let (mut near, mut lit) = (false, 0);
+            for dy in -th..=th {
+                for dx in -th..=th {
+                    if dx.abs() + dy.abs() <= th && solid(x + dx, y + dy) {
+                        near = true;
+                        lit += (dx + dy).signum();
+                    }
+                }
+            }
+            if !near {
+                continue;
+            }
+            let mut c = match lit.signum() {
+                1 => [255, 236, 150],
+                -1 => [184, 134, 43],
+                _ => [242, 196, 64],
+            };
+            if ((x + y) as f64 - sweep).abs() < 2.5 * pm as f64 {
+                c = [255, 252, 232];
+            }
+            out.set(x, y, c);
+        }
+    }
+}
+
 /// das Figurbild (Breite + 2·Rand × Höhe + 2·Rand), unskaliert
 pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     let pad = fig.pad.max(0);
@@ -220,6 +255,9 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     zubehoer::behind(&mut p, s);
     let body = fig.paint_frame(frame, s.flip, map.as_ref());
     p.out.draw(&body, pad, pad);
+    if s.items.effect == Some("GOLDOUTLINE") && s.fx {
+        gold_outline(&mut p.out, s.t, pm);
+    }
     can_fx(&mut p, s);
     color_fx(&mut p, s, frame);
     can_stack(&mut p, s);
@@ -300,12 +338,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
             // Begleiter stehen schon neben der Figur: dann kein Laptop
             const SIDE: &[&str] = &[
                 "PENGUIN",
-                "FROG",
-                "FISHBOWL",
-                "RUBBERDUCK",
                 "OWL",
-                "SNAIL",
-                "MINISNOWMAN",
                 "CAPY",
                 "BLACKCAN",
                 "XMASTREE",
@@ -317,11 +350,6 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
                 "ENERGYCAN",
                 "SNUSCAN",
                 "CIGPACK",
-                "ZIPPO",
-                "BUBBLETEA",
-                "MINITEDDY",
-                "FIREPLACE",
-                "FRIDGE",
                 "GOLDBARS",
             ];
             if fig.flag("laptop") && !s.items.buddy.is_some_and(|b| SIDE.contains(&b)) {
@@ -558,7 +586,6 @@ fn specs(p: &mut Painter, flip: bool, eye_dy: i32, rim: [u8; 3]) {
 /// ein einzelnes Zubehör-Teil als kleines Bild (für die Kacheln im Einstellungsfenster), auf Wunsch in Gold
 pub fn item_picture(fig: &Figure, name: &str, gold: bool) -> Option<Canvas> {
     let art = zubehoer::mouth_rows_name(fig, name, 9.0).filter(|a| fig.props.contains_key(a)).unwrap_or_else(|| name.to_string());
-    let art = if name == "ZIPPO" { "ZIPPO_OPEN".to_string() } else { art };
     let golden;
     let fig = if gold {
         let mut f = fig.clone();

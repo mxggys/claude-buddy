@@ -52,7 +52,6 @@ const SUNFLOWER: [&str; 17] = [
 const LANTERN: [&str; 10] = ["...X...", "..XXX..", ".XXXXX.", ".XiIiX.", ".XIIIX.", ".XIIIX.", ".XiIiX.", ".XiiiX.", ".XXXXX.", "..XXX.."];
 const MARTIN: [&str; 10] =
     ["....X....", "....X....", "..XXXXX..", ".XyyyyyX.", "XyyiIiyyX", "XyiIIIiyX", "XyyiIiyyX", "XQQQQQQQX", ".XQQQQQX.", "..XXXXX.."];
-const LAMP: [&str; 6] = [".iii.", "iIIIi", "iiiii", "..u..", "..u..", ".uuu."];
 const LIGHT_COLORS: [[u8; 3]; 5] = [[0xff, 0x4a, 0x4a], [0xff, 0xd2, 0x3a], [0x4a, 0xd1, 0x6a], [0x4a, 0xa8, 0xff], [0xff, 0x7a, 0xd9]];
 
 /// Punkt neben der Körperkante auf Handhöhe (wie `handSpot`): dort hält sie Dinge
@@ -182,7 +181,7 @@ pub(super) fn egg(p: &mut Painter, s: &Scene) {
     }
 }
 
-/// Nachttischlampe, Laterne, Tönung nach Tageszeit, warmer Schein (wie `daylight`)
+/// Laterne, Tönung nach Tageszeit, warmer Schein (wie `daylight`)
 pub(super) fn daylight(p: &mut Painter, s: &Scene) {
     if !s.fx {
         return;
@@ -190,15 +189,9 @@ pub(super) fn daylight(p: &mut Painter, s: &Scene) {
     let fig = p.fig;
     let (w, h, pm) = (fig.width as i32, fig.height as i32, fig.pm.max(1));
     let se = &s.season;
-    let lantern = se.lantern && s.items.buddy != Some("BED");
+    let lantern = se.lantern;
     if s.tint.is_none() && !lantern {
         return;
-    }
-    let lamp = s.tint.is_some() && se.night > 0.5 && s.items.buddy == Some("BED");
-    let lamp_col = -7 * pm;
-    if lamp {
-        let rows = fig.up(&LAMP);
-        p.paint(&rows, lamp_col, h - 6 * pm + 1, &[], None, false);
     }
     let lrows: &[&str] = if se.martin { &MARTIN } else { &LANTERN };
     let lw = lrows[0].len() as i32;
@@ -221,9 +214,6 @@ pub(super) fn daylight(p: &mut Painter, s: &Scene) {
         let cy = (pad + h - atop_rows * pm) as f64;
         lighter_glow(out, cx, cy, r, a + 0.05 * (t / 700.0).sin());
     };
-    if lamp {
-        glow(&mut p.out, lamp_col, 5, 8.0 * pm as f64, 0.35, 4);
-    }
     if lantern {
         let r = (10.0 * pm as f64).min(pad as f64 + lan_col as f64 + (lw as f64 / 2.0 - 1.0) * pm as f64);
         glow(&mut p.out, lan_col, lw, r, 0.3, 5);

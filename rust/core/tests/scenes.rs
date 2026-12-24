@@ -60,7 +60,7 @@ fn szenen_wie_in_electron() {
 fn teile_als_bild() {
     let fig = buddy_core::sprites::Figure::load("claude:original").unwrap();
     for (name, _, slot, _) in buddy_core::scene::ITEMS {
-        if *slot == "effekt" || matches!(*name, "BED") {
+        if *slot == "effekt" {
             continue;
         }
         // ohne eigenes Bild (Schlauch, Grillz …): die Kachel zeigt nur den Namen

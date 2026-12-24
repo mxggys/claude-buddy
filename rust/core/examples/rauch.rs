@@ -11,7 +11,7 @@ fn main() {
     let path = std::env::args().nth(1).unwrap_or("rauch.png".into());
     let shots: &[(&str, &str, Option<&str>, f64)] = &[
         ("claude", "CIGARETTE", None, 1700.0),
-        ("claude", "FRUITVAPE", Some("FIREAURA"), 1700.0),
+        ("claude", "FRUITVAPE", Some("SMOKEAURA"), 1700.0),
         ("igel", "CIGARXXL", Some("AURORA"), 4000.0),
         ("mokka", "JOINT", Some("GOLDOUTLINE"), 4000.0),
         ("orangi", "VAPEXXL", Some("SMOKEAURA"), 1500.0),

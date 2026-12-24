@@ -36,15 +36,12 @@ pub struct Smoke {
     pub using: Option<(f64, f64)>,
     exhale: Option<(f64, f64, f64)>,
     wisp_acc: f64,
-    fx_acc: f64,
     cig_item: Option<&'static str>,
-    /// Begleiter: nächster Einsatz von selbst, Snus unter der Lippe, Sturmfeuerzeug offen
+    /// Begleiter: nächster Einsatz von selbst, Snus unter der Lippe
     pub(super) next_buddy: f64,
     pub snus_until: f64,
-    pub zippo_open_until: f64,
     pub stoned_until: f64,
     pub munchies_until: f64,
-    pub grin_until: f64,
     /// Effekt (Aura, Goldstaub …)
     pub effect: Option<&'static str>,
 }
@@ -59,14 +56,11 @@ impl Default for Smoke {
             using: None,
             exhale: None,
             wisp_acc: 0.0,
-            fx_acc: 0.0,
             cig_item: None,
             next_buddy: 0.0,
             snus_until: 0.0,
-            zippo_open_until: 0.0,
             stoned_until: 0.0,
             munchies_until: 0.0,
-            grin_until: 0.0,
             effect: None,
         }
     }
@@ -117,13 +111,6 @@ impl Pet {
         } else if VAPES.contains(&item) {
             self.start_action("drag", t);
             self.after(t, AT_MOUTH.1 + 100.0, Later::VapeCloud);
-        } else if item == "GRILLZ" {
-            self.smoke.using = Some((t, t + 1500.0));
-            self.smoke.grin_until = t + 1500.0;
-            self.happy_until = t + 1500.0;
-            for i in 0..3 {
-                self.after(t, i as f64 * 250.0, Later::MouthStar);
-            }
         } else if item == "NOSESPRAY" {
             self.start_action("drag", t);
             self.after(t, 700.0, Later::NoseSpray);
@@ -131,13 +118,11 @@ impl Pet {
             self.smoke.using = Some((t, t + 2400.0));
             self.start_action("shisha", t);
             self.after(t, 1650.0, Later::ShishaCloud);
-        } else if item == "GOLDPICK" || item == "TOOTHPICK" {
+        } else if item == "GOLDPICK" {
             self.smoke.using = Some((t, t + 1100.0));
             self.happy_until = t + 1100.0;
-            if item == "GOLDPICK" {
-                for i in 0..3 {
-                    self.after(t, i as f64 * 200.0, Later::MouthStar);
-                }
+            for i in 0..3 {
+                self.after(t, i as f64 * 200.0, Later::MouthStar);
             }
         }
         self.care.want_stat.push("gestreichelt");
@@ -168,11 +153,14 @@ impl Pet {
                 };
                 self.smoke.exhale = Some((t + 850.0, dir, 0.0));
                 if self.smoke.effect == Some("RINGPRO") {
+                    // großer Ring, ein kleiner schießt hindurch, dann eine Kette aus drei kleinen
                     self.smoke.exhale = Some((t + 250.0, dir, 0.0));
-                    self.after(t, 250.0, Later::Ring(3.0, 12.0, dir));
-                    self.after(t, 650.0, Later::Ring(1.4, 34.0, dir));
-                    if self.chance() < 0.4 {
-                        self.after(t, 1100.0, Later::Ring(1.0, 40.0, dir));
+                    self.after(t, 250.0, Later::Ring(3.2, 11.0, dir));
+                    self.after(t, 700.0, Later::Ring(1.4, 34.0, dir));
+                    if self.chance() < 0.5 {
+                        for k in 0..3 {
+                            self.after(t, 1150.0 + k as f64 * 160.0, Later::Ring(1.1, 26.0, dir));
+                        }
                     }
                 }
                 let joint = self.smoke.using.is_some() && self.items.mouth.is_some_and(|m| JOINTS.contains(&m));
@@ -189,7 +177,10 @@ impl Pet {
             Later::Ring(r, speed, dir) => {
                 let life = if r == 2.0 && speed == 14.0 { 1.0 } else { 1.2 };
                 let vy = if life == 1.0 { -18.0 } else { -10.0 };
+                let pro = self.smoke.effect == Some("RINGPRO");
+                let seed = if pro { 1.0 + self.rand(0.0, 6.0) } else { 0.0 };
                 self.particles.push(Particle {
+                    seed,
                     kind: Kind::Ring,
                     x: mx + dir * 3.0,
                     y: my - 2.0,
@@ -439,7 +430,7 @@ impl Pet {
         self.smoke.exhale = Some((until, dir, acc));
     }
 
-    /// Effekte rundherum (Flammen, Goldstaub, Glitzer, Diamanten, Kristalle, Schnee, Atem, Lichtkugeln, Rauch)
+    /// Effekte rundherum (Goldstaub, Glitzer, Schnee, Rauch)
     fn update_effects(&mut self, dt: f64, t: f64) {
         if self.hard_save() || self.dnd(t) {
             return;
@@ -453,16 +444,6 @@ impl Pet {
         };
         let around = |p: &mut Pet| (x + dw * p.rand(-0.1, 1.1), y + dh * p.rand(-0.1, 0.95));
         match fx {
-            "FIREAURA" => {
-                self.smoke.fx_acc += dt * if moving { 45.0 } else { 24.0 };
-                while self.smoke.fx_acc >= 1.0 {
-                    self.smoke.fx_acc -= 1.0;
-                    let side = if self.chance() < 0.5 { self.rand(0.0, 0.25) } else { self.rand(0.75, 1.0) };
-                    let (py, vx, vy, seed) =
-                        (y + dh * self.rand(0.55, 1.0), self.rand(-8.0, 8.0), self.rand(-70.0, -40.0) * k, self.rand(0.0, std::f64::consts::TAU));
-                    self.particles.push(Particle { kind: Kind::Flame, x: x + dw * side, y: py, vx, vy, life: 1.0, seed, ..Default::default() });
-                }
-            }
             "GOLDDUST" if self.chance() < dt * if moving { 24.0 } else { 12.0 } => {
                 let (px, _) = around(self);
                 let (py, vx, vy, seed) = (y + dh * self.rand(-0.2, 0.3), self.rand(-6.0, 6.0), self.rand(12.0, 26.0), self.rand(0.0, 6.0));
@@ -472,47 +453,10 @@ impl Pet {
                 let (px, py) = (x + dw * self.rand(0.15, 0.85), y + dh * self.rand(0.15, 0.85));
                 self.particles.push(Particle { kind: Kind::Glint, x: px, y: py, life: 1.0, color: [255, 255, 255], ..Default::default() });
             }
-            "DIAMOND" if self.chance() < dt * 3.0 => {
-                let (px, py) = around(self);
-                self.particles.push(Particle { kind: Kind::Diamond, x: px, y: py, vy: -4.0, life: 1.0, ..Default::default() });
-            }
-            "CRYSTALS" if self.chance() < dt * 1.2 => {
-                let (px, py) = around(self);
-                let (vx, vy, seed) = (self.rand(-5.0, 5.0), self.rand(-10.0, -4.0), self.rand(0.0, 6.0));
-                self.particles.push(Particle { kind: Kind::Crystal, x: px, y: py, vx, vy, life: 1.0, seed, ..Default::default() });
-            }
             "SNOWAROUND" if self.chance() < dt * 5.0 => {
                 let (px, py) = (x + dw * self.rand(-0.2, 1.2), y - self.rand(5.0, 25.0) * k);
                 let (vx, vy) = (self.rand(-8.0, 8.0), self.rand(18.0, 30.0));
                 self.particles.push(Particle { kind: Kind::Snow, x: px, y: py, vx, vy, life: 1.0, ..Default::default() });
-            }
-            "FROSTFLOOR" if self.chance() < dt * 5.0 => {
-                let (px, py) = (x + dw * self.rand(-0.15, 1.15), y + dh - self.rand(0.0, 3.0));
-                self.particles.push(Particle { kind: Kind::Glint, x: px, y: py, life: 1.0, color: [0xcf, 0xe9, 0xff], ..Default::default() });
-            }
-            "BREATH" if self.chance() < dt * 0.25 && self.state != State::Sleep => {
-                let (mx, my) = self.mouth();
-                let dir = if self.flipped() { -1.0 } else { 1.0 };
-                for _ in 0..4 {
-                    let (vx, vy, seed) = (dir * self.rand(8.0, 16.0), self.rand(-6.0, -2.0), self.rand(0.0, 6.0));
-                    self.particles.push(Particle {
-                        kind: Kind::Smoke,
-                        x: mx + dir * 3.0,
-                        y: my,
-                        vx,
-                        vy,
-                        life: 0.8,
-                        seed,
-                        big: 1.2,
-                        ..Default::default()
-                    });
-                }
-            }
-            "BOKEH" if self.chance() < dt => {
-                let (px, py) = around(self);
-                let (vx, vy, r) = (self.rand(-3.0, 3.0), self.rand(-6.0, -2.0), self.rand(3.0, 7.0) * self.opt.size.max(0.7));
-                let hue = [45.0, 200.0, 320.0][(self.chance() * 3.0) as usize % 3];
-                self.particles.push(Particle { kind: Kind::Bokeh, x: px, y: py, vx, vy, life: 1.0, r, grow: hue, ..Default::default() });
             }
             "SMOKEAURA" if self.chance() < dt * 3.0 => {
                 let side = self.chance();

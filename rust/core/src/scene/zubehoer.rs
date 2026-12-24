@@ -18,7 +18,7 @@ pub struct Items<'a> {
     pub effect: Option<&'a str>,
 }
 
-const NEW_BUDDIES: &[&str] = &["PENGUIN", "FROG", "FISHBOWL", "RUBBERDUCK", "OWL", "SNAIL", "MINISNOWMAN"];
+const NEW_BUDDIES: &[&str] = &["PENGUIN", "OWL"];
 const SMOKES: &[&str] = &[
     "CIGARETTE",
     "CIGAR",
@@ -55,7 +55,6 @@ const HELD: &[&str] = &[
     "VAPEXXL",
     "NOSESPRAY",
 ];
-const GRIN_FRAMES: &[&str] = &["happy", "cheer1", "cheer2", "talk", "quack", "dance1", "dance2", "wave1", "wave2"];
 
 fn mouth_art(item: &str) -> Option<&'static str> {
     Some(match item {
@@ -73,14 +72,13 @@ fn mouth_art(item: &str) -> Option<&'static str> {
         "ROLLIE" => "ROLLIE",
         "SLIM" => "SLIM",
         "FRUITVAPE" => "FRUITVAPE",
-        "GRILLZ" => "GRILLZ",
         "CHEW" => "CHEW",
         "JOINT" => "JOINT",
         "CIGARETTE" => "CIGARETTE",
         "CIGAR" => "CIGAR",
         "PIPE" => "PIPE",
-        "VAPE" | "NEONVAPE" => "VAPE",
-        "TOOTHPICK" => "TOOTHPICK",
+        "VAPE" => "VAPE",
+        "NEONVAPE" => "NEONVAPE",
         _ => return None,
     })
 }
@@ -98,139 +96,6 @@ fn ember_hot(item: &str) -> &'static [(char, char)] {
 
 fn strings(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
-}
-
-/// Umriss um ein kleines Bild (wie `smallOutline`)
-fn small_outline(rows: &[String]) -> Vec<String> {
-    let (h, w) = (rows.len() + 2, rows[0].chars().count() + 2);
-    let src: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
-    let g = |x: i32, y: i32| -> char {
-        if x < 1 || y < 1 {
-            return '.';
-        }
-        src.get(y as usize - 1).and_then(|r| r.get(x as usize - 1)).copied().unwrap_or('.')
-    };
-    let solid = |x: i32, y: i32| x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && !matches!(g(x, y), '.' | 'X');
-    (0..h as i32)
-        .map(|y| {
-            (0..w as i32)
-                .map(|x| {
-                    let c = g(x, y);
-                    if c == '.' && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) { 'X' } else { c }
-                })
-                .collect()
-        })
-        .collect()
-}
-
-/// Bett, Kissen und Decke passen sich der Breite der Figur an (wie `sized`)
-fn sized(kind: &str, w: i32, p: i32) -> Vec<String> {
-    let rows: Vec<String> = match kind {
-        "bed" => {
-            let (w2, post, h2) = (w + 10 * p, 2 * p, 7 * p);
-            (0..h2)
-                .map(|y| {
-                    (0..w2)
-                        .map(|x| {
-                            let is_post = x < post || x >= w2 - post;
-                            if y < 5 * p && is_post {
-                                return if x == 0 || x == w2 - post { 'U' } else { 'u' };
-                            }
-                            if y < p {
-                                return 'a';
-                            }
-                            if y < 2 * p {
-                                return 'n';
-                            }
-                            if y < 4 * p {
-                                return if y == 4 * p - 1 || (x + y) % (4 * p) < p { 'T' } else { 'S' };
-                            }
-                            if y < 5 * p {
-                                return if y == 4 * p { 'U' } else { 'u' };
-                            }
-                            if (x >= p && x < 3 * p) || (x >= w2 - 3 * p && x < w2 - p) { 'u' } else { '.' }
-                        })
-                        .collect()
-                })
-                .collect()
-        }
-        "pillow" => {
-            let (w2, h2) = (9 * p, 3 * p);
-            (0..h2)
-                .map(|y| {
-                    (0..w2)
-                        .map(|x| {
-                            let nx = (x as f64 + 0.5) / w2 as f64 * 2.0 - 1.0;
-                            let ny = (y as f64 + 0.5) / h2 as f64 * 2.0 - 1.0;
-                            if nx * nx * nx * nx + ny * ny > 1.0 {
-                                '.'
-                            } else if ny > 0.35 || nx > 0.6 {
-                                'n'
-                            } else {
-                                'a'
-                            }
-                        })
-                        .collect()
-                })
-                .collect()
-        }
-        _ => {
-            // Decke mit umgeschlagenem Rand und Karomuster
-            let (w2, h2, r) = (w + 2 * p, 6 * p, p + 1);
-            let half = (p >> 1).max(1);
-            (0..h2)
-                .map(|y| {
-                    (0..w2)
-                        .map(|x| {
-                            let (xf, yf, rf) = (x as f64, y as f64, r as f64);
-                            let dx = 0f64.max(rf - xf - 0.5).max(xf + 0.5 - (w2 - r) as f64);
-                            let dy = 0f64.max(rf - yf - 0.5);
-                            if dx * dx + dy * dy > rf * rf {
-                                return '.';
-                            }
-                            if y >= h2 - p && (x / (2 * p)) % 2 == 1 && y >= h2 - half {
-                                return '.';
-                            }
-                            if y < p {
-                                return 'a';
-                            }
-                            if y < p + half {
-                                return 'n';
-                            }
-                            if y >= 6 * p - half {
-                                return 'T';
-                            }
-                            if ((x / (3 * p)) + (y - p) / (2 * p)) % 2 == 1 { 'T' } else { 'S' }
-                        })
-                        .collect()
-                })
-                .collect()
-        }
-    };
-    small_outline(&rows)
-}
-
-/// Schal so breit wie die Figur an der Stelle (wie `fitWidth`)
-fn fit_width(rows: &[String], w: i32, pm: i32) -> Vec<String> {
-    let len = rows[0].chars().count() as i32;
-    let add = js_round((w - len) as f64 / (4 * pm) as f64) as i32 * 4 * pm;
-    if add <= 0 {
-        return rows.to_vec();
-    }
-    rows.iter()
-        .map(|r| {
-            let c: Vec<char> = r.chars().collect();
-            let piece: String = c[pm as usize..(5 * pm) as usize].iter().collect();
-            let mut ins = String::new();
-            while (ins.chars().count() as i32) < add {
-                ins.push_str(&piece);
-            }
-            let ins: String = ins.chars().take(add as usize).collect();
-            let head: String = c[..pm as usize].iter().collect();
-            let tail: String = c[pm as usize..].iter().collect();
-            head + &ins + &tail
-        })
-        .collect()
 }
 
 impl Painter<'_> {
@@ -308,32 +173,11 @@ impl Painter<'_> {
     }
 }
 
-/// hinter der Figur (Bett)
-pub(super) fn behind(p: &mut Painter, s: &Scene) {
-    if s.items.buddy != Some("BED") {
-        return;
-    }
-    let (w, h, pm) = (p.fig.width as i32, p.fig.height as i32, p.fig.pm.max(1));
-    let r = sized("bed", w, pm);
-    let center = |rows: &[String]| js_round(w as f64 / 2.0 - rows[0].chars().count() as f64 / 2.0) as i32;
-    let top = h + 1 - r.len() as i32;
-    let x = center(&r);
-    p.paint(&r, x, top, &[], None, true);
-    if s.sleep {
-        let pl = sized("pillow", 0, pm);
-        p.paint(&pl, x + 2 * pm, top - pl.len() as i32 + 2 * pm, &[], None, true);
-    }
-}
+/// hinter der Figur (zur Zeit nichts)
+pub(super) fn behind(_p: &mut Painter, _s: &Scene) {}
 
-/// über dem Körper, unter den Augen (Decke im Bett)
-pub(super) fn under(p: &mut Painter, s: &Scene) {
-    if s.items.buddy == Some("BED") && s.sleep {
-        let (w, h, pm) = (p.fig.width as i32, p.fig.height as i32, p.fig.pm.max(1));
-        let r = sized("blanket", w, pm);
-        let x = js_round(w as f64 / 2.0 - r[0].chars().count() as f64 / 2.0) as i32;
-        p.paint(&r, x, js_round(h as f64 * 0.55) as i32, &[], None, true);
-    }
-}
+/// über dem Körper, unter den Augen (zur Zeit nichts)
+pub(super) fn under(_p: &mut Painter, _s: &Scene) {}
 
 /// Begleiter neben der Figur (wie `drawSideBuddy`) und der Aschenbecher
 pub(super) fn side(p: &mut Painter, s: &Scene) {
@@ -355,7 +199,6 @@ pub(super) fn side(p: &mut Painter, s: &Scene) {
             p.hose((w + 8 * pm, top + 6 * pm), (w - 1, h - 2), 6.0);
         }
         "BONG" if !doing("bong") => p.at("BONG", &[]),
-        "BUBBLETEA" if !doing("boba") => p.at("BUBBLETEA", &[]),
         "XMASTREE" => {
             let map: &[(char, char)] = match (t / 500.0).floor() as i64 % 3 {
                 0 => &[('d', 'i'), ('b', 'd')],
@@ -387,50 +230,17 @@ pub(super) fn side(p: &mut Painter, s: &Scene) {
         }
         b if NEW_BUDDIES.contains(&b) => {
             let (bw, bh) = p.prop_size(b);
-            let k = (t % 6000.0) / 6000.0;
-            let extra = if asleep {
-                0
-            } else if b == "FROG" && k < 0.08 {
-                js_round((k / 0.08 * std::f64::consts::PI).sin() * 3.0 * pm as f64) as i32
-            } else if b == "RUBBERDUCK" {
-                js_round(((t / 500.0).sin() + 1.0) * 0.5 * pm as f64) as i32
-            } else {
-                0
-            };
             let dx = match b {
                 "PENGUIN" if !asleep => js_round((t / 700.0).sin() * pm as f64) as i32,
-                "SNAIL" if !asleep => js_round((t / 4000.0).sin() * 2.0 * pm as f64) as i32,
                 _ => 0,
             };
             p.ground_shadow(w + 1, bw);
-            p.prop(b, w + 1 + dx, h - bh + 1 - extra, &[]);
+            p.prop(b, w + 1 + dx, h - bh + 1, &[]);
             if asleep {
                 p.buddy_z(t, w + 1 + bw - 2 * pm, h - bh + 1);
             }
         }
-        "MINITEDDY" => {
-            if asleep {
-                // Teddy kippt um, wenn die Figur schläft
-                if let Some(pr) = fig.props.get("MINITEDDY") {
-                    let src: Vec<Vec<char>> = pr.rows.iter().map(|r| r.chars().collect()).collect();
-                    let (rh, rw) = (src.len(), src[0].len());
-                    let rot: Vec<String> = (0..rw).map(|y| (0..rh).map(|x| src[rh - 1 - x][y]).collect()).collect();
-                    p.ground_shadow(w + 1, rot[0].chars().count() as i32);
-                    p.paint(&rot, w + 1, h - rot.len() as i32 + 1, &[], pr.pal.as_ref(), true);
-                }
-            } else {
-                p.at("MINITEDDY", &[]);
-            }
-        }
         "GOLDBARS" => p.at("GOLDBARS", if (t / 400.0).floor() as i64 % 5 == 0 { &[('i', 'I')] } else { &[] }),
-        "FRIDGE" => p.at(if doing("fridge") { "FRIDGE_OPEN" } else { "FRIDGE" }, &[]),
-        "FIREPLACE" => {
-            let top = h - tall("FIREPLACE") + 1;
-            p.at("FIREPLACE", &[]);
-            let flames: [&[&str]; 3] = [&["..8.8..", ".87878.", "7777777"], &[".8..8..", ".878788", "7777777"], &["..8..8.", "8787878", "7777777"]];
-            let rows = fig.up(flames[(t / 140.0).floor() as usize % 3]);
-            p.paint(&rows, w + 1 + 3 * pm, top + 5 * pm, &[], None, false);
-        }
         "CAT" => {
             let ch = tall("CAT");
             if hires("CAT") {
@@ -452,10 +262,6 @@ pub(super) fn side(p: &mut Painter, s: &Scene) {
         }
         "SNUSCAN" => p.at(if doing("snus") { "SNUSCAN_OPEN" } else { "SNUSCAN" }, &[]),
         "CIGPACK" => p.at(if doing("relight") && s.since < 1400.0 { "CIGPACK_OPEN" } else { "CIGPACK" }, &[]),
-        "ZIPPO" => {
-            let map: &[(char, char)] = if s.zippo_open && (t / 90.0).floor() as i64 % 2 == 1 { &[('8', '7'), ('7', '8')] } else { &[] };
-            p.at(if s.zippo_open { "ZIPPO_OPEN" } else { "ZIPPO" }, map);
-        }
         _ => {}
     }
     if item == "ASHTRAY" {
@@ -480,16 +286,15 @@ pub(super) fn hand(p: &mut Painter, s: &Scene, mug: (i32, i32), frame: &str) {
     p.prop("DRINK", mug.0 + pm, mug.1 + pm - if sip { 4 * pm } else { 0 }, map);
 }
 
-/// Bong, Dose oder Bubble-Tea in der Hand (beim Schlürfen an den Mund)
+/// Bong oder Dose in der Hand (beim Schlürfen an den Mund)
 pub(super) fn sip(p: &mut Painter, s: &Scene, mug: (i32, i32), frame: &str) {
-    let Some(action) = s.action.filter(|a| matches!(*a, "bong" | "energy" | "boba")) else { return };
+    let Some(action) = s.action.filter(|a| matches!(*a, "bong" | "energy")) else { return };
     if p.fig.anchor("mug").is_none() {
         return;
     }
     let pm = p.fig.pm.max(1);
     let name = match action {
         "bong" => "BONG",
-        "boba" => "BUBBLETEA",
         _ => s.items.buddy.filter(|c| matches!(*c, "ORANGECAN" | "LIMECAN" | "BLACKCAN")).unwrap_or("ENERGYCAN"),
     };
     let (w, h) = p.prop_size(name);
@@ -501,7 +306,7 @@ pub(super) fn sip(p: &mut Painter, s: &Scene, mug: (i32, i32), frame: &str) {
 /// Hals, Mund und Kopf (nach den Aktions-Teilen)
 pub(super) fn head(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
     let fig = p.fig;
-    let (w, h, pm) = (fig.width as i32, fig.height as i32, fig.pm.max(1));
+    let (w, h) = (fig.width as i32, fig.height as i32);
     let t = s.t;
     // Hals: mittig unter den Augen
     if let Some(item) = s.items.hals.filter(|i| fig.props.contains_key(*i)) {
@@ -509,26 +314,13 @@ pub(super) fn head(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
         let low = fig.eye.positions.iter().map(|p| p[1]).max().unwrap_or(0);
         let y = low + eh + js_round(eh as f64 * 0.7) as i32 + off_y;
         let pr = &fig.props[item];
-        let rows = if item == "SCARF" {
-            let idle = fig.frames.get("idle").cloned().unwrap_or_default();
-            let line: Vec<char> =
-                idle.get(((y - off_y).max(0) + pm).min(idle.len() as i32 - 1).max(0) as usize).map(|l| l.chars().collect()).unwrap_or_default();
-            let first = line.iter().position(|c| *c != '.');
-            let last = line.iter().rposition(|c| *c != '.');
-            let fw = match (first, last) {
-                (Some(a), Some(b)) => (b - a + 1) as i32 + 2 * pm,
-                _ => 0,
-            };
-            fit_width(&pr.rows, fw, pm)
-        } else {
-            pr.rows.clone()
-        };
+        let rows = pr.rows.clone();
         let x = js_round(w as f64 / 2.0 - rows[0].chars().count() as f64 / 2.0) as i32;
         p.paint(&rows, x, y, &[], pr.pal.as_ref(), true);
     }
     let rows = fig.frames.get(frame).or_else(|| fig.frames.get("idle")).cloned().unwrap_or_default();
     super::saison::items(p, s, &rows, off_y);
-    mouth(p, s, frame, off_y);
+    mouth(p, s, off_y);
     super::saison::glasses(p, s, off_y);
     // Hut: an Mitte und Unterkante ausrichten (Blumenkranz ist kein Zubehör-Bild)
     let hat = s.items.hat.filter(|i| fig.props.contains_key(*i) || *i == "WREATH");
@@ -546,7 +338,7 @@ pub(super) fn head(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
     let _ = (h, t);
 }
 
-fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
+fn mouth(p: &mut Painter, s: &Scene, off_y: i32) {
     let fig = p.fig;
     let (w, h, pm) = (fig.width as i32, fig.height as i32, fig.pm.max(1));
     let t = s.t;
@@ -555,11 +347,6 @@ fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
         return;
     }
     let item = s.items.mouth.unwrap_or("");
-    // Teile, die sich nur am Mund zeigen
-    if item == "GRILLZ" && (s.grin || GRIN_FRAMES.contains(&frame)) {
-        let map: &[(char, char)] = if (t / 300.0).floor() as i64 % 3 == 0 { &[('i', 'I'), ('I', 'i')] } else { &[] };
-        p.prop("GRILLZ", mx - 3 * pm, my + off_y, map);
-    }
     if s.snus {
         // Beutel unter der Lippe
         let pouch = fig.up(&["hhhh", "wwww"]);
@@ -571,7 +358,7 @@ fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
         p.hose((mx + 2 * pm, my - pm + off_y), (w + 4 * pm, h - pm + off_y), 4.0 * pm as f64);
     }
     let Some(art) = mouth_art(item) else { return };
-    if matches!(art, "GRILLZ" | "CHEW" | "HOSE") || s.action == Some("eat") {
+    if matches!(art, "CHEW" | "HOSE") || s.action == Some("eat") {
         return;
     }
     let using = s.mouth_use;
@@ -634,8 +421,7 @@ fn mouth(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
         };
         map = vec![('b', if pulling { 'a' } else { led })];
     }
-    let dy =
-        if item == "TOOTHPICK" || item == "GOLDPICK" { (if using >= 0.0 { (t / 90.0).floor() } else { (t / 1400.0).floor() }) as i32 % 2 } else { 0 };
+    let dy = if item == "GOLDPICK" { (if using >= 0.0 { (t / 90.0).floor() } else { (t / 1400.0).floor() }) as i32 % 2 } else { 0 };
     p.prop(&rows_name, pos.0, pos.1 + if at_mouth { off_y } else { 0 } - pm + dy * pm, &map);
 }
 
@@ -752,25 +538,16 @@ pub const ITEMS: &[(&str, &str, &str, bool)] = &[
     ("CIGAR", "Zigarre", "mund", false),
     ("PIPE", "Pfeife", "mund", false),
     ("VAPE", "Vape", "mund", false),
-    ("TOOTHPICK", "Zahnstocher", "mund", false),
     ("CIGARILLO", "Zigarillo", "mund", false),
     ("ROLLIE", "Selbstgedrehte", "mund", false),
     ("SLIM", "Slim-Zigarette", "mund", false),
     ("FRUITVAPE", "Bunte Einweg-Vape", "mund", false),
-    ("GRILLZ", "Grillz (Goldzähne)", "mund", false),
     ("SHERLOCK", "Sherlock-Pfeife", "mund", false),
     ("VAPEXXL", "XXL-Vape", "mund", false),
     ("NOSESPRAY", "Nasenspray", "mund", false),
     ("HOSE", "Shisha-Schlauch", "mund", false),
-    ("BUBBLETEA", "Bubble-Tea", "begleiter", false),
-    ("BED", "Mini-Bett", "begleiter", false),
-    ("MINITEDDY", "Mini-Teddy", "begleiter", false),
-    ("FIREPLACE", "Kamin", "begleiter", false),
-    ("FRIDGE", "Mini-Kühlschrank", "begleiter", false),
     ("XMASTREE", "Mini-Weihnachtsbaum", "begleiter", false),
     ("DRINK", "Drink mit Eis", "hand", false),
-    ("SCARF", "Schal", "hals", false),
-    ("GOLDCHAIN", "Goldkette ✦", "hals", true),
     ("CAT", "Mini-Katze", "begleiter", false),
     ("CAPY", "Capybara", "begleiter", false),
     ("ASHTRAY", "Aschenbecher", "begleiter", false),
@@ -779,32 +556,12 @@ pub const ITEMS: &[(&str, &str, &str, bool)] = &[
     ("ENERGYCAN", "Energydose", "begleiter", false),
     ("SNUSCAN", "Snus-Dose", "begleiter", false),
     ("CIGPACK", "Kippenschachtel", "begleiter", false),
-    ("ZIPPO", "Sturmfeuerzeug", "begleiter", false),
-    ("WIZARD", "Zauberhut", "kopf", false),
-    ("FLOWERCROWN", "Blumenkranz", "kopf", false),
-    ("TIARA", "Diadem ✦", "kopf", true),
-    ("PEARLS", "Perlenkette", "hals", false),
-    ("LEI", "Blumenkette", "hals", false),
     ("PENGUIN", "Mini-Pinguin", "begleiter", false),
-    ("FROG", "Mini-Frosch", "begleiter", false),
-    ("FISHBOWL", "Goldfisch im Glas", "begleiter", false),
-    ("RUBBERDUCK", "Quietscheente", "begleiter", false),
-    ("FLYCAP", "Pilzhut", "kopf", false),
-    ("CHEFHAT", "Kochmütze", "kopf", false),
-    ("ANTLERS", "Rentiergeweih", "kopf", false),
-    ("BELLCOLLAR", "Glöckchen-Halsband", "hals", false),
     ("OWL", "Mini-Eule ✦", "begleiter", true),
-    ("SNAIL", "Schnecke", "begleiter", false),
-    ("MINISNOWMAN", "Mini-Schneemann", "begleiter", false),
     ("GOLDDUST", "Goldstaub", "effekt", false),
     ("GLITTER", "Glitzer-Funkeln", "effekt", false),
     ("SNOWAROUND", "Schneeflocken", "effekt", false),
-    ("BREATH", "Warmer Atem", "effekt", false),
     ("COZYGLOW", "Kuschel-Schimmer", "effekt", false),
-    ("STARCIRCLE", "Sternenkreis", "effekt", false),
-    ("BOKEH", "Lichtkugeln", "effekt", false),
-    ("FROSTFLOOR", "Frost-Glitzer", "effekt", false),
-    ("GOLDSHADOW", "Goldener Schatten", "effekt", false),
     ("RINGPRO", "Rauchring-Profi", "effekt", false),
     ("GOLDCROWN", "Goldkrone ✦", "kopf", true),
     ("SIMPLECROWN", "Schlichte Goldkrone ✦", "kopf", true),
@@ -820,12 +577,9 @@ pub const ITEMS: &[(&str, &str, &str, bool)] = &[
     ("DIAMONDCIG", "Diamant-Zigarette ✦", "mund", true),
     ("GOLDPICK", "Goldener Zahnstocher ✦", "mund", true),
     ("GOLDBARS", "Goldbarren ✦", "begleiter", true),
-    ("FIREAURA", "Flammen-Aura ✦", "effekt", true),
     ("SMOKEAURA", "Rauch-Aura ✦", "effekt", true),
     ("GOLDOUTLINE", "Gold-Umriss ✦", "effekt", true),
-    ("DIAMOND", "Diamant-Funkeln ✦", "effekt", true),
     ("AURORA", "Polarlicht ✦", "effekt", true),
-    ("CRYSTALS", "Kristall-Splitter ✦", "effekt", true),
 ];
 
 /// Teil aus den Einstellungen (nur bekannte Namen)

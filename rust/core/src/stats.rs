@@ -177,8 +177,7 @@ pub fn open_gift(s: &mut Settings, day: &str, now_ms: f64, mut rand: impl FnMut(
     }
     let pick = |n: usize, r: f64| ((r * n as f64) as usize).min(n.saturating_sub(1));
     // ganz selten (oder wenn schon alles da ist): ein gesammeltes Teil in Gold
-    let goldable: Vec<_> =
-        items.iter().filter(|i| i.2 != "effekt" && i.0 != "BED" && have.iter().any(|h| h == i.0) && !gold.iter().any(|g| g == i.0)).collect();
+    let goldable: Vec<_> = items.iter().filter(|i| i.2 != "effekt" && have.iter().any(|h| h == i.0) && !gold.iter().any(|g| g == i.0)).collect();
     if !goldable.is_empty() && (missing.is_empty() || rand() < 0.06) {
         let it = goldable[pick(goldable.len(), rand())];
         gold.push(it.0.to_string());

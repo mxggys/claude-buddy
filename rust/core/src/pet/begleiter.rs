@@ -1,6 +1,5 @@
 //! Begleiter benutzen (aus `08-zubehoer.js`): Klick ohne Mund-Teil oder ab und zu von selbst.
-//! Bong und Shisha blubbern und geben eine dicke Wolke, Dosen machen kurz hyper, Bubble-Tea schlürfen,
-//! Kühlschrank auf und eine Dose raus, Snus unter die Lippe, Sturmfeuerzeug auf, Teddy kuscheln.
+//! Bong und Shisha blubbern und geben eine dicke Wolke, Dosen machen kurz hyper, Snus unter die Lippe.
 
 use super::{Kind, Later, Particle, Pet, State};
 
@@ -11,36 +10,11 @@ impl Pet {
         if self.acting(t) || self.state == State::Sleep || self.dnd(t) {
             return false;
         }
-        match item {
-            "ZIPPO" => {
-                self.smoke.zippo_open_until = t + 2500.0;
-                let (x, y) = self.grid_point(self.fig.width as f64 + 5.0, self.fig.height as f64 - 8.0);
-                for _ in 0..3 {
-                    let (vx, vy) = (self.rand(-30.0, 30.0), self.rand(-60.0, -20.0));
-                    self.particles.push(Particle { kind: Kind::Crumb, x, y, vx, vy, life: 0.6, color: [0xff, 0xd0, 0x4a], ..Default::default() });
-                }
-                return true;
-            }
-            "MINITEDDY" => {
-                self.happy_until = t + 1500.0;
-                for i in 0..4 {
-                    self.after(t, i as f64 * 180.0, Later::BuddyHeart);
-                }
-                return true;
-            }
-            "FRIDGE" => {
-                self.start_action("fridge", t);
-                self.after(t, 1200.0, Later::FridgeCan);
-                return true;
-            }
-            _ => {}
-        }
         let action = match item {
             "BLACKCAN" | "ORANGECAN" | "LIMECAN" | "ENERGYCAN" => "energy",
             "SHISHA" => "shisha",
             "BONG" => "bong",
             "SNUSCAN" => "snus",
-            "BUBBLETEA" => "boba",
             _ => return false,
         };
         self.start_action(action, t);
@@ -68,12 +42,9 @@ impl Pet {
         }
         let every = match item {
             "BLACKCAN" | "ORANGECAN" | "LIMECAN" | "BONG" => 90.0,
-            "SHISHA" | "MINITEDDY" => 60.0,
+            "SHISHA" => 60.0,
             "ENERGYCAN" => 100.0,
             "SNUSCAN" => 150.0,
-            "ZIPPO" => 30.0,
-            "BUBBLETEA" => 80.0,
-            "FRIDGE" => 140.0,
             _ => return,
         };
         let gap = every * 1000.0 / self.smoke.rate.max(0.1);
@@ -89,21 +60,6 @@ impl Pet {
 
     pub(super) fn buddy_later(&mut self, w: Later, t: f64) {
         match w {
-            Later::BuddyHeart => {
-                let (x, y) = (self.x + self.dw * self.rand(0.5, 1.1), self.y + self.dh * 0.3);
-                self.spawn(Kind::Heart, x, y);
-            }
-            Later::FridgeCan => {
-                if self.on_ground && !self.dragging {
-                    self.start_action("energy", t);
-                    self.after(t, 1900.0, Later::BounceAfter);
-                }
-            }
-            Later::BounceAfter => {
-                if self.on_ground {
-                    self.start_action("bounce", t);
-                }
-            }
             Later::Bubble(bong) => {
                 let (x, y) = if bong {
                     let (mx, my) = self.fig.anchor("mug").unwrap_or((-9, (self.fig.height as f64 * 0.45).round() as i32));

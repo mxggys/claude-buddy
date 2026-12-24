@@ -355,34 +355,37 @@ impl Screen {
         }
     }
 
-    /// Raute (Diamant gefüllt, Kristall nur als Umriss und gedreht)
-    fn rhombus(&mut self, cx: f64, cy: f64, r: f64, rot: f64, filled: bool) {
+    /// Rauchring als Wulst: oben hell, unten im Schatten, mit weichem Rand
+    fn ring_pro(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, lw: f64, a: f64) {
         let (pcx, pcy) = self.px(cx, cy);
-        let rr = r * self.dpr;
-        let (sn, cs) = rot.sin_cos();
-        let span = rr.ceil() as i32 + 2;
-        for y in pcy as i32 - span..=pcy as i32 + span {
-            for x in pcx as i32 - span..=pcx as i32 + span {
+        let (prx, pry, half) = (rx * self.dpr, ry * self.dpr, lw * self.dpr / 2.0);
+        if prx < 0.3 || pry < 0.3 {
+            return;
+        }
+        let soft = half * 2.2;
+        for y in (pcy - pry - soft - 1.0).floor() as i32..(pcy + pry + soft + 1.0).ceil() as i32 {
+            for x in (pcx - prx - soft - 1.0).floor() as i32..(pcx + prx + soft + 1.0).ceil() as i32 {
                 let (dx, dy) = (x as f64 + 0.5 - pcx, y as f64 + 0.5 - pcy);
-                // zurückdrehen: Raute mit Halbachsen 0,65·r (waagrecht) und r (senkrecht)
-                let (u, v) = (dx * cs + dy * sn, -dx * sn + dy * cs);
-                let n = u.abs() / (rr * 0.65) + v.abs() / rr;
-                let edge = (n - 1.0).abs() * rr * 0.55;
-                if filled {
-                    if n <= 1.0 {
-                        self.img.blend(x, y, [0xe8, 0xf8, 0xff], 1.0);
-                    }
-                    if edge < 0.6 * self.dpr {
-                        self.img.blend(x, y, [0x7f, 0xd3, 0xff], 1.0);
-                    }
-                } else if edge < 0.6 * self.dpr {
-                    self.img.blend(x, y, [170, 230, 255], 0.95);
+                let n = ((dx / prx).powi(2) + (dy / pry).powi(2)).sqrt();
+                let dist = (n - 1.0) * prx.min(pry).max(n * prx.min(pry));
+                let halo = (1.0 - dist.abs() / soft).clamp(0.0, 1.0);
+                if halo > 0.0 {
+                    self.img.blend(x, y, [220, 224, 234], a * 0.22 * halo);
+                }
+                let cover = (half + 0.5 - dist.abs()).clamp(0.0, 1.0);
+                if cover > 0.0 {
+                    // Licht von oben: obere Hälfte und Außenkante hell, Innenseite unten dunkler
+                    let up = (-dy / pry.max(1.0)).clamp(-1.0, 1.0);
+                    let outer = if dist < 0.0 { -0.5 } else { 0.5 };
+                    let f = (0.5 + up * 0.35 + outer * 0.3).clamp(0.0, 1.0);
+                    let c = [(150.0 + 105.0 * f) as u8, (156.0 + 99.0 * f) as u8, (172.0 + 83.0 * f) as u8];
+                    self.img.blend(x, y, c, a * cover);
                 }
             }
         }
     }
 
-    /// Lichter hinter der Figur: Polarlicht, Kuschel-Schimmer, goldener Schatten, Sternenkreis, Flammen-Schein
+    /// Lichter hinter der Figur: Polarlicht, Kuschel-Schimmer, Gold-Umriss
     fn effect_lights(&mut self, pet: &Pet, t: f64) {
         let Some(fx) = pet.smoke.effect else { return };
         if pet.hard_save() {
@@ -392,47 +395,33 @@ impl Screen {
         let (cx, cy) = (pet.x + dw / 2.0, pet.y + dh * 0.55);
         match fx {
             "AURORA" => {
-                for band in 0..3 {
-                    let c = hsl([150.0, 175.0, 285.0][band], 0.85, 0.6);
-                    let top = pet.y - dh * (0.55 - band as f64 * 0.12);
-                    let (x0, x1) = (pet.x - dw * 0.3, pet.x + dw * 1.3);
-                    let (px0, _) = self.px(x0, 0.0);
-                    let (px1, _) = self.px(x1, 0.0);
-                    let (_, bottom) = self.px(0.0, top + dh * 0.3);
-                    for x in px0.floor() as i32..px1.ceil() as i32 {
-                        // obere Kante: Welle durch 13 Punkte (Strecken dazwischen)
-                        let xd = self.view.0 + (x as f64 + 0.5) / self.dpr;
-                        let f = ((xd - x0) / (dw * 1.6) * 12.0).clamp(0.0, 12.0);
-                        let (i0, k) = (f.floor().min(11.0), f - f.floor().min(11.0));
-                        let wave = |i: f64| top + (i * 0.9 + t / 900.0 + band as f64).sin() * dh * 0.08;
-                        let yd = wave(i0) + (wave(i0 + 1.0) - wave(i0)) * k;
-                        let (_, py) = self.px(0.0, yd);
-                        for y in py.ceil() as i32..bottom.ceil() as i32 {
-                            self.img.blend(x, y, c, 0.16);
-                        }
+                // Vorhang hinter der Figur: untere Kante wellt, Licht läuft nach oben aus, senkrechte Strahlen wandern
+                let (x0, x1) = (pet.x - dw * 0.4, pet.x + dw * 1.4);
+                let base = pet.y + dh * 0.45;
+                let (px0, _) = self.px(x0, 0.0);
+                let (px1, _) = self.px(x1, 0.0);
+                for x in px0.floor() as i32..px1.ceil() as i32 {
+                    let xd = self.view.0 + (x as f64 + 0.5) / self.dpr;
+                    let u = ((xd - x0) / (x1 - x0)).clamp(0.0, 1.0);
+                    let edge = (u * (1.0 - u) * 4.0).powf(0.7);
+                    let wave = (u * 6.5 + t / 1300.0).sin() * dh * 0.09 + (u * 13.0 - t / 800.0).sin() * dh * 0.035;
+                    let bottom = base + wave;
+                    let top = bottom - dh * (0.95 + 0.25 * (u * 4.0 + t / 1700.0).sin());
+                    let ray = 0.6 + 0.2 * (xd * 0.8 + t / 420.0).sin() + 0.2 * (xd * 0.31 - t / 950.0).sin();
+                    let (_, pb) = self.px(0.0, bottom);
+                    let (_, pt) = self.px(0.0, top);
+                    for y in pt.floor() as i32..pb.ceil() as i32 {
+                        let k = ((y as f64 + 0.5 - pt) / (pb - pt)).clamp(0.0, 1.0);
+                        let hue = 290.0 - 160.0 * k.powf(0.6) + u * 25.0;
+                        let rim = if pb - (y as f64) < 2.0 * self.dpr { 0.18 } else { 0.0 };
+                        let alpha = (0.55 * k.powf(1.6) * ray + rim) * edge;
+                        self.img.blend(x, y, hsl(hue, 0.85, 0.62 + 0.1 * k), alpha);
                     }
                 }
             }
             "COZYGLOW" | "GOLDOUTLINE" => {
                 let c = if fx == "COZYGLOW" { [255, 170, 120] } else { [255, 210, 90] };
                 self.glow(cx, cy, dw.max(dh) * 0.75, c, 0.2 + (t / 700.0).sin() * 0.05);
-            }
-            "GOLDSHADOW" => {
-                let k = pet.scale * pet.fig.pm as f64;
-                self.ellipse(cx, pet.ground_y() + dh - k, dw * 0.5, (k * 2.4).max(2.0), [255, 196, 60], 0.35 + (t / 600.0).sin() * 0.08);
-            }
-            "STARCIRCLE" => {
-                let px = js_round(2.0 * pet.opt.size.min(1.5)).max(1.0);
-                if let Some(star) = pet.fig.props.get("STAR").map(|p| p.rows.clone()) {
-                    for i in 0..6 {
-                        let a = t / 1800.0 + i as f64 * std::f64::consts::TAU / 6.0;
-                        let alpha = 0.55 + 0.45 * (t / 300.0 + i as f64).sin();
-                        self.small(pet, &star, cx + a.cos() * dw * 0.62, cy + a.sin() * dh * 0.42, px, alpha);
-                    }
-                }
-            }
-            "FIREAURA" => {
-                self.glow(pet.x + dw / 2.0, pet.y + dh * 0.6, dw.max(dh) * 0.8, [255, 140, 40], 0.22 + (t / 180.0).sin() * 0.05);
             }
             _ => {}
         }
@@ -730,6 +719,12 @@ impl Screen {
                     let a = (p.life * 1.6).clamp(0.0, 1.0);
                     self.rect(js_round(p.x / q) * q, js_round(p.y / q) * q, q, q, p.color, a);
                 }
+                Kind::Ring if p.seed >= 1.0 => {
+                    // Profi-Ring: dicker Wulst, kippt leicht beim Fliegen
+                    let k = pet.opt.size.max(0.8);
+                    let tilt = 0.55 + 0.15 * (p.life * 7.0 + p.seed).sin();
+                    self.ring_pro(p.x, p.y, p.r * k, p.r * tilt * k, (px * 0.9).max(1.5), 0.85 * p.life.clamp(0.0, 1.0));
+                }
                 Kind::Ring => {
                     let k = pet.opt.size.max(0.8);
                     self.ring(p.x, p.y, p.r * k, p.r * 0.6 * k, (px * 0.55).max(1.0), 0.6 * p.life.max(0.0));
@@ -745,21 +740,6 @@ impl Screen {
                     let c = if (p.life * 20.0 + p.seed).floor() as i64 % 3 != 0 { [0xf2, 0xcf, 0x63] } else { [0xff, 0xf4, 0xc4] };
                     let q = js_round(px * 0.7).max(1.0);
                     self.rect(js_round(p.x), js_round(p.y), q, q, c, 1.0);
-                }
-                Kind::Flame => {
-                    let c = hsl(50.0 - (1.0 - p.life) * 45.0, 1.0, (55.0 + p.life * 10.0) / 100.0);
-                    let q = js_round(px * (0.8 + p.life * 1.6)).max(2.0);
-                    self.rect(js_round(p.x), js_round(p.y), q, q, c, (p.life * 1.4).clamp(0.0, 1.0));
-                }
-                Kind::Diamond | Kind::Crystal => {
-                    let diamond = p.kind == Kind::Diamond;
-                    let r = (px * if diamond { 1.6 } else { 2.2 }).max(2.0);
-                    let rot = if diamond { 0.0 } else { p.life * 3.0 + p.seed };
-                    self.rhombus(p.x, p.y, r, rot, diamond);
-                }
-                Kind::Bokeh => {
-                    let c = hsl(p.grow, 0.9, 0.8);
-                    self.glow(p.x, p.y, p.r, c, 0.45 * p.life.max(0.0));
                 }
                 Kind::Bubble => {
                     let q = js_round(px * 0.9).max(2.0);
