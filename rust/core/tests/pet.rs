@@ -961,6 +961,7 @@ fn claude_code_wiedersehen_aufraeumen_flora_mikrofon() {
     // fertig nach langer Arbeit: jubelt
     p.claude_done(6.0 * 60000.0, t);
     assert_eq!(p.action, Some("cheer"));
+    assert!(p.label_now(t + 100.0).is_none(), "freut sich ohne Text");
     assert!(!p.is_typing(t + 2000.0));
     step(&mut p, &mut t, 4.0);
     // Claude wartet: winkt (höchstens dreimal)

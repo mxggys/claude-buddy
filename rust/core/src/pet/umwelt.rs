@@ -107,7 +107,7 @@ impl Pet {
         if big {
             self.after(t, 600.0, Later::Sparkle(10));
         }
-        self.say(if big { "Claude ist fertig! 🎉" } else { "Claude ist fertig ✅" }, 2600.0, false, t);
+        // nur hochhüpfen und freuen, kein Text
     }
 
     pub(super) fn update_claude(&mut self, t: f64) {

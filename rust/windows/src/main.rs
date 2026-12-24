@@ -51,7 +51,7 @@ mod win {
 
     use crate::{einstellungen, fenster, log, mikrofon, system, umwelt, update};
     use buddy_core::canvas::Canvas;
-    use buddy_core::pet::{self as pt, FocusEvent, Lively, Pet, Phase, classify};
+    use buddy_core::pet::{self as pt, Claude, FocusEvent, Lively, Pet, Phase, classify};
     use buddy_core::scene::{Scene, paint_figure};
     use buddy_core::screen::Screen;
     use buddy_core::settings::{SIZE_PRESETS, Settings, catalog, figure_for, lively_name};
@@ -226,6 +226,10 @@ mod win {
         last_raise: f64,
         surface: Option<Surface>,
         icon: HICON,
+        /// dasselbe Symbol ohne Punkt: Taskleiste und Titel des Einstellungsfensters
+        window_icon: HICON,
+        /// Claude-Status als Punkt am Tray-Symbol
+        tray_claude: Claude,
         taskbar_created: u32,
         labels: Option<crate::label::Labels>,
         /// Fenstertitel im Vordergrund (für Programm-Art und Wechsel) und letzte Zählung der PC-Zeit
@@ -498,6 +502,8 @@ mod win {
                     last_raise: 0.0,
                     surface: None,
                     icon: HICON::default(),
+                    window_icon: HICON::default(),
+                    tray_claude: Claude::Idle,
                     taskbar_created,
                     labels: crate::label::Labels::new(),
                     fg_title: String::new(),
@@ -1447,6 +1453,19 @@ mod win {
             if let umwelt::Event::ClaudeDone(_) = ev {
                 stats::trait_point(&mut self.settings, "fleiss", 2.0, &day_key());
             }
+            match &ev {
+                umwelt::Event::Claude(c) => {
+                    self.set_tray_claude(*c);
+                    if *c == Claude::Question {
+                        self.claude_notice("Claude wartet auf dich");
+                    }
+                }
+                umwelt::Event::ClaudeDone(_) => {
+                    self.set_tray_claude(Claude::Idle);
+                    self.claude_notice("Claude ist fertig");
+                }
+                _ => {}
+            }
             let each = |pet: &mut Pet, id: &str| match &ev {
                 umwelt::Event::Claude(c) => pet.on_claude(*c, t),
                 umwelt::Event::ClaudeDone(ms) => pet.claude_done(*ms, t),
@@ -1461,6 +1480,28 @@ mod win {
             each(&mut self.pet, &main_id);
             if let (Some(sec), Some(id)) = (self.second.as_mut(), second_id) {
                 each(&mut sec.pet, &id);
+            }
+        }
+
+        /// Windows-Meldung, wenn du die Figur gerade nicht siehst (Vollbild oder 2 Minuten nicht am PC);
+        /// nicht bei „Nicht stören“ und nicht in Meetings
+        fn claude_notice(&self, text: &str) {
+            let t = self.now();
+            let away = self.hidden || idle_secs() >= 120.0;
+            if away && self.settings.bool_or("claudeMeldung", true) && !self.pet.dnd(t) && self.pet.day.app != Some("meeting") {
+                self.balloon("Claude Code", text);
+            }
+        }
+
+        /// Punkt am Tray-Symbol: blau = Claude arbeitet, orange = Claude wartet auf dich
+        fn set_tray_claude(&mut self, c: Claude) {
+            if c == self.tray_claude {
+                return;
+            }
+            self.tray_claude = c;
+            self.make_icon();
+            unsafe {
+                let _ = Shell_NotifyIconW(NIM_MODIFY, &self.tray_data());
             }
         }
 
@@ -1823,7 +1864,12 @@ mod win {
                 hIcon: self.icon,
                 ..Default::default()
             };
-            for (d, c) in nid.szTip.iter_mut().zip("Claude Desktop Buddy".encode_utf16()) {
+            let tip = match self.tray_claude {
+                Claude::Working => "Claude Desktop Buddy · Claude arbeitet",
+                Claude::Question => "Claude Desktop Buddy · Claude wartet auf dich",
+                Claude::Idle => "Claude Desktop Buddy",
+            };
+            for (d, c) in nid.szTip.iter_mut().zip(tip.encode_utf16()) {
                 *d = c;
             }
             nid
@@ -1875,19 +1921,55 @@ mod win {
                     px[i + 3] = c[3];
                 }
             }
-            unsafe {
+            let to_icon = |px: &[u8]| unsafe {
                 let color = CreateBitmap(N as i32, N as i32, 1, 32, Some(px.as_ptr().cast()));
                 let mask_bits = [0u8; N * N / 8];
                 let mask = CreateBitmap(N as i32, N as i32, 1, 1, Some(mask_bits.as_ptr().cast()));
                 let info = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
-                if let Ok(icon) = CreateIconIndirect(&info) {
-                    if !self.icon.is_invalid() {
-                        let _ = DestroyIcon(self.icon);
-                    }
-                    self.icon = icon;
-                }
+                let icon = CreateIconIndirect(&info).ok();
                 let _ = DeleteObject(HGDIOBJ(color.0));
                 let _ = DeleteObject(HGDIOBJ(mask.0));
+                icon
+            };
+            // ohne Punkt für Taskleiste und Fenstertitel; erst das neue setzen, dann das alte freigeben
+            if let Some(icon) = to_icon(&px) {
+                einstellungen::set_icon(icon);
+                if !self.window_icon.is_invalid() {
+                    unsafe {
+                        let _ = DestroyIcon(self.window_icon);
+                    }
+                }
+                self.window_icon = icon;
+            }
+            // Claude-Status: Punkt unten rechts mit dunklem Rand
+            let dot = match self.tray_claude {
+                Claude::Working => Some([0x3b, 0x82, 0xf6]),
+                Claude::Question => Some([0xf5, 0x9e, 0x0b]),
+                Claude::Idle => None,
+            };
+            if let Some([r, g, b]) = dot {
+                let (cx, cy) = (N as f64 - 7.0, N as f64 - 7.0);
+                for y in 0..N {
+                    for x in 0..N {
+                        let d = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
+                        let c = if d <= 5.0 {
+                            [b, g, r, 255]
+                        } else if d <= 6.5 {
+                            [0x10, 0x10, 0x10, 255]
+                        } else {
+                            continue;
+                        };
+                        px[(y * N + x) * 4..(y * N + x) * 4 + 4].copy_from_slice(&c);
+                    }
+                }
+            }
+            if let Some(icon) = to_icon(&px) {
+                if !self.icon.is_invalid() {
+                    unsafe {
+                        let _ = DestroyIcon(self.icon);
+                    }
+                }
+                self.icon = icon;
             }
         }
 

@@ -57,6 +57,10 @@ const WHEEL_STEP: f32 = 56.0;
 /// erster Windows-11-Build mit Mica für jedes Fenster
 const MICA_BUILD: u32 = 22621;
 const TICK_TIMER: usize = 9;
+/// Bilder für weiche Übergänge (Schalter, Hervorheben), nur solange sich etwas bewegt
+const ANIM_TIMER: usize = 10;
+/// Dauer der Übergänge in Sekunden
+const EASE_SECS: f32 = 0.15;
 
 /// Seiten mit Zeichen in der Navigation
 pub const PAGES: [(&str, &str); 8] = [
@@ -229,11 +233,37 @@ struct Window {
     text: IDWriteFactory,
     target: Option<ID2D1HwndRenderTarget>,
     bitmaps: HashMap<String, Option<(ID2D1Bitmap, f32, f32)>>,
+    /// Übergänge: Stand 0…1 je Element, Zeit des letzten Bilds
+    anim: HashMap<String, f32>,
+    anim_at: Option<std::time::Instant>,
+    animating: bool,
 }
 
 thread_local! {
     static WINDOW: RefCell<Option<Window>> = const { RefCell::new(None) };
     static LAST_PAGE: Cell<usize> = const { Cell::new(0) };
+    /// Symbol der Figur (HICON) für Taskleiste und Fenstertitel
+    static ICON: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Symbol der Figur für Taskleiste und Fenstertitel (statt des leeren Standard-Symbols)
+pub fn set_icon(icon: windows::Win32::UI::WindowsAndMessaging::HICON) {
+    ICON.set(icon.0 as isize);
+    if let Some(window) = WINDOW.with_borrow(|o| o.as_ref().map(|o| o.window)) {
+        apply_icon(window);
+    }
+}
+
+fn apply_icon(window: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{ICON_BIG, ICON_SMALL, SendMessageW, WM_SETICON};
+    let icon = ICON.get();
+    if icon != 0 {
+        unsafe {
+            for size in [ICON_BIG, ICON_SMALL] {
+                SendMessageW(window, WM_SETICON, Some(WPARAM(size as usize)), Some(LPARAM(icon)));
+            }
+        }
+    }
 }
 
 /// öffnet das Fenster (auf `page`) oder holt es nach vorn
@@ -363,7 +393,11 @@ fn open(handlers: Handlers) -> Result<()> {
             text: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
             target: None,
             bitmaps: HashMap::new(),
+            anim: HashMap::new(),
+            anim_at: None,
+            animating: false,
         }));
+        apply_icon(window);
         let _ = ShowWindow(window, SW_SHOW);
         let _ = SetForegroundWindow(window);
         // Fokus-Restzeit zählt jede Sekunde mit
@@ -425,6 +459,10 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
             LRESULT(0)
         }
         WM_ERASEBKGND => LRESULT(1),
+        WM_TIMER if wparam.0 == ANIM_TIMER => {
+            paint();
+            LRESULT(0)
+        }
         WM_TIMER if wparam.0 == TICK_TIMER => {
             // nur die Startseite zeigt eine laufende Uhr
             if WINDOW.with_borrow(|o| o.as_ref().is_some_and(|o| o.page == 0)) {
@@ -449,6 +487,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
         WM_DESTROY => {
             unsafe {
                 let _ = KillTimer(Some(window), TICK_TIMER);
+                let _ = KillTimer(Some(window), ANIM_TIMER);
             }
             if let Some(o) = WINDOW.take() {
                 LAST_PAGE.set(o.page);
@@ -684,6 +723,9 @@ impl Window {
             target.Clear(Some(&color([0.0; 3], 0.0)));
             target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
+        let now = std::time::Instant::now();
+        let dt = self.anim_at.map_or(1.0, |a| now.duration_since(a).as_secs_f32()).min(0.05);
+        self.anim_at = Some(now);
         let mut p = Painter {
             target: &target,
             text: &self.text,
@@ -693,9 +735,24 @@ impl Window {
             washed: false,
             bitmaps: &mut self.bitmaps,
             picture: &self.handlers.picture,
+            anim: &mut self.anim,
+            dt,
+            moving: false,
         };
         let drawn = p.window(view, self.page, self.scroll);
         self.hits = std::mem::take(&mut p.hits);
+        let moving = p.moving;
+        // weiter zeichnen, bis alle Übergänge angekommen sind
+        if moving != self.animating {
+            self.animating = moving;
+            unsafe {
+                if moving {
+                    SetTimer(Some(self.window), ANIM_TIMER, 16, None);
+                } else {
+                    let _ = KillTimer(Some(self.window), ANIM_TIMER);
+                }
+            }
+        }
         unsafe { target.EndDraw(None, None)? };
         let bottom = drawn? + self.scroll;
         self.scroll_limit = (bottom + 24.0 - HEIGHT).max(0.0);
@@ -713,6 +770,11 @@ struct Painter<'a> {
     washed: bool,
     bitmaps: &'a mut HashMap<String, Option<(ID2D1Bitmap, f32, f32)>>,
     picture: &'a Pictures,
+    anim: &'a mut HashMap<String, f32>,
+    /// Sekunden seit dem letzten Bild
+    dt: f32,
+    /// ein Übergang ist noch unterwegs
+    moving: bool,
 }
 
 /// das Bedienelement rechts auf einer Karte
@@ -1215,6 +1277,13 @@ impl Painter<'_> {
                 y,
             )?;
         }
+        sw(
+            self,
+            "Claude-Meldung, wenn du die Figur nicht siehst",
+            "Im Vollbild oder nach 2 Minuten weg: Windows-Meldung, wenn Claude fertig ist oder auf dich wartet.",
+            "claudeMeldung",
+            y,
+        )?;
         sw(self, "Fangen spielen", "Rennt deinem Mauszeiger hinterher und jubelt, wenn sie ihn erwischt.", "fangen", y)?;
         self.section("Ruhig und aufgeräumt", left, right, y)?;
         sw(self, "Sprüche und Fragen", "Aus: sagt nur noch „Claude ist fertig“, „Claude wartet“ und den Fokus-Timer, ohne Emojis.", "plaudern", y)?;
@@ -1545,8 +1614,9 @@ impl Painter<'_> {
         let mid = (c.top + c.bottom) / 2.0;
         match control {
             Control::Switch(on, action) => {
+                let key = format!("s{action:?}");
                 self.hit(c, Hit::App(action), 8.0)?;
-                self.switch_shape(rect(area.right - 40.0, mid - 10.0, area.right, mid + 10.0), on)?;
+                self.switch_shape(rect(area.right - 40.0, mid - 10.0, area.right, mid + 10.0), on, key)?;
             }
             Control::Choices(options, chosen, actions) => {
                 let n = options.len();
@@ -1809,17 +1879,17 @@ impl Painter<'_> {
         self.label(text, b, 12.5, primary, if primary { self.colors.on_accent } else { self.colors.ink }, 1.0, CENTER)
     }
 
-    fn switch_shape(&self, r: D2D_RECT_F, on: bool) -> Result<()> {
-        // Windows 11: aus = Rand und Knopf in Grau links, an = gefüllt in Akzentfarbe, Knopf rechts
+    fn switch_shape(&mut self, r: D2D_RECT_F, on: bool, key: String) -> Result<()> {
+        // Windows 11: aus = Rand und Knopf in Grau links, an = gefüllt in Akzentfarbe, Knopf rechts; dazwischen gleitet er
+        let k = self.ease(key, if on { 1.0 } else { 0.0 });
         let radius = (r.bottom - r.top) / 2.0;
-        if on {
-            self.fill(r, radius, self.colors.accent, 1.0)?;
-        } else {
-            self.outline(r, radius, self.colors.ink, self.colors.muted, 1.0)?;
-        }
+        self.outline(r, radius, self.colors.ink, self.colors.muted * (1.0 - k), 1.0)?;
+        self.fill(r, radius, self.colors.accent, k)?;
         let knob = 6.0;
-        let x = if on { r.right - 3.0 - knob } else { r.left + 3.0 + knob };
-        let (ink, alpha) = if on { (self.colors.on_accent, 1.0) } else { (self.colors.ink, self.colors.muted) };
+        let x = r.left + 3.0 + knob + (r.right - r.left - 6.0 - 2.0 * knob) * k;
+        let mix = |a: [f32; 3], b: [f32; 3]| [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+        let ink = mix(self.colors.ink, self.colors.on_accent);
+        let alpha = self.colors.muted + (1.0 - self.colors.muted) * k;
         unsafe {
             let brush = self.target.CreateSolidColorBrush(&color(ink, alpha), None)?;
             self.target.FillEllipse(&D2D1_ELLIPSE { point: Vector2 { X: x, Y: r.top + radius }, radiusX: knob, radiusY: knob }, &brush);
@@ -1871,12 +1941,24 @@ impl Painter<'_> {
     }
 
     fn hit(&mut self, r: D2D_RECT_F, hit: Hit, radius: f32) -> Result<()> {
-        if !self.washed && self.pointer.is_some_and(|at| contains(&r, at)) {
-            self.washed = true;
-            self.fill(r, radius, self.colors.ink, 0.05)?;
-        }
+        // Hervorheben unter dem Zeiger blendet weich ein und aus
+        let over = !self.washed && self.pointer.is_some_and(|at| contains(&r, at));
+        self.washed |= over;
+        let v = self.ease(format!("h{hit:?}"), if over { 1.0 } else { 0.0 });
+        self.fill(r, radius, self.colors.ink, 0.05 * v)?;
         self.hits.push((r, hit));
         Ok(())
+    }
+
+    /// Übergang zum Ziel 0…1 in `EASE_SECS`; beim ersten Zeichnen gleich am Ziel. Gibt den weich geformten Stand zurück.
+    fn ease(&mut self, key: String, target: f32) -> f32 {
+        let step = self.dt / EASE_SECS;
+        let v = self.anim.entry(key).or_insert(target);
+        *v = if *v < target { (*v + step).min(target) } else { (*v - step).max(target) };
+        if *v != target {
+            self.moving = true;
+        }
+        *v * *v * (3.0 - 2.0 * *v)
     }
 
     fn fill(&self, r: D2D_RECT_F, radius: f32, rgb: [f32; 3], alpha: f32) -> Result<()> {

@@ -8,6 +8,13 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 2.0.9
+- Claude ist fertig: die Figur hüpft hoch und freut sich, ohne Text.
+- Siehst du die Figur gerade nicht (Vollbild oder 2 Minuten weg), kommt eine Windows-Meldung, wenn Claude fertig ist oder auf dich wartet (Verhalten, an).
+- Tray-Symbol mit Punkt: blau, solange Claude arbeitet, orange, wenn Claude auf dich wartet.
+- Das Einstellungsfenster hat in der Taskleiste das Symbol der Figur statt des leeren Standard-Symbols.
+- Weiche Übergänge im Einstellungsfenster: Schalter gleiten, Karten werden beim Drüberfahren sanft heller.
+
 ## Version 2.0.8
 - „Neu in Version“ auf der Startseite der Einstellungen zeigt die Neuerungen seit 2.0.
 
