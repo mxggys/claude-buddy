@@ -1838,7 +1838,7 @@ impl Pet {
 
     /// Mauszeiger (DIP im Arbeitsbereich), wird regelmäßig gemeldet; `None`: außerhalb
     pub fn pointer_move(&mut self, x: f64, y: f64, t: f64, day: i64) {
-        if self.wetter_pointer_move(x) {
+        if self.wetter_pointer_move(x, y) {
             return;
         }
         if self.ball_pointer_move(x, y, t) {

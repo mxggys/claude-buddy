@@ -1,9 +1,9 @@
-//! Wetter-Spiel zeichnen: Feld um die Figur (nur Rahmen, kein Hintergrund), Regler-Karte, Schnee am Boden, Pfütze,
+//! Wetter-Spiel zeichnen: Feld um die Figur (nur Rahmen, kein Hintergrund), Mischpult-Regler, Schnee am Boden, Pfütze,
 //! Regenbogen, Blitz und Windstriche.
 
-use super::{LabelBox, Screen, hsl, js_round};
+use super::{Screen, hsl, js_round};
 use crate::pet::Pet;
-use crate::pet::wetterspiel::{REGLER, WetterLayout};
+use crate::pet::wetterspiel::WetterLayout;
 
 const ICONS: [[&str; 7]; 4] = [
     ["...w...", ".w.w.w.", "..www..", "wwwwwww", "..www..", ".w.w.w.", "...w..."],
@@ -142,7 +142,7 @@ impl Screen {
         }
     }
 
-    /// vor der Figur: Blitz, Rahmen, Regler-Karte
+    /// vor der Figur: Blitz, Rahmen, Regler
     pub(super) fn wetter_front(&mut self, pet: &Pet, t: f64) {
         let Some(w) = pet.spiel.wetter.as_ref() else { return };
         let l = pet.wetter_layout();
@@ -173,60 +173,34 @@ impl Screen {
         self.wetter_panel(&l, w.level, t);
     }
 
+    /// Mischpult: vier senkrechte Regler mit Symbol oben, darunter das ×
     fn wetter_panel(&mut self, l: &WetterLayout, level: [f64; 4], _t: f64) {
-        let (x0, y0, x1, y1) = l.panel;
         let k = l.k;
-        self.rrect((x0, y0, x1, y1), 12.0 * k, [24, 20, 26], 0.86);
-        self.rframe((x0, y0, x1, y1), 12.0 * k, 1.0 * k, [255, 255, 255], 0.12);
+        for (i, tr) in l.tracks.iter().enumerate() {
+            let (x, top, low) = *tr;
+            let q = js_round(1.6 * k * self.dpr).max(1.0) / self.dpr;
+            self.icon7(&ICONS[i], x - 3.5 * q, l.icon_y - 3.5 * q, q, COLORS[i]);
+            let half = 3.0 * k;
+            self.rrect((x - half, top, x + half, low), half, [255, 255, 255], 0.2);
+            let v = level[i];
+            let ky = low - (low - top) * v;
+            if v > 0.0 {
+                self.rrect((x - half, ky, x + half, low), half, COLORS[i], 0.95);
+            }
+            // Griff: weißes Plättchen mit Farbstrich
+            self.rrect((x - 9.5 * k, ky - 5.0 * k, x + 9.5 * k, ky + 5.0 * k), 3.0 * k, [40, 44, 56], 0.35);
+            self.rrect((x - 9.0 * k, ky - 5.0 * k, x + 9.0 * k, ky + 4.5 * k), 3.0 * k, [255, 255, 255], 1.0);
+            self.rect(x - 6.0 * k, ky - 1.0 * k, 12.0 * k, 2.0 * k, COLORS[i], 1.0);
+        }
         // Schließen
         let (cx, cy, r) = l.close;
-        self.ellipse(cx, cy, r, r, [255, 255, 255], 0.12);
-        let n = (r * 1.0 * self.dpr).ceil() as i32;
+        self.ellipse(cx, cy, r, r, [20, 22, 30], 0.35);
+        let n = (r * 0.6 * self.dpr).ceil() as i32;
+        let q = (1.4 * k).max(1.0 / self.dpr);
         for s in -n..=n {
             let d = s as f64 / self.dpr;
-            let q = (1.4 * k).max(1.0 / self.dpr);
-            self.rect(cx + d * 0.55 - q / 2.0, cy + d * 0.55 - q / 2.0, q, q, [255, 250, 240], 0.9);
-            self.rect(cx + d * 0.55 - q / 2.0, cy - d * 0.55 - q / 2.0, q, q, [255, 250, 240], 0.9);
-        }
-        for (i, tr) in l.tracks.iter().enumerate() {
-            let (a, b, y) = *tr;
-            let q = js_round(1.6 * k * self.dpr).max(1.0) / self.dpr;
-            self.icon7(&ICONS[i], x0 + 12.0 * k, y - 3.5 * q, q, COLORS[i]);
-            let h = 5.0 * k;
-            self.rrect((a, y - h / 2.0, b, y + h / 2.0), h / 2.0, [255, 255, 255], 0.16);
-            let v = level[i];
-            if v > 0.0 {
-                self.rrect((a, y - h / 2.0, a + (b - a) * v, y + h / 2.0), h / 2.0, COLORS[i], 0.95);
-            }
-            let kx = a + (b - a) * v;
-            self.ellipse(kx, y, 6.5 * k, 6.5 * k, COLORS[i], 1.0);
-            self.ellipse(kx, y, 5.0 * k, 5.0 * k, [255, 255, 255], 1.0);
-        }
-    }
-
-    /// Beschriftung: Titel, Namen und Prozente
-    pub(super) fn wetter_labels(&self, pet: &Pet, out: &mut Vec<LabelBox>) {
-        let Some(w) = pet.spiel.wetter.as_ref() else { return };
-        let l = pet.wetter_layout();
-        let k = l.k;
-        let mut text = |s: String, x: f64, y: f64, size: f64| {
-            let (cx, cy) = self.px(x, y);
-            out.push(LabelBox {
-                text: s,
-                cx,
-                cy,
-                font: js_round(size * k) * self.dpr,
-                height: js_round((size + 6.0) * k) * self.dpr,
-                alpha: 1.0,
-                pop: 1.0,
-                light: true,
-                ..Default::default()
-            });
-        };
-        text("Wetter".into(), l.panel.0 + 34.0 * k, l.panel.1 + 15.0 * k, 12.0);
-        for (i, tr) in l.tracks.iter().enumerate() {
-            text(REGLER[i].into(), l.panel.0 + 50.0 * k, tr.2, 11.0);
-            text(format!("{} %", js_round(w.level[i] * 100.0)), tr.1 + 24.0 * k, tr.2, 11.0);
+            self.rect(cx + d - q / 2.0, cy + d - q / 2.0, q, q, [255, 250, 240], 0.9);
+            self.rect(cx + d - q / 2.0, cy - d - q / 2.0, q, q, [255, 250, 240], 0.9);
         }
     }
 }

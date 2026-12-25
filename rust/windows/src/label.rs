@@ -153,7 +153,7 @@ impl Labels {
                 layout.SetMaxWidth(w)?;
                 layout.SetMaxHeight(h)?;
                 target.DrawTextLayout(Vector2 { X: x, Y: y }, &layout, &ink, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
-            } else if b.score || b.flash || b.light {
+            } else if b.score || b.flash {
                 // Korb: Spielstand auf dunklem Schild, „Korb!“ in Gelb ohne Schild
                 let w = (tw + fs * 1.1).round();
                 let (x, y) = ((b.cx as f32 - w / 2.0).round(), (b.cy as f32 - h / 2.0).round());

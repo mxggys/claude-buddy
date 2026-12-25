@@ -1,4 +1,4 @@
-//! Wetter-Spiel: ein Feld um die Figur, darüber vier Regler (Schnee, Regen, Wind, Sonne). Im Feld fällt das Wetter so
+//! Wetter-Spiel: ein Feld um die Figur, daneben vier senkrechte Regler wie am Mischpult (Schnee, Regen, Wind, Sonne). Im Feld fällt das Wetter so
 //! stark wie eingestellt, und die Figur reagiert: Schnee sammelt sich auf dem Kopf und am Boden, bei Kälte zittert sie,
 //! bei Regen holt sie den Schirm, ohne Schirm wird sie nass und schüttelt sich danach, Wind drückt sie zur Seite,
 //! Sonne gibt Sonnenbrille und bei Hitze Schweiß; Regen mit Sonne macht einen Regenbogen, Regen mit Sturm ein Gewitter.
@@ -36,14 +36,16 @@ pub struct Wetter {
 pub struct WetterLayout {
     /// Feld um die Figur: links, oben, rechts, unten
     pub field: (f64, f64, f64, f64),
-    /// dunkle Karte mit den Reglern
+    /// Bereich der Regler samt Symbolen und Schließen-Knopf (für Klicks)
     pub panel: (f64, f64, f64, f64),
     /// Schließen-Knopf (Mitte, Radius)
     pub close: (f64, f64, f64),
-    /// je Regler: Spur von x0 bis x1 auf Höhe y, Zeilenmitte
+    /// je Regler: Mitte x, Spur von oben (100 %) bis unten (0 %)
     pub tracks: [(f64, f64, f64); 4],
-    /// Zeilenhöhe und Maßstab
-    pub row: f64,
+    /// Symbol über dem Regler: Höhe der Mitte
+    pub icon_y: f64,
+    /// Abstand der Regler und Maßstab
+    pub gap: f64,
     pub k: f64,
 }
 
@@ -120,20 +122,24 @@ impl Pet {
         let height = self.dh + 96.0 * k;
         let left = (cx - half).clamp(4.0, (self.area_w - 2.0 * half - 4.0).max(4.0));
         let field = (left, bottom - height, left + 2.0 * half, bottom + 4.0 * k);
-        let row = 21.0 * k;
-        let ph = 30.0 * k + row * 4.0 + 8.0 * k;
-        let panel = (field.0, field.1 - 10.0 * k - ph, field.2, field.1 - 10.0 * k);
-        let close = (panel.2 - 15.0 * k, panel.1 + 15.0 * k, 9.0 * k);
-        let x0 = panel.0 + 82.0 * k;
-        let x1 = panel.2 - 46.0 * k;
+        // Regler rechts neben dem Feld, wenn dort kein Platz ist links
+        let gap = 28.0 * k;
+        let width = 26.0 * k + 3.0 * gap + 16.0 * k;
+        let right = field.2 + width < self.area_w;
+        let first = if right { field.2 + 26.0 * k } else { field.0 - 26.0 * k - 3.0 * gap };
+        let (top, low) = (field.1 + 30.0 * k, field.3 - 8.0 * k);
         let mut tracks = [(0.0, 0.0, 0.0); 4];
         for (i, tr) in tracks.iter_mut().enumerate() {
-            *tr = (x0, x1, panel.1 + 30.0 * k + row * (i as f64 + 0.5));
+            *tr = (first + gap * i as f64, top, low);
         }
-        WetterLayout { field, panel, close, tracks, row, k }
+        let icon_y = field.1 + 11.0 * k;
+        // Schließen über den Symbolen (unten ist oft schon der Bildschirmrand)
+        let close = (first + 1.5 * gap, field.1 - 12.0 * k, 8.0 * k);
+        let panel = (first - 14.0 * k, close.1 - close.2 - 2.0 * k, first + 3.0 * gap + 14.0 * k, field.3);
+        WetterLayout { field, panel, close, tracks, icon_y, gap, k }
     }
 
-    /// Zeiger über Feld-Karte (dann nicht durchklicken)
+    /// Zeiger über den Reglern (dann nicht durchklicken)
     pub fn over_wetter(&self, x: f64, y: f64) -> bool {
         if self.spiel.wetter.is_none() {
             return false;
@@ -142,7 +148,7 @@ impl Pet {
         x >= p.0 && x <= p.2 && y >= p.1 && y <= p.3
     }
 
-    /// Klick auf die Regler-Karte; true: gehört dem Spiel
+    /// Klick auf die Regler; true: gehört dem Spiel
     pub(super) fn wetter_pointer_down(&mut self, x: f64, y: f64, t: f64) -> bool {
         if !self.over_wetter(x, y) {
             return false;
@@ -152,21 +158,32 @@ impl Pet {
             self.toggle_wetter(t);
             return false;
         }
-        let hit = l.tracks.iter().position(|tr| (y - tr.2).abs() <= l.row / 2.0 && x >= tr.0 - 40.0 * l.k && x <= tr.1 + 12.0 * l.k);
-        if let (Some(i), Some(w)) = (hit, self.spiel.wetter.as_mut()) {
-            w.drag = Some(i);
-            self.wetter_pointer_move(x);
+        // Symbol: an (100 %) bzw. aus; Regler: ziehen
+        let col = l.tracks.iter().position(|tr| (x - tr.0).abs() <= l.gap / 2.0);
+        let Some(i) = col else { return false };
+        let tr = l.tracks[i];
+        if y < tr.1 - 4.0 * l.k {
+            if let Some(w) = self.spiel.wetter.as_mut() {
+                w.level[i] = if w.level[i] > 0.0 { 0.0 } else { 1.0 };
+            }
+            return false;
+        }
+        if y <= tr.2 + 10.0 * l.k {
+            if let Some(w) = self.spiel.wetter.as_mut() {
+                w.drag = Some(i);
+            }
+            self.wetter_pointer_move(x, y);
             return true;
         }
         false
     }
 
-    pub(super) fn wetter_pointer_move(&mut self, x: f64) -> bool {
+    pub(super) fn wetter_pointer_move(&mut self, _x: f64, y: f64) -> bool {
         let l = self.wetter_layout();
         let Some(w) = self.spiel.wetter.as_mut() else { return false };
         let Some(i) = w.drag else { return false };
         let tr = l.tracks[i];
-        let v = ((x - tr.0) / (tr.1 - tr.0)).clamp(0.0, 1.0);
+        let v = ((tr.2 - y) / (tr.2 - tr.1)).clamp(0.0, 1.0);
         // einrasten bei 0 und 100 %
         w.level[i] = if v < 0.03 {
             0.0

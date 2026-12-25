@@ -904,8 +904,6 @@ pub struct LabelBox {
     pub flash: bool,
     /// dunkle Schrift ohne Schild (Schere, Stein, Papier)
     pub ink: bool,
-    /// helle Schrift ohne Schild (Wetter-Spiel)
-    pub light: bool,
 }
 
 impl Screen {
@@ -951,7 +949,6 @@ impl Screen {
     /// alle Schilder: Sprechblase oder Pausen-Schild, dazu am Korb Spielstand und „Korb!“
     pub fn labels(&self, pet: &Pet, t: f64) -> Vec<LabelBox> {
         let mut out: Vec<LabelBox> = self.label(pet, t).into_iter().collect();
-        self.wetter_labels(pet, &mut out);
         if let Some(r) = pet.spiel.rps.as_ref() {
             let since = t - r.start;
             let px = js_round(2.0 * pet.opt.size.min(1.5)).max(1.0) * 1.5;

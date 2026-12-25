@@ -1077,11 +1077,12 @@ fn wetter_spiel() {
     let home = p.x;
     // Regler „Regen“ auf etwa 80 % ziehen
     let l = p.wetter_layout();
-    let (a, b, y) = l.tracks[1];
-    assert!(p.over_wetter(a, y));
-    assert!(p.pointer_down(a, y, t, 0));
+    let (x, top, low) = l.tracks[1];
+    assert!(x > l.field.2 || x < l.field.0, "Regler im Feld");
+    assert!(p.over_wetter(x, low));
+    assert!(p.pointer_down(x, low, t, 0));
     assert!(p.holding());
-    p.pointer_move(a + (b - a) * 0.8, y, t, 0);
+    p.pointer_move(x, low - (low - top) * 0.8, t, 0);
     p.pointer_up(t);
     assert!(!p.holding());
     let rain = p.spiel.wetter.as_ref().unwrap().level[1];
@@ -1102,8 +1103,6 @@ fn wetter_spiel() {
     assert!(p.wetter_lean(t) > 0.03);
     // die Figur bleibt im Feld stehen
     assert!((p.x - home).abs() < 1.0, "weggelaufen: {} → {}", home, p.x);
-    // Beschriftung: Titel, vier Namen, vier Prozente
-    assert_eq!(screen.labels(&p, t).iter().filter(|l| l.light).count(), 9);
     // Schließen-Knopf beendet das Spiel und räumt auf
     let (cx, cy, _) = p.wetter_layout().close;
     assert!(!p.pointer_down(cx, cy, t, 0));

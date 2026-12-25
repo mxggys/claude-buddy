@@ -44,8 +44,8 @@ fn main() {
         let l = p.wetter_layout();
         let (vx, vy) = (s.view.0, s.view.1);
         let crop = |v: f64, o: f64| ((v - o) * 1.5).max(0.0) as usize;
-        let (x0, y0) = (crop(l.panel.0 - 10.0, vx), crop(l.panel.1 - 10.0, vy));
-        let (x1, y1) = (crop(l.field.2 + 10.0, vx).min(s.img.width), crop(l.field.3 + 10.0, vy).min(s.img.height));
+        let (x0, y0) = (crop(l.panel.0.min(l.field.0) - 10.0, vx), crop(l.panel.1.min(l.field.1) - 10.0, vy));
+        let (x1, y1) = (crop(l.panel.2.max(l.field.2) + 10.0, vx).min(s.img.width), crop(l.panel.3.max(l.field.3) + 10.0, vy).min(s.img.height));
         let mut c = Canvas::new(x1 - x0, y1 - y0);
         for y in y0..y1 {
             for x in x0..x1 {
@@ -56,7 +56,6 @@ fn main() {
             }
         }
         bilder::png(&c, &format!("{dir}/{name}.png"));
-        let labels = s.labels(&p, t);
-        println!("{name}: action {:?}, {} labels", p.action, labels.len());
+        println!("{name}: action {:?}", p.action);
     }
 }
