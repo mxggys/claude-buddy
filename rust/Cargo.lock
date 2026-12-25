@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "buddy-windows"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "buddy-core",
  "embed-resource",

@@ -8,6 +8,11 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 2.0.12
+- Neues Wetter-Spiel (Spielen → Wetter-Spiel): Um die Figur erscheint ein Feld, Schnee, Regen, Wind und Sonne lassen sich per Regler einstellen.
+- Regler wie am Mischpult neben dem Feld; Klick aufs Symbol schaltet ein Wetter an oder aus, das × beendet das Spiel.
+- Die Figur reagiert: Schirm bei Regen, Schneehaube und Schneehaufen, Zittern und Niesen bei Kälte, Sonnenbrille und Schmelzen bei Hitze, Regenbogen, Gewitter mit Blitz, Schräglage im Wind.
+
 ## Version 2.0.11
 - Zubehör aussortiert: 32 Teile sind raus (u. a. Zahnstocher, Grillz, Bubble-Tea, Bett, Teddy, Kamin, Kühlschrank, Schal, Goldkette, Sturmfeuerzeug, Zauberhut, Tiara, Frosch, Quietscheente, Schnecke und acht Effekte).
 - 20 Teile neu gezeichnet: Vape, Neon-Vape (jetzt mit eigenem Bild), XXL- und Gold-Joint, alle drei Kronen, Capybara, Aschenbecher, Shisha, Bong, die vier Dosen, Snus-Dose und Zigarettenschachtel.
