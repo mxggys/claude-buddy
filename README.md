@@ -8,6 +8,9 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 2.0.13
+- Regenschirm entfernt: kein Schirm mehr bei Regen, DesktopFlora-Regen oder im Wetter-Spiel. Im Wetter-Spiel wird die Figur jetzt nass und schüttelt sich.
+
 ## Version 2.0.12
 - Neues Wetter-Spiel (Spielen → Wetter-Spiel): Um die Figur erscheint ein Feld, Schnee, Regen, Wind und Sonne lassen sich per Regler einstellen.
 - Regler wie am Mischpult neben dem Feld; Klick aufs Symbol schaltet ein Wetter an oder aus, das × beendet das Spiel.
