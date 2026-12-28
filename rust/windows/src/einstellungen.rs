@@ -1382,7 +1382,7 @@ impl Painter<'_> {
             y,
         )?;
         self.section("Wetter", left, right, y)?;
-        let detail = if v.weather.is_empty() { "Schirm bei Regen, Sonnenbrille bei Sonne, Schnee.".to_string() } else { v.weather.clone() };
+        let detail = if v.weather.is_empty() { "Regen, Sonnenbrille bei Sonne, Schnee.".to_string() } else { v.weather.clone() };
         self.card("Wetter anzeigen", &detail, Control::Switch(on("wetter"), Action::Extra("wetter")), left, right, y)?;
         if !v.weather_more.is_empty() {
             self.card("Jetzt", &v.weather_more, Control::Button("Aktualisieren".into(), Action::WeatherNow, false), left, right, y)?;

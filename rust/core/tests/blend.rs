@@ -158,7 +158,6 @@ fn mischfarben_wie_in_electron() {
                     s.season.lantern = true;
                     s.season.martin = true;
                 }
-                "rain" => s.season.umbrella = true,
                 "sun" => s.season.glasses = true,
                 _ => {}
             },

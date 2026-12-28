@@ -21,10 +21,9 @@ pub struct Season {
     pub lamp: bool,
     /// wie dunkel die Nacht ist (0…1): mit Laterne wird die Tönung wärmer
     pub night: f64,
-    /// Osterei, Sonnenbrille, Regenschirm, Schneehaube
+    /// Osterei, Sonnenbrille, Schneehaube
     pub egg: bool,
     pub glasses: bool,
-    pub umbrella: bool,
     pub snowcap: bool,
 }
 
@@ -157,18 +156,13 @@ pub(super) fn glasses(p: &mut Painter, s: &Scene, off_y: i32) {
     }
 }
 
-/// nach dem Hut: Schneehaube (nur ohne Hut) und Regenschirm
+/// nach dem Hut: Schneehaube (nur ohne Hut)
 pub(super) fn after_hat(p: &mut Painter, s: &Scene, off_y: i32, hat: bool) {
     let fig = p.fig;
     let pm = fig.pm.max(1);
     if !hat && s.season.snowcap {
         if let Some((hx, hy)) = fig.anchor("hat") {
             p.prop("SNOWCAP", hx - 3 * pm, hy - pm + off_y, &[]);
-        }
-    }
-    if s.season.umbrella {
-        if let Some((ux, uy)) = fig.anchor("umbrella") {
-            p.prop("UMBRELLA", ux, uy, &[]);
         }
     }
 }

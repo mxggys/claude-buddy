@@ -43,10 +43,6 @@
   "tap": [
    21,
    92
-  ],
-  "umbrella": [
-   5,
-   -28
   ]
  },
  "eye": {
@@ -9744,56 +9740,6 @@
     "...XXXXXXXXXXXXXXXXXXXXXX..",
     "....XXXXXXXXXXXXXXXXXXXX...",
     ".....XXXXXXXXXXXXXXXXX....."
-   ]
-  },
-  "UMBRELLA": {
-   "pal": null,
-   "rows": [
-    ".....................xxx........................",
-    ".....................xxx........................",
-    "...................xxxxx........................",
-    ".................xxxxxxkXXXxxxx.................",
-    "...............xxxxxxxkkXXXxxxxx................",
-    ".............xxxxxxxxkkkXXXxxxxxx...............",
-    "...........xxxxxxbbbbbbbbbbbbbbbbXXXx...........",
-    ".........xxxxxxbbbbbbbbbbbbbbbbbbbXXxx..........",
-    "........xxxxxbbbbbbbbbbbbbbbbbbbbbbXxxx.........",
-    ".......xxxxbbbbzzzbbbbbbbbbbbbzzzbbbbbbX........",
-    "......xxxbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbXX......",
-    ".....xxxbbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbXXX.....",
-    "....xxxbbbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbbXXX....",
-    "...xxxbbbbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbbbXXX...",
-    "..xxxbbbbbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbbbbXXX..",
-    ".xxxbbbbbbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbbbbbXXX.",
-    ".xxxbbbbbbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbbbbbXXX.",
-    "xxxbbbbbbbbbbbbzzzbbbbbbbbbbbbzzzbbbbbbbbbbbbXXX",
-    "xxxbbbXXXbbbbbXXXXbbbbbXXbbbbbXXXXbbbbbXXXbbbXXX",
-    ".xxbbbXXXbbbXXXXXXbbbXXXXXXbbbXXXXXXbbbXXXbbbXX.",
-    "..xbXXXXXbbbXXXXXXbbbXXXXXXbbbXXXXXXbbbXXXbbbXX.",
-    "...XXX...XXXXX..XXXXXkkkXXXXXXXX..XXXXX...XXXX..",
-    "...XXX...XXX.....XXXXkkkXXXXXX......XXX...XXX...",
-    "...XXX...XXX......XXXkkkXXXXX.......XXX...XXX...",
-    "..................xxxkkkXXXX....................",
-    "..................xxxkkkXXXX....................",
-    "..................xxxkkkXXX.....................",
-    "..................xxxkkkXXX.....................",
-    "..................xxxkkkXXX.....................",
-    "..................xxxkkkXXX.....................",
-    "..................xxxkkkXXX.....................",
-    ".................xxxxkkkXXX.....................",
-    ".................xxxxkkkXXX.....................",
-    "................xxxxxkkkXXX.....................",
-    "...............xxxxxxkkkXXX.....................",
-    "..............xxxxxxxkkkXXX.....................",
-    "............xxxxxkXXXkkkXXX.....................",
-    "............xxxxkXXXXkkkXX......................",
-    "............xxxkXXXXXkkkXX......................",
-    "...............XkkkkkkXXX.......................",
-    "................XXkkkXXX........................",
-    "................XXkkkXX.........................",
-    ".................XXXXX..........................",
-    "..................XXX...........................",
-    "..................XXX..........................."
    ]
   },
   "UNICORN": {

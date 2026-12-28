@@ -477,11 +477,10 @@ fn feiertage_wetter_schnee() {
     // Vorschau: nacheinander Mütze … Sonne
     p.start_preview(2000.0);
     assert_eq!(p.scene(2500.0).0.items.hat, Some("SANTA"));
-    assert!(p.scene(2000.0 + 11.0 * 3000.0 + 10.0).0.season.umbrella);
     assert!(p.scene(2000.0 + 12.0 * 3000.0 + 10.0).0.season.glasses);
     p.saison.preview_until = 0.0;
 
-    // Regen mit Wetter-Ort: Schirm, Tropfen fallen (im Sommer, sonst schneit es)
+    // Regen mit Wetter-Ort: Tropfen fallen (im Sommer, sonst schneit es)
     p.saison.date = Date { year: 2026, month: 6, day: 10, hour: 12.0 };
     p.saison.extras.wetter = true;
     p.saison.weather = buddy_core::wetter::parse_weather(
@@ -492,7 +491,6 @@ fn feiertage_wetter_schnee() {
         p.update(1.0 / 30.0, t);
         t += 1000.0 / 30.0;
     }
-    assert!(p.scene(t).0.season.umbrella);
     assert!(p.particles.iter().any(|q| q.kind == Kind::Rain));
     screen.follow(&p);
     screen.render(&mut p, t);
@@ -1050,10 +1048,6 @@ fn schere_stein_papier_und_flora_schirm() {
     }
     assert!(cheered, "jubelt nicht beim Gewinnen");
     assert!(p.spiel.rps.is_none(), "Blase bleibt stehen");
-    // DesktopFlora meldet Regen: Schirm
-    p.on_flora("rain", 0.0, 0.0, t);
-    let (scene, _) = p.scene(t);
-    assert!(scene.season.umbrella, "kein Schirm bei Flora-Regen");
 }
 
 #[test]
@@ -1088,8 +1082,6 @@ fn wetter_spiel() {
     let rain = p.spiel.wetter.as_ref().unwrap().level[1];
     assert!((rain - 0.8).abs() < 0.02, "Regen {rain}");
     step(&mut p, &mut screen, &mut t, 3000.0);
-    let (scene, _) = p.scene(t);
-    assert!(scene.season.umbrella, "kein Schirm bei Regen");
     // alle Regentropfen bleiben im Feld
     let (x0, _, x1, _) = p.wetter_layout().field;
     assert!(p.particles.iter().any(|q| q.kind == buddy_core::pet::Kind::Rain));

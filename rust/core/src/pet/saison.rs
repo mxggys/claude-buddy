@@ -123,9 +123,6 @@ impl Pet {
             night,
             egg: preview == Some("easter") || (e.ostern && self.saison.date.easter()),
             glasses: (self.sunny(t) || self.spiel.wetter.as_ref().is_some_and(|w| w.glasses())) && awake,
-            umbrella: self.rainy(t)
-                || matches!(self.env.flora_weather.as_str(), "rain" | "hail")
-                || self.spiel.wetter.as_ref().is_some_and(|w| w.umbrella()),
             snowcap: self.saison.snow.cap > 0.5,
         }
     }

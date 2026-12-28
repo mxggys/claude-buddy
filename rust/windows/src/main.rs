@@ -159,7 +159,7 @@ mod win {
         ("halloween", "Kürbis und Fledermäuse an Halloween"),
         ("winterschnee", "Schnee im Winter (Schneemann, Dez. bis Feb.)"),
         ("geburtstag", "Geburtstag: Partyhut und Konfetti"),
-        ("wetter", "Wetter (Schirm, Sonnenbrille, Regen, Schnee)"),
+        ("wetter", "Wetter (Sonnenbrille, Regen, Schnee)"),
         ("temperatur", "Wetter-Schild neben der Figur (mit Regenrisiko)"),
     ];
     /// Schlüssel für den Update-Schlüssel in `einstellungen.json` (mit DPAPI verschlüsselt, Base64)

@@ -1,6 +1,6 @@
 //! Wetter-Spiel: ein Feld um die Figur, daneben vier senkrechte Regler wie am Mischpult (Schnee, Regen, Wind, Sonne). Im Feld fällt das Wetter so
 //! stark wie eingestellt, und die Figur reagiert: Schnee sammelt sich auf dem Kopf und am Boden, bei Kälte zittert sie,
-//! bei Regen holt sie den Schirm, ohne Schirm wird sie nass und schüttelt sich danach, Wind drückt sie zur Seite,
+//! bei Regen wird sie nass und schüttelt sich danach, Wind drückt sie zur Seite,
 //! Sonne gibt Sonnenbrille und bei Hitze Schweiß; Regen mit Sonne macht einen Regenbogen, Regen mit Sturm ein Gewitter.
 
 use super::{Kind, Particle, Pet, State};
@@ -61,10 +61,6 @@ impl Wetter {
     }
     pub fn sun(&self) -> f64 {
         self.level[3]
-    }
-    /// Schirm hilft (bei starkem Sturm nicht mehr)
-    pub fn umbrella(&self) -> bool {
-        self.rain() > 0.3 && self.wind() < 0.7
     }
     pub fn glasses(&self) -> bool {
         self.sun() > 0.45 && self.rain() < 0.3 && self.snow() < 0.5
@@ -246,10 +242,9 @@ impl Pet {
                 self.particles.push(p);
             }
         }
-        // am Feldrand und auf Schirm bzw. Kopf verschwinden
-        let shield = w.umbrella();
+        // am Feldrand und auf dem Kopf verschwinden
         let (px0, px1) = (self.x - self.dw * 0.15, self.x + self.dw * 1.15);
-        let head = self.y + if shield { -self.dh * 0.45 } else { self.dh * 0.08 };
+        let head = self.y + self.dh * 0.08;
         let mut hits = 0;
         for p in self.particles.iter_mut().filter(|p| p.seed == MARK) {
             if p.x < fx0 || p.x > fx1 || p.y > fy1 - 2.0 * k {
@@ -271,8 +266,8 @@ impl Pet {
         // Zustände
         let (snow, rain, sun) = (w.snow(), w.rain(), w.sun());
         w.pile = (w.pile + dt * (snow / 18.0 - sun * 0.03 - rain * 0.02 - 0.004)).clamp(0.0, 1.0);
-        w.cap = (w.cap + dt * (if snow > 0.2 && !shield { snow / 10.0 } else { -0.06 - sun * 0.1 })).clamp(0.0, 1.0);
-        let wet_in = if shield { rain * 0.01 } else { rain * 0.22 };
+        w.cap = (w.cap + dt * (if snow > 0.2 { snow / 10.0 } else { -0.06 - sun * 0.1 })).clamp(0.0, 1.0);
+        let wet_in = rain * 0.22;
         w.wet = (w.wet + dt * (wet_in - 0.03 - sun * 0.12)).clamp(0.0, 1.0);
         w.puddle = (w.puddle + dt * (rain * 0.08 - 0.02 - sun * 0.06)).clamp(0.0, 1.0);
         let target = (snow * 0.8 + wind * 0.35 + w.wet * 0.3 - sun * 0.9).clamp(0.0, 1.0);
@@ -313,8 +308,6 @@ impl Pet {
                 self.react("cheer", t);
             } else if snow > 0.15 && snow < 0.7 && pick < 0.6 {
                 self.start_action(if pick < 0.3 { "look" } else { "bounce" }, t);
-            } else if rain > 0.15 && shield && pick < 0.4 {
-                self.start_action("look", t);
             } else if sun > 0.4 && w.cold < 0.3 && pick < 0.5 {
                 self.start_action(if pick < 0.25 { "dance" } else { "stretch" }, t);
             } else if wind > 0.75 && pick < 0.4 {

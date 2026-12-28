@@ -39,10 +39,6 @@
   "tap": [
    12,
    17
-  ],
-  "umbrella": [
-   5,
-   -11
   ]
  },
  "eye": {
@@ -5763,41 +5759,6 @@
     "xxKKKKKKKKKKKKKKXX",
     "..XXXXXXXXXXXXXXX.",
     "...XXXXXXXXXXXX..."
-   ]
-  },
-  "UMBRELLA": {
-   "pal": null,
-   "rows": [
-    "..............xx................",
-    ".............xxx................",
-    "...........xxxxkXXxxx...........",
-    ".........xxxxxkkXXxxxx..........",
-    ".......xxxxbbbbbbbbbbbXXx.......",
-    ".....xxxxbbbbbbbbbbbbbbXxx......",
-    ".....xxbbbzzbbbbbbbbzzbbbbX.....",
-    "...xxbbbbbzzbbbbbbbbzzbbbbbXX...",
-    "...xxbbbbbzzbbbbbbbbzzbbbbbXX...",
-    ".xxbbbbbbbzzbbbbbbbbzzbbbbbbbXX.",
-    ".xxbbbbbbbzzbbbbbbbbzzbbbbbbbXX.",
-    "xxbbbbbbbbzzbbbbbbbbzzbbbbbbbbXX",
-    "xxbbXXbbbXXXbbbXXbbbXXXbbbXXbbXX",
-    ".xbXXXbbXXXXbbXXXXbbXXXXbbXXbbX.",
-    "..XX..XXX..XXXkkXXXXX..XXX..XXX.",
-    "..XX..XX....XXkkXXX.....XX..XX..",
-    "............xxkkXXX.............",
-    "............xxkkXX..............",
-    "............xxkkXX..............",
-    "............xxkkXX..............",
-    "............xxkkXX..............",
-    "...........xxxkkXX..............",
-    "...........xxxkkXX..............",
-    ".........xxxxxkkXX..............",
-    "........xxxkXXkkXX..............",
-    "........xxkXXXkkX...............",
-    "..........XkkkkXX...............",
-    "...........XkkX.................",
-    "...........XXXX.................",
-    "............XX.................."
    ]
   },
   "UNICORN": {
