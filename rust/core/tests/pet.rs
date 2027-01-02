@@ -139,14 +139,10 @@ fn tippt_mit_und_stapelt_dosen() {
     let (scene, frame) = p.scene(t - 300.0);
     assert!(scene.typing.is_some());
     assert!(frame.starts_with("tap") || frame.starts_with("type"), "Pose {frame}");
-    let screen = Screen::new(1.0, 1.0);
-    // nach der Pause wieder da: Freude und Sprechblase (nur mit Sprüchen)
-    p.day.chatty = true;
+    // nach der Pause wieder da: freut sich ohne Sprechblase
     t += 25.0 * 60000.0;
     p.on_key(t, 1);
-    let label = screen.label(&p, t + 10.0).expect("Sprechblase");
-    assert_eq!(label.text, "👋");
-    assert!(label.symbol);
+    assert!(Screen::new(1.0, 1.0).label(&p, t + 10.0).is_none(), "keine Sprechblase");
 
     // Dose: alle 300 Tasten eine leer
     let mut d = pet("orangi:original", Lively::Ruhig);
@@ -160,34 +156,16 @@ fn tippt_mit_und_stapelt_dosen() {
 }
 
 #[test]
-fn ohne_sprueche_nur_claude_und_fokus() {
+fn sprechblasen_nur_wichtiges() {
     let mut p = pet("claude:original", Lively::Lebhaft);
-    assert!(!p.day.chatty, "Sprüche sind standardmäßig aus");
     p.say("Ab ins Bett! 🌙", 3000.0, false, 1000.0);
-    assert!(p.label_now(1100.0).is_none());
+    assert!(p.label_now(1100.0).is_none(), "keine Sprüche");
     p.show_summary("Heute 3 Std. am PC", 1200.0);
-    assert!(p.label_now(1300.0).is_none(), "keine Tagesbilanz");
-    p.say("🍪", 3000.0, false, 1400.0);
-    assert!(p.label_now(1500.0).is_none());
-    p.say("Claude ist fertig! 🎉", 3000.0, false, 2000.0);
-    assert_eq!(p.label_now(2100.0).unwrap().0, "Claude ist fertig!");
-    p.say("Fokus 🍅", 3000.0, true, 6000.0);
-    assert_eq!(p.label_now(6100.0).unwrap().0, "Fokus");
-}
-
-#[test]
-fn programme_und_ruhe() {
-    let mut p = pet("claude:original", Lively::Lebhaft);
-    p.day.chatty = true;
-    p.set_app(Some("meeting"), false, 1000.0);
-    p.say("Pause? ☕", 3000.0, false, 1100.0);
-    assert!(p.label_now(1200.0).is_none(), "im Meeting still");
-    p.set_app(Some("code"), false, 2000.0);
-    p.say("Pause? ☕", 3000.0, false, 2100.0);
-    assert_eq!(p.label_now(2200.0).unwrap().0, "☕");
-    p.day.symbols = false;
-    p.say("Pause? ☕", 3000.0, false, 2300.0);
-    assert_eq!(p.label_now(2400.0).unwrap().0, "Pause? ☕");
+    assert_eq!(p.label_now(1300.0).unwrap().0, "Heute 3 Std. am PC", "Tagesbilanz");
+    p.say("🍪", 3000.0, true, 1400.0);
+    assert!(p.label_now(1500.0).unwrap().0.starts_with("Heute"), "nur Emoji: nichts Neues");
+    p.say("Bitte TT.MM. ✨", 3000.0, true, 10000.0);
+    assert_eq!(p.label_now(10100.0).unwrap().0, "Bitte TT.MM.", "ohne Emojis");
 }
 
 #[test]

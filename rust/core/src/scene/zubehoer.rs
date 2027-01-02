@@ -462,35 +462,15 @@ pub fn ember_cell(rows: &[String]) -> (i32, i32) {
     best.unwrap_or((rows.first().map_or(1, |l| l.chars().count()) as i32 - 1, 0))
 }
 
-/// rote Augen (nach dem Joint, nur in der müden Pose) und Heißhunger-Blase mit Keks
+/// rote Augen (nach dem Joint, nur in der müden Pose)
 pub(super) fn extras(p: &mut Painter, s: &Scene, frame: &str, off_y: i32) {
     let fig = p.fig;
-    let pm = fig.pm.max(1);
     if s.stoned && frame == "sleepy" {
         let w = fig.eye.pattern.first().map_or(0, |l| l.chars().count());
         let eh = fig.eye.pattern.len() as i32;
         let row = vec!["+".repeat(w)];
         for pos in fig.eye.positions.clone() {
             p.paint(&row, pos[0], pos[1] + (eh - 2).max(0) + off_y, &[], None, false);
-        }
-    }
-    if s.munchies && !s.sleep {
-        if let Some((bx, by)) = fig.anchor("idea") {
-            let bob = js_round((s.t / 400.0).sin()) as i32 * pm;
-            let thought = fig.up(&[
-                "..aaaaaaa..",
-                ".aaaaaaaaa.",
-                "aaaaaaaaaaa",
-                "aaaaaaaaaaa",
-                "aaaaaaaaaaa",
-                "aaaaaaaaaaa",
-                ".aaaaaaaaa.",
-                "..aaaaaaa..",
-                ".a.........",
-                "a..........",
-            ]);
-            p.paint(&thought, bx - 2 * pm, by - pm + bob, &[], None, false);
-            p.prop("COOKIE", bx - pm, by + bob, &[]);
         }
     }
 }

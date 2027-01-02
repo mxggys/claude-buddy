@@ -562,7 +562,7 @@ mod win {
 
     /// Schalter, die von Anfang an aus sind
     fn default_on(key: &str) -> bool {
-        !matches!(key, "fangen" | "aufFenstern" | "fensterSpringen" | "mikrofon" | "plaudern")
+        !matches!(key, "fangen" | "aufFenstern" | "fensterSpringen" | "mikrofon")
     }
 
     fn apply_day_settings(pet: &mut Pet, s: &Settings) {
@@ -586,8 +586,6 @@ mod win {
         pet.day.typing_on = s.bool_or("mittippen", true);
         pet.day.app_reactions = s.bool_or("appReaktionen", true);
         pet.day.pc_reactions = s.bool_or("pcZeit", true);
-        pet.day.symbols = s.bool_or("symbole", true);
-        pet.day.chatty = s.bool_or("plaudern", false);
         pet.when.drink_on = s.bool_or("trinken", true);
         pet.when.pauses = s.bool_or("pausen", true);
         pet.day.name = s.str_or("name", "").to_string();
@@ -1614,7 +1612,7 @@ mod win {
             let today = uebersicht::day_number(&day).unwrap_or(0);
             if let Some(sunday) = uebersicht::recap_sunday(today, local_hour() as u32) {
                 let key = uebersicht::day_key_of(sunday);
-                if self.settings.bool_or("plaudern", false) && self.settings.data.get("rueckblick").and_then(|v| v.as_str()) != Some(key.as_str()) {
+                if self.settings.data.get("rueckblick").and_then(|v| v.as_str()) != Some(key.as_str()) {
                     self.settings.set("rueckblick", serde_json::json!(key));
                     self.show_recap();
                 }

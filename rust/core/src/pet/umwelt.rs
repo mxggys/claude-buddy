@@ -19,7 +19,6 @@ pub struct Trait {
 pub struct Umwelt {
     evening_day: i64,
     pub trait_: Trait,
-    next_line: f64,
     /// Lautstärke am Mikrofon (0…1, vom Programm); Mund geht mit
     pub mic_on: bool,
     pub mic_level: f64,
@@ -42,11 +41,6 @@ const TRAIT_ACTIONS: [(&str, &[&str]); 3] = [
     ("spiel", &["hop", "bounce", "spin", "dance", "roll", "moonwalk", "breakdance"]),
     ("kuschel", &["yawn", "stretch", "preen", "wink", "nap"]),
     ("fleiss", &["look", "idea", "newspaper", "pushups", "phone"]),
-];
-const TRAIT_LINES: [(&str, [&str; 3]); 3] = [
-    ("spiel", ["Spielen wir was? ⚽", "Fang mich! 🤸", "Mir ist langweilig… 🎲"]),
-    ("kuschel", ["Kuscheln? 🤗", "Gemütlich hier ☕", "Noch fünf Minuten… 😴"]),
-    ("fleiss", ["Weiter geht’s! 💪", "Schon was geschafft? 📈", "Läuft bei uns 🚀"]),
 ];
 
 impl Pet {
@@ -142,23 +136,13 @@ impl Pet {
 
     // ---------- Persönlichkeit ----------
 
-    /// passende Leerlauf-Animation zur Persönlichkeit (aus `pick_state`), ab und zu ein Spruch
+    /// passende Leerlauf-Animation zur Persönlichkeit (aus `pick_state`)
     pub(super) fn personality(&mut self, t: f64, list: &[String]) -> bool {
         let tr = self.env.trait_;
         let Some(k) = tr.top else { return false };
         let Some((_, acts)) = TRAIT_ACTIONS.iter().find(|(n, _)| *n == k) else { return false };
         if self.hard_save() {
             return false;
-        }
-        if self.env.next_line == 0.0 {
-            self.env.next_line = t + self.rand(20.0, 40.0) * 60000.0;
-        }
-        if t > self.env.next_line && !self.quiet_now() {
-            self.env.next_line = t + self.rand(25.0, 50.0) * 60000.0;
-            if let Some((_, lines)) = TRAIT_LINES.iter().find(|(n, _)| *n == k) {
-                let i = ((self.chance() * 3.0) as usize).min(2);
-                self.say(lines[i], 2600.0, false, t);
-            }
         }
         let share = match k {
             "spiel" => tr.spiel,

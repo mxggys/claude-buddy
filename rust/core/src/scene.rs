@@ -46,9 +46,8 @@ pub struct Scene<'a> {
     pub beak: bool,
     /// Mund-Teil wird gerade benutzt: seit wie vielen ms (−1: nicht)
     pub mouth_use: f64,
-    /// rote Augen, Heißhunger
+    /// rote Augen
     pub stoned: bool,
-    pub munchies: bool,
     /// Snus unter der Lippe
     pub snus: bool,
     /// Feiertage, Saison, Uhrzeit-Outfits, Wetter-Teile, Laterne
@@ -79,7 +78,6 @@ impl Scene<'_> {
             beak: false,
             mouth_use: -1.0,
             stoned: false,
-            munchies: false,
             snus: false,
             season: Season::default(),
         }

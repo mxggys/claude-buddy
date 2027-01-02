@@ -827,8 +827,6 @@ fn nearest(c: [u8; 4], colors: &[[u8; 3]]) -> [u8; 3] {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LabelBox {
     pub text: String,
-    /// runde helle Blase mit Zeichen; sonst dunkles Schild mit Text
-    pub symbol: bool,
     /// Mitte in Fenster-Pixeln
     pub cx: f64,
     pub cy: f64,
@@ -836,7 +834,6 @@ pub struct LabelBox {
     pub font: f64,
     pub height: f64,
     pub alpha: f64,
-    pub pop: f64,
     /// Pausen-Schild (helles Schild mit Rand und Stiel)
     pub sign: bool,
     /// Spielstand am Korb (dunkles Schild) und „Korb!“ (gelbe Schrift ohne Schild)
@@ -855,35 +852,15 @@ impl Screen {
             let y = js_round(pet.y - h - 8.0 * size.max(0.6) + (t / 300.0).sin() * 2.0);
             let (cx, cy) = self.px(pet.x + pet.dw / 2.0, y + h / 2.0);
             let text = "Pause?".to_string();
-            return Some(LabelBox {
-                text,
-                symbol: false,
-                cx,
-                cy,
-                font: fs * self.dpr,
-                height: h * self.dpr,
-                alpha: 1.0,
-                pop: 1.0,
-                sign: true,
-                ..Default::default()
-            });
+            return Some(LabelBox { text, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, sign: true, ..Default::default() });
         }
-        let (text, symbol, at) = pet.label_now(t)?;
+        let (text, _) = pet.label_now(t)?;
         let size = pet.opt.size;
-        if symbol {
-            let k = ((t - at) / 160.0).min(1.0);
-            let pop = if k < 1.0 { 0.6 + 0.5 * (k * std::f64::consts::FRAC_PI_2).sin() } else { 1.0 };
-            let alpha = ((pet.day.label.until - t) / 250.0).clamp(0.0, 1.0);
-            let fs = js_round(16.0 * (size + 0.3).min(1.6)).max(12.0);
-            let h = fs * 1.8;
-            let (cx, cy) = self.px(js_round(pet.x + pet.dw / 2.0 + pet.dw * 0.18), js_round(pet.y - h / 2.0 - 6.0 * size.max(0.6)));
-            return Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha, pop, ..Default::default() });
-        }
         let fs = js_round(11.0 * (size + 0.3).min(1.5)).max(9.0);
         let h = js_round(fs * 1.6);
         let y = js_round(pet.y - h - 6.0 * size.max(0.6));
         let (cx, cy) = self.px(pet.x + pet.dw / 2.0, y + h / 2.0);
-        Some(LabelBox { text, symbol, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, pop: 1.0, ..Default::default() })
+        Some(LabelBox { text, cx, cy, font: fs * self.dpr, height: h * self.dpr, alpha: 1.0, ..Default::default() })
     }
 
     /// alle Schilder: Sprechblase oder Pausen-Schild, dazu am Korb Spielstand und „Korb!“
@@ -912,7 +889,6 @@ impl Screen {
                     font: js_round(4.0 * px) * self.dpr,
                     height: js_round(6.0 * px) * self.dpr,
                     alpha: 1.0,
-                    pop: 1.0,
                     ink: true,
                     ..Default::default()
                 });
@@ -936,7 +912,6 @@ impl Screen {
                 font: js_round(13.0 * k) * self.dpr,
                 height: js_round(20.0 * k) * self.dpr,
                 alpha: 1.0,
-                pop: 1.0,
                 score: true,
                 ..Default::default()
             });
@@ -950,7 +925,6 @@ impl Screen {
                     font: js_round(16.0 * k) * self.dpr,
                     height: js_round(22.0 * k) * self.dpr,
                     alpha: 1.0,
-                    pop: 1.0,
                     flash: true,
                     ..Default::default()
                 });

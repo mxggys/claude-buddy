@@ -1206,7 +1206,6 @@ impl Pet {
             beak: self.beak_until > t,
             mouth_use: self.mouth_use_ms(t),
             stoned: self.smoke.stoned_until > t,
-            munchies: self.smoke.munchies_until > t && self.day.chatty,
             snus: self.smoke.snus_until > t,
             season: self.season_scene(t),
             ..Scene::plain(frame, flip)

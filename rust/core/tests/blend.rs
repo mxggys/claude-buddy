@@ -108,7 +108,6 @@ fn mischfarben_wie_in_electron() {
                 s.items.buddy = Some("SNUSCAN");
                 s.snus = true;
             }
-            "hunger" => s.munchies = true,
             "goldumriss" => s.items.effect = Some("GOLDOUTLINE"),
             "gold:CROWN" => {
                 gold_fig = Some(Figure::load(key).unwrap());

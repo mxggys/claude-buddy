@@ -2,9 +2,7 @@
 
 use buddy_core::screen::LabelBox;
 use windows::Win32::Foundation::RECT;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_PIXEL_FORMAT,
-};
+use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT, D2D1_RENDER_TARGET_PROPERTIES,
     D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1_RENDER_TARGET_USAGE_GDI_COMPATIBLE, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
@@ -17,7 +15,7 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{GdiFlush, HDC};
 use windows::core::{HSTRING, Result};
-use windows_numerics::{Matrix3x2, Vector2};
+use windows_numerics::Vector2;
 
 pub struct Labels {
     d2d: ID2D1Factory,
@@ -93,8 +91,7 @@ impl Labels {
         let h = b.height as f32;
         let a = b.alpha as f32;
         unsafe {
-            let (layout, tw) =
-                if b.symbol { self.layout(&b.text, "Segoe UI Emoji", false, fs)? } else { self.layout(&b.text, "Segoe UI", true, fs)? };
+            let (layout, tw) = self.layout(&b.text, "Segoe UI", true, fs)?;
             layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             layout.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
             if b.sign {
@@ -117,34 +114,6 @@ impl Labels {
                 layout.SetMaxWidth(w)?;
                 layout.SetMaxHeight(h)?;
                 target.DrawTextLayout(Vector2 { X: x, Y: y + 1.0 }, &layout, &line, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
-            } else if b.symbol {
-                let w = (fs * 1.9).max(tw + fs * 0.9);
-                let p = b.pop as f32;
-                target.SetTransform(&Matrix3x2 { M11: p, M12: 0.0, M21: 0.0, M22: p, M31: b.cx as f32, M32: b.cy as f32 });
-                let fill = target.CreateSolidColorBrush(&color(1.0, 252.0 / 255.0, 246.0 / 255.0, 0.95 * a), None)?;
-                let line = target.CreateSolidColorBrush(&color(24.0 / 255.0, 20.0 / 255.0, 26.0 / 255.0, 0.55 * a), None)?;
-                let shape = D2D1_ROUNDED_RECT {
-                    rect: D2D_RECT_F { left: -w / 2.0, top: -h / 2.0, right: w / 2.0, bottom: h / 2.0 },
-                    radiusX: h / 2.0,
-                    radiusY: h / 2.0,
-                };
-                let tail = self.d2d.CreatePathGeometry()?;
-                let sink = tail.Open()?;
-                sink.BeginFigure(Vector2 { X: -w * 0.18, Y: h / 2.0 - 1.0 }, D2D1_FIGURE_BEGIN_FILLED);
-                sink.AddLine(Vector2 { X: -w * 0.3, Y: h / 2.0 + fs * 0.45 });
-                sink.AddLine(Vector2 { X: -w * 0.02, Y: h / 2.0 - 1.0 });
-                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-                sink.Close()?;
-                let stroke = 1.5 * (fs / 16.0).max(1.0);
-                target.FillRoundedRectangle(&shape, &fill);
-                target.FillGeometry(&tail, &fill, None);
-                target.DrawRoundedRectangle(&shape, &line, stroke, None);
-                target.DrawGeometry(&tail, &line, stroke, None);
-                let ink = target.CreateSolidColorBrush(&color(0x1b as f32 / 255.0, 0x1b as f32 / 255.0, 0x1b as f32 / 255.0, a), None)?;
-                layout.SetMaxWidth(w)?;
-                layout.SetMaxHeight(h)?;
-                target.DrawTextLayout(Vector2 { X: -w / 2.0, Y: -h / 2.0 + 1.0 }, &layout, &ink, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
-                target.SetTransform(&Matrix3x2::identity());
             } else if b.ink {
                 // dunkle fette Schrift ohne Schild
                 let w = (tw + fs).round();

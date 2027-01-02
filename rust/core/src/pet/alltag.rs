@@ -8,8 +8,6 @@ use crate::scene::js_round;
 #[derive(Clone, Debug, Default)]
 pub struct Label {
     pub text: String,
-    /// nur ein Zeichen in einer runden Blase (statt Text)
-    pub symbol: bool,
     pub at: f64,
     pub until: f64,
 }
@@ -52,9 +50,6 @@ pub struct Alltag {
     pub typing_on: bool,
     pub app_reactions: bool,
     pub pc_reactions: bool,
-    pub symbols: bool,
-    /// Sprüche, Fragen und Symbole; aus: nur Claude-Meldungen und Fokus-Timer, als Text ohne Emojis
-    pub chatty: bool,
     pub label: Label,
     /// eigener Name (Namensschild beim Draufzeigen)
     pub name: String,
@@ -96,8 +91,6 @@ impl Default for Alltag {
             typing_on: true,
             app_reactions: true,
             pc_reactions: true,
-            symbols: true,
-            chatty: false,
             label: Label::default(),
             name: String::new(),
             name_until: 0.0,
@@ -262,47 +255,18 @@ impl Pet {
         t - self.day.last_key_at < 1200.0
     }
 
-    /// im Meeting leise (wenn „Je nach Programm“ an ist)
-    pub(super) fn quiet_now(&self) -> bool {
-        self.day.app_reactions && self.day.app == Some("meeting")
-    }
-
-    /// etwas sagen: im Symbol-Modus nur das Zeichen (☕, 🌙 …); Tagesbilanz bleibt Text
+    /// etwas sagen: nur Wichtiges (force) und die Tagesbilanz, als Text ohne Emojis
     pub fn say(&mut self, text: &str, ms: f64, force: bool, t: f64) {
-        let keep = text.starts_with("Heute ");
-        if !force && self.quiet_now() && !keep {
+        let summary = text.starts_with("Heute ");
+        if !force && !summary {
             return;
         }
-        if !self.day.chatty {
-            // still: nur „Claude …“ und der Fokus-Timer (die kommen mit force), ohne Emojis
-            if !force && !text.starts_with("Claude ") {
-                return;
-            }
-            let plain: String = text.chars().filter(|c| emojis(&c.to_string()).is_empty() && *c != '\u{FE0F}' && *c != '\u{200D}').collect();
-            let plain = plain.trim();
-            if plain.is_empty() {
-                return;
-            }
-            self.day.label = Label { text: plain.to_string(), symbol: false, at: t, until: t + ms };
+        let plain: String = text.chars().filter(|c| emojis(&c.to_string()).is_empty() && *c != '\u{FE0F}' && *c != '\u{200D}').collect();
+        let plain = plain.trim();
+        if plain.is_empty() {
             return;
         }
-        let mut sym = None;
-        if self.day.symbols && !keep {
-            let em = emojis(text);
-            sym = if !em.is_empty() {
-                Some(em)
-            } else if text == "Knack!" {
-                Some("💥".into())
-            } else if text == "Da bist du ja wieder!" {
-                Some("👋".into())
-            } else if text.starts_with("Dose ") && text.contains(" leer") {
-                Some("🥫".into())
-            } else {
-                None
-            };
-        }
-        let symbol = sym.is_some();
-        self.day.label = Label { text: sym.unwrap_or_else(|| text.to_string()), symbol, at: t, until: t + if symbol { ms.min(2600.0) } else { ms } };
+        self.day.label = Label { text: plain.to_string(), at: t, until: t + ms };
     }
 
     /// Taste gedrückt (nur DASS, nicht welche)
@@ -532,18 +496,18 @@ impl Pet {
     }
 
     /// Text über der Figur, wenn gerade etwas gesagt oder das Namensschild gezeigt wird
-    pub fn label_now(&self, t: f64) -> Option<(String, bool, f64)> {
+    pub fn label_now(&self, t: f64) -> Option<(String, f64)> {
         let l = &self.day.label;
         let saying = l.until > t;
         if self.dragging {
             return None;
         }
         if saying {
-            return Some((l.text.clone(), l.symbol, l.at));
+            return Some((l.text.clone(), l.at));
         }
         let hovering = self.hover_since > 0.0 && t - self.hover_since > 700.0;
         if !self.day.name.is_empty() && (hovering || self.day.name_until > t) {
-            return Some((self.day.name.clone(), false, 0.0));
+            return Some((self.day.name.clone(), 0.0));
         }
         None
     }
