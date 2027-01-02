@@ -85,6 +85,7 @@ impl Screen {
         let colors = std::mem::take(&mut self.colors.1);
         self.blit(&sprite, &pose, sd, (pet.fig.pm > 1).then_some(colors.as_slice()));
         self.colors.1 = colors;
+        self.night_glow(pet, t);
         let fx = js_round(2.0 * pet.opt.size.min(1.5)).max(1.0);
         if pet.sleeping_now(t) {
             self.zzz(pet, t);
@@ -281,6 +282,22 @@ impl Screen {
             let (x, y) = (x0 + (x1 - x0) * k - lw / 2.0, y0 + (y1 - y0) * k - lw / 2.0);
             self.rect(x, y, lw, lw, rgb, 1.0);
         }
+    }
+
+    /// Nachtmodus: Glut oder Vape-LED leuchtet im Dunkeln und flackert leicht
+    fn night_glow(&mut self, pet: &Pet, t: f64) {
+        let night = crate::pet::night_amount(pet.hour);
+        let Some(item) = pet.items.mouth.filter(|_| night > 0.0 && !pet.hard_save()) else { return };
+        if matches!(item, "NOSESPRAY" | "HOSE") {
+            return;
+        }
+        let (x, y) = pet.mouth_tip(t);
+        let k = pet.opt.size.max(0.6);
+        let flicker = 0.85 + 0.15 * (t / 170.0).sin() * (t / 430.0).cos();
+        let (rgb, core, r) =
+            if item.contains("VAPE") { ([110, 200, 255], [210, 240, 255], 13.0 * k) } else { ([255, 120, 40], [255, 215, 150], 16.0 * k) };
+        self.glow(x, y, r, rgb, 0.45 * night * flicker);
+        self.glow(x, y, r * 0.35, core, 0.55 * night * flicker);
     }
 
     /// weicher runder Schein: Farbe in der Mitte, nach außen durchsichtig

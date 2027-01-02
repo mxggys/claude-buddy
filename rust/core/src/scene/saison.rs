@@ -25,6 +25,9 @@ pub struct Season {
     pub egg: bool,
     pub glasses: bool,
     pub snowcap: bool,
+    /// nass (Regen) und durchgefroren (Schnee, Kälte), je 0…1
+    pub wet: f64,
+    pub frost: f64,
 }
 
 pub const WREATH: [&str; 3] = [".g.a.i.g.", "gIgaIaiIg", "VVVVVVVVV"];
@@ -221,6 +224,71 @@ pub(super) fn daylight(p: &mut Painter, s: &Scene) {
 }
 
 /// Farbe über alle schon gemalten Punkte legen (source-atop), Deckkraft bleibt
+/// Nass- und Kälte-Look auf dem Körper (vor dem Zubehör gemalt): Reif auf der Oberkante mit Glitzern,
+/// kühle Tönung; nass dunkler mit Glanzkante und Tropfen, die langsam herunterlaufen
+pub(super) fn weather_look(out: &mut crate::canvas::Canvas, s: &super::Scene, pm: i32) {
+    let (wet, frost) = (s.season.wet.clamp(0.0, 1.0), s.season.frost.clamp(0.0, 1.0));
+    if wet <= 0.01 && frost <= 0.01 {
+        return;
+    }
+    let (w, h) = (out.width as i32, out.height as i32);
+    let pm = pm.max(1);
+    let solid = |out: &crate::canvas::Canvas, x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && out.data[((y * w + x) * 4 + 3) as usize] > 0;
+    let hash = |x: i32, y: i32| ((x as u32).wrapping_mul(73_856_093) ^ (y as u32).wrapping_mul(19_349_663)) % 97;
+    let src = out.clone();
+    // Tropfen: drei Spalten, laufen in ~2 s herunter
+    let drops: Vec<(i32, f64)> = (0..3)
+        .map(|i| {
+            let col = (w as f64 * (0.28 + 0.22 * i as f64)) as i32 / pm * pm;
+            let phase = ((s.t / 2100.0) + i as f64 * 0.37).fract();
+            (col, phase * h as f64)
+        })
+        .collect();
+    for y in 0..h {
+        for x in 0..w {
+            if !solid(&src, x, y) {
+                continue;
+            }
+            // Abstand zur Oberkante (transparent darüber)
+            let top = (1..=2 * pm).find(|d| !solid(&src, x, y - d)).unwrap_or(99);
+            let left = (1..=pm).any(|d| !solid(&src, x - d, y));
+            let mut mix: Vec<([u8; 3], f64)> = Vec::new();
+            if frost > 0.01 {
+                mix.push(([175, 210, 255], 0.16 * frost));
+                if top <= pm {
+                    mix.push(([232, 244, 255], 0.75 * frost));
+                } else if top <= 2 * pm {
+                    mix.push(([220, 236, 255], 0.3 * frost));
+                }
+                if top <= 2 * pm && hash(x / pm, y / pm) < 6 && ((s.t / 380.0 + hash(x, y) as f64).sin() > 0.55) {
+                    mix.push(([255, 255, 255], 0.9 * frost));
+                }
+            }
+            if wet > 0.01 {
+                mix.push(([30, 40, 70], 0.16 * wet));
+                // Glanz oben und an der linken Kante
+                if top <= pm || (left && (y as f64) < h as f64 * 0.65) {
+                    mix.push(([255, 255, 255], 0.32 * wet));
+                }
+                // Tropfen mit Schweif nach oben
+                for &(col, dy) in &drops {
+                    let tail = dy - y as f64;
+                    if x >= col && x < col + pm && tail > -(pm as f64) && tail < pm as f64 * 4.0 {
+                        let k = if tail <= 0.0 { 1.0 } else { 1.0 - tail / (pm as f64 * 4.0) };
+                        mix.push(([215, 235, 255], 0.85 * wet * k));
+                    }
+                }
+            }
+            let i = ((y * w + x) * 4) as usize;
+            for (rgb, a) in mix {
+                for k in 0..3 {
+                    out.data[i + k] = js_round(rgb[k] as f64 * a + out.data[i + k] as f64 * (1.0 - a)) as u8;
+                }
+            }
+        }
+    }
+}
+
 fn atop(out: &mut crate::canvas::Canvas, f: impl Fn(usize) -> ([u8; 3], f64)) {
     let width = out.width;
     for (i, px) in out.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {

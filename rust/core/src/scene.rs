@@ -258,6 +258,7 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     if s.items.effect == Some("GOLDOUTLINE") && s.fx {
         gold_outline(&mut p.out, s.t, pm);
     }
+    saison::weather_look(&mut p.out, s, pm);
     can_fx(&mut p, s);
     color_fx(&mut p, s, frame);
     can_stack(&mut p, s);

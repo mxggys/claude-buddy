@@ -80,7 +80,7 @@ impl Pet {
     }
 
     /// Spitze des Teils (Glut, LED) auf dem Bildschirm
-    fn mouth_tip(&self, t: f64) -> (f64, f64) {
+    pub fn mouth_tip(&self, t: f64) -> (f64, f64) {
         let item = self.items.mouth.unwrap_or("CIGARETTE");
         let using = self.mouth_use_ms(t);
         let held = crate::scene::zubehoer_held(item);

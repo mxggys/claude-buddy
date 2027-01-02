@@ -1085,6 +1085,7 @@ fn wetter_spiel() {
     let rain = p.spiel.wetter.as_ref().unwrap().level[1];
     assert!((rain - 0.8).abs() < 0.02, "Regen {rain}");
     step(&mut p, &mut screen, &mut t, 3000.0);
+    assert!(p.scene(t).0.season.wet > 0.2, "nicht nass nach Regen");
     // alle Regentropfen bleiben im Feld
     let (x0, _, x1, _) = p.wetter_layout().field;
     assert!(p.particles.iter().any(|q| q.kind == buddy_core::pet::Kind::Rain));

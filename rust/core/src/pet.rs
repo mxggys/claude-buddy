@@ -324,6 +324,8 @@ pub struct Pet {
     look: (i32, i32, i32, i32, f64),
     look_target: Option<(f64, f64, f64)>,
     pub cursor: Option<(f64, f64)>,
+    /// Luftzug von der Maus für den Rauch (DIP/s, klingt ab)
+    air: f64,
     pet_amount: f64,
     hover_since: f64,
     click_times: Vec<f64>,
@@ -429,6 +431,7 @@ impl Pet {
             look: (0, 0, 0, 0, 0.0),
             look_target: None,
             cursor: None,
+            air: 0.0,
             pet_amount: 0.0,
             hover_since: 0.0,
             click_times: Vec::new(),
@@ -1655,7 +1658,8 @@ impl Pet {
             self.start_action("coffee", t);
         } else if (12.0..14.0).contains(&h) && r < 0.12 {
             self.start_action("nap", t);
-        } else if (18.0..21.0).contains(&h) && r < 0.18 {
+        } else if ((18.0..21.0).contains(&h) && r < 0.18) || (night_amount(h) > 0.3 && r < 0.3) {
+            // abends und nachts öfter müde
             self.start_action("yawn", t);
         } else if self.mood_action(r, t) {
             // traurig oder überglücklich
@@ -1694,6 +1698,9 @@ impl Pet {
             self.particles.drain(..n);
         }
         let ground = self.ground_y() + self.dh;
+        // Rauch treibt mit: Wind aus dem Wetter-Spiel und Luftzug der Maus
+        self.air *= (-2.5 * dt).exp();
+        let wind = self.spiel.wetter.as_ref().map_or(0.0, |w| w.wind() * 110.0) + self.air;
         for p in &mut self.particles {
             p.x += p.vx * dt;
             p.y += p.vy * dt;
@@ -1721,6 +1728,7 @@ impl Pet {
                 Kind::Bat => {}
                 Kind::Tap => p.vy += 400.0 * dt,
                 Kind::Smoke => {
+                    p.vx += (wind - p.vx) * (1.0 - (-1.6 * dt).exp()) * (wind.abs() / 40.0).min(1.0);
                     if p.exhaled {
                         p.vx *= (-2.2 * dt).exp();
                         p.vy -= 14.0 * dt;
@@ -1729,6 +1737,8 @@ impl Pet {
                 }
                 Kind::Wisp => {
                     p.age += dt;
+                    // Wind biegt den Rauchfaden zur Seite, oben stärker
+                    p.x0 += wind * dt * (0.3 + p.age * 1.4).min(1.0);
                     let a = p.age;
                     let amp = p.px * (0.6 + a * 2.2);
                     let line = if p.shape == 1 { 1.0 } else { 0.0 };
@@ -1737,7 +1747,7 @@ impl Pet {
                 }
                 Kind::Ring => {
                     p.r += dt * 9.0;
-                    p.vx *= 0.97;
+                    p.vx = p.vx * 0.97 + wind * 0.6 * dt;
                 }
                 Kind::Gold => p.vx = (p.life * 8.0 + p.seed).sin() * 8.0,
                 Kind::Snow => {
@@ -1863,6 +1873,16 @@ impl Pet {
             self.check_tickle(x, y, t);
         }
         let moved = prev.map_or(f64::INFINITY, |(px, py)| (x - px).abs() + (y - py).abs());
+        // Maus fährt nah am Kopf vorbei: Luftzug für den Rauch
+        if let Some((px, _)) = prev {
+            let (cx, cy) = (self.x + self.dw / 2.0, self.y);
+            let d = (x - cx).hypot(y - cy);
+            let reach = 160.0 * self.opt.size.max(0.6);
+            if d < reach {
+                let push = (x - px).clamp(-60.0, 60.0) * 4.0 * (1.0 - d / reach);
+                self.air = (self.air + push).clamp(-160.0, 160.0);
+            }
+        }
         if self.care.right_held && !self.dnd(t) && self.over(x, y) && prev.is_some() && moved > 0.0 {
             self.rub(moved, t, day);
         }
