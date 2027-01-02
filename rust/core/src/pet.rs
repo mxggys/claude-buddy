@@ -1836,8 +1836,14 @@ impl Pet {
                 rest
             };
         }
-        // ohne Energiesparen immer 60 Bilder pro Sekunde
-        60
+        // ohne Energiesparen: flüssig, solange sich etwas tut; in Ruhe und im Schlaf reichen weniger Bilder
+        if busy || pointer {
+            60
+        } else if self.state == State::Sleep {
+            15
+        } else {
+            30
+        }
     }
 
     // ---------- Maus ----------

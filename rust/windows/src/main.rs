@@ -173,6 +173,27 @@ mod win {
         bits: *mut u8,
         w: usize,
         h: usize,
+        /// Prüfsumme des zuletzt gezeigten Bilds (gleiches Bild: nicht noch einmal schicken)
+        last: u64,
+    }
+
+    /// schnelle Prüfsumme über Bild, Lage und Beschriftung
+    fn frame_sum(img: &[u8], pos: (i32, i32), labels: &[buddy_core::screen::LabelBox]) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ ((pos.0 as u64) << 32 | pos.1 as u32 as u64);
+        let mix = |h: u64, v: u64| (h ^ v).wrapping_mul(0x0000_0100_0000_01b3).rotate_left(23);
+        let (chunks, rest) = img.as_chunks::<8>();
+        for c in chunks {
+            h = mix(h, u64::from_le_bytes(*c));
+        }
+        for &b in rest {
+            h = mix(h, b as u64);
+        }
+        for b in labels {
+            for byte in format!("{b:?}").bytes() {
+                h = mix(h, byte as u64);
+            }
+        }
+        h
     }
 
     /// zweite Figur daneben: eigenes Fenster, eigene Figur (lebt immer auf dem Hauptbildschirm)
@@ -649,12 +670,15 @@ mod win {
                 let mut bits = std::ptr::null_mut();
                 if let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
                     let old = SelectObject(dc, HGDIOBJ(bitmap.0));
-                    *surface = Some(Surface { dc, bitmap, old, bits: bits.cast(), w, h });
+                    *surface = Some(Surface { dc, bitmap, old, bits: bits.cast(), w, h, last: 0 });
                 } else {
                     let _ = DeleteDC(dc);
                 }
             }
-            if let Some(s) = surface.as_ref() {
+            let pos = POINT { x: area.left + (screen.view.0 * dpr).round() as i32, y: area.top + (screen.view.1 * dpr).round() as i32 };
+            let sum = frame_sum(&img.data, (pos.x, pos.y), &labels);
+            if let Some(s) = surface.as_mut().filter(|s| s.last != sum) {
+                s.last = sum;
                 let out = std::slice::from_raw_parts_mut(s.bits, w * h * 4);
                 for (d, c) in out.as_chunks_mut::<4>().0.iter_mut().zip(img.data.as_chunks::<4>().0) {
                     let a = c[3] as u32;
@@ -669,7 +693,6 @@ mod win {
                     }
                 }
                 let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-                let pos = POINT { x: area.left + (screen.view.0 * dpr).round() as i32, y: area.top + (screen.view.1 * dpr).round() as i32 };
                 let size = SIZE { cx: w as i32, cy: h as i32 };
                 let _ = UpdateLayeredWindow(
                     window,

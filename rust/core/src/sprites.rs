@@ -1,6 +1,6 @@
 //! Figuren-Daten: je Figur und Farbe bzw. Sorte die Posen, Farben, Anker und Teile. Quelle ist `rust/sprites/quelle/`
-//! (lesbares JSON), `build.rs` packt sie beim Bauen zu figures.bin: eine Liste von Schlüsseln mit je einem
-//! Deflate-gepackten JSON; entpackt wird nur, was gebraucht wird.
+//! (lesbares JSON), `build.rs` packt sie beim Bauen zu figures.bin: jede Figur einmal, je Farbe nur die Unterschiede,
+//! alles Deflate-gepackt; entpackt und zusammengesetzt wird nur, was gebraucht wird.
 
 use std::collections::HashMap;
 
@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::canvas::Canvas;
 
 static FIGURES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/figures.bin"));
-const MAGIC: &[u8] = b"BUDDYFIG1";
+const MAGIC: &[u8] = b"BUDDYFIG2";
 
 /// Zubehör: Bild-Zeilen und ggf. eigene Farbtabelle
 #[derive(Deserialize, Debug, Clone)]
@@ -50,34 +50,63 @@ pub struct Figure {
 
 /// alle Schlüssel in der Datei, z. B. „claude:blau“ oder „orangi:quitte:klein“
 pub fn keys() -> Vec<String> {
-    entries().map(|(k, _)| k.to_string()).collect()
+    parts().1.into_iter().map(|(k, _, _)| k.to_string()).collect()
 }
 
 fn u32_at(b: &[u8], at: usize) -> usize {
     u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize
 }
 
-fn entries() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+/// ein Schlüssel: Name, Nummer des Figur-Ordners, gepackte Farbe
+type Entry = (&'static str, usize, &'static [u8]);
+
+/// gepackte Figur-Ordner und Schlüssel
+fn parts() -> (Vec<&'static [u8]>, Vec<Entry>) {
     assert!(FIGURES.starts_with(MAGIC), "figures.bin: falsches Format");
-    let count = u32_at(FIGURES, MAGIC.len());
-    let mut at = MAGIC.len() + 4;
-    (0..count).map(move |_| {
-        let kl = u32_at(FIGURES, at);
-        let key = std::str::from_utf8(&FIGURES[at + 4..at + 4 + kl]).unwrap_or("");
-        at += 4 + kl;
-        let len = u32_at(FIGURES, at);
-        let data = &FIGURES[at + 4..at + 4 + len];
-        at += 4 + len;
-        (key, data)
-    })
+    let mut at = MAGIC.len();
+    let take = |at: &mut usize| {
+        let len = u32_at(FIGURES, *at);
+        let data = &FIGURES[*at + 4..*at + 4 + len];
+        *at += 4 + len;
+        data
+    };
+    let bases = u32_at(FIGURES, at);
+    at += 4;
+    let dirs: Vec<&[u8]> = (0..bases).map(|_| take(&mut at)).collect();
+    let count = u32_at(FIGURES, at);
+    at += 4;
+    let keys = (0..count)
+        .map(|_| {
+            let key = std::str::from_utf8(take(&mut at)).unwrap_or("");
+            let base = u32_at(FIGURES, at);
+            at += 4;
+            (key, base, take(&mut at))
+        })
+        .collect();
+    (dirs, keys)
+}
+
+fn unpack(data: &[u8]) -> Option<serde_json::Value> {
+    serde_json::from_slice(&miniz_oxide::inflate::decompress_to_vec(data).ok()?).ok()
 }
 
 impl Figure {
     /// Figur laden; `None`, wenn es den Schlüssel nicht gibt
     pub fn load(key: &str) -> Option<Figure> {
-        let (_, data) = entries().find(|(k, _)| *k == key)?;
-        let json = miniz_oxide::inflate::decompress_to_vec(data).ok()?;
-        serde_json::from_slice(&json).ok()
+        let (dirs, keys) = parts();
+        let (_, base, data) = keys.into_iter().find(|(k, _, _)| *k == key)?;
+        let serde_json::Value::Object(mut fig) = unpack(dirs.get(base)?)? else { return None };
+        let serde_json::Value::Object(variant) = unpack(data)? else { return None };
+        // Farbe drüberlegen: Posen einzeln, alles andere ganz
+        for (k, v) in variant {
+            match (k.as_str(), fig.get_mut("frames").and_then(|f| f.as_object_mut()), v) {
+                ("frames", Some(frames), serde_json::Value::Object(rows)) => frames.extend(rows),
+                (_, _, v) => {
+                    fig.insert(k, v);
+                }
+            }
+        }
+        serde_json::from_value(serde_json::Value::Object(fig)).ok()
     }
 
     /// Farbe zu einem Zeichen der Figur (#rrggbb)
