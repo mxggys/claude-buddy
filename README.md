@@ -8,6 +8,14 @@ Kuschel (Koala, schläft beim Streicheln ein, auch seitlich am Fenster),
 Mokka (Kaffeetasse, dampft, morgens und beim schnellen Tippen kräftiger),
 Orangi (Kong-Strong-Dose, 0,25 l) und Monsti (Monster-Dose, 0,5 l), beide mit Gesicht, sprudeln beim schnellen Tippen.
 
+## Version 2.0.14
+- Geschenke landen nur noch in der Sammlung, das getragene Teil bleibt dran.
+- Wetter kommt jetzt von DesktopFlora (Regen, Hagel, Schnee, Nebel); die eigene Wetterabfrage, der Ort und das Wetter-Schild sind weg.
+- Rauch treibt mit dem Wind im Wetter-Spiel und weht weg, wenn die Maus nah vorbeifährt.
+- Nachtmodus: Glut und Vape-LED leuchten im Dunkeln, die Figur gähnt öfter.
+- Nass- und Kälte-Look: Glanz und herunterlaufende Tropfen bei Regen, Reif mit Glitzern bei Schnee und Kälte.
+- Kleinere Setup-Datei, weniger Rechenlast in Ruhe und im Schlaf, Update-Anzeige mit Version, Neuem und Fortschritt.
+
 ## Version 2.0.13
 - Regenschirm entfernt: kein Schirm mehr bei Regen, DesktopFlora-Regen oder im Wetter-Spiel. Im Wetter-Spiel wird die Figur jetzt nass und schüttelt sich.
 

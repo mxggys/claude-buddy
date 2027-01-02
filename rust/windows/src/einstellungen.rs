@@ -179,11 +179,11 @@ pub struct View {
 
 /// Neuigkeiten, einmal nach jedem Update auf der Startseite (wie `CHANGELOG`)
 pub const NEWS: &[&str] = &[
+    "Geschenke nur in die Sammlung, Wetter von DesktopFlora, Nachtmodus, Nass- und Kälte-Look",
     "Regenschirm entfernt: Bei Regen und im Wetter-Spiel wird die Figur jetzt einfach nass",
     "Wetter-Spiel: Schnee, Regen, Wind und Sonne per Mischpult-Regler, die Figur reagiert (Spielen)",
     "Zubehör aussortiert: 32 Teile raus, 20 Teile und drei Effekte neu gezeichnet",
     "Einstellungen wieder im gewohnten Design, mit Schnell-Kacheln auf der Startseite",
-    "Rechtsklick auf die Figur öffnet die Einstellungen, das Tray-Menü ist jetzt kurz",
 ];
 
 impl View {
