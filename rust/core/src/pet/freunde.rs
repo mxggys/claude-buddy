@@ -119,7 +119,7 @@ impl Pet {
             self.after(t, 600.0, Later::WaveBack(center.0, center.1));
         }
         // die andere springt oder jubelt: hinschauen
-        if state.action.is_some_and(|a| ["cheer", "spin", "bounce", "alarm"].contains(&a)) && was != state.action {
+        if state.action.is_some_and(|a| ["cheer", "spin", "bounce"].contains(&a)) && was != state.action {
             self.look_target = Some((center.0, center.1, t + 1800.0));
         }
     }

@@ -267,9 +267,9 @@ impl Pet {
     pub(super) fn auto_quiet(&self) -> bool {
         self.day.auto_rest && (self.day.app == Some("meeting") || self.day.app_full)
     }
-    /// Meeting, Vollbild (oder Fokus): keine Aktionen, kein Herumlaufen, keine Sprechblasen
+    /// Meeting oder Vollbild: keine Aktionen, kein Herumlaufen, keine Sprechblasen
     pub fn calm_now(&self) -> bool {
-        self.auto_quiet() || self.focus_work()
+        self.auto_quiet()
     }
     pub(super) fn quiet_now(&self) -> bool {
         (self.day.app_reactions && self.day.app == Some("meeting")) || self.calm_now()

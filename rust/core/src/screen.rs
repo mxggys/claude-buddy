@@ -97,7 +97,6 @@ impl Screen {
             }
         }
         self.gift(pet, t);
-        self.focus_ring(pet, t);
         self.particles(pet, fx);
         self.hoop(pet);
         self.ball(pet);
@@ -207,40 +206,6 @@ impl Screen {
         }
         let q = js_round(r * 0.4).max(1.0);
         self.rect(js_round(bx - r * 0.5), js_round(by - r * 0.7), q, q, [255, 255, 255], 0.7);
-    }
-
-    /// Fokus-Timer: Ring links neben der Figur, läuft gegen den Uhrzeigersinn leer (rot: Fokus, grün: Pause)
-    fn focus_ring(&mut self, pet: &Pet, t: f64) {
-        let Some((left, work)) = pet.focus_ring(t) else { return };
-        let r = js_round(7.0 * (pet.opt.size + 0.2).min(1.6)).max(5.0);
-        let (cx, cy) = (js_round(pet.x - r * 0.6), js_round(pet.y + r * 1.2));
-        let lw = (r * 0.34).max(2.0);
-        let (pcx, pcy) = self.px(cx, cy);
-        let (pr, half) = (r * self.dpr, lw * self.dpr / 2.0);
-        let col = if work { [0xe8, 0x46, 0x3c] } else { [0x5a, 0xb0, 0x4a] };
-        let sweep = std::f64::consts::TAU * left;
-        let span = (pr + half + 2.0).ceil() as i32;
-        for y in pcy as i32 - span..=pcy as i32 + span {
-            for x in pcx as i32 - span..=pcx as i32 + span {
-                let (dx, dy) = (x as f64 + 0.5 - pcx, y as f64 + 0.5 - pcy);
-                let d = dx.hypot(dy);
-                let cover = (half + 0.5 - (d - pr).abs()).clamp(0.0, 1.0);
-                // Winkel ab 12 Uhr im Uhrzeigersinn
-                let a = (dy.atan2(dx) + std::f64::consts::FRAC_PI_2).rem_euclid(std::f64::consts::TAU);
-                // runde Enden des farbigen Bogens
-                let end = |ang: f64| {
-                    let (ex, ey) = (pcx + pr * (ang - std::f64::consts::FRAC_PI_2).cos(), pcy + pr * (ang - std::f64::consts::FRAC_PI_2).sin());
-                    (half + 0.5 - (x as f64 + 0.5 - ex).hypot(y as f64 + 0.5 - ey)).clamp(0.0, 1.0)
-                };
-                let arc = if a <= sweep { cover } else { end(0.0).max(end(sweep)) };
-                if cover > 0.0 {
-                    self.img.blend(x, y, [24, 20, 26], 0.28 * cover);
-                }
-                if arc > 0.0 {
-                    self.img.blend(x, y, col, arc);
-                }
-            }
-        }
     }
 
     /// Schnee: liegt am Boden, dazu der Schneemann (von unten nach oben gebaut, wie `drawSnow`)

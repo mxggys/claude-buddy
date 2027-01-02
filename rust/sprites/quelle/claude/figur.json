@@ -3671,27 +3671,6 @@
     "...XXXXXXXXXXXXXXXXXXXX..."
    ]
   },
-  "BELL": {
-   "pal": null,
-   "rows": [
-    "........xx........",
-    ".......xxx........",
-    ".......xxkX.......",
-    ".....xxxkkXXX.....",
-    ".....xxiiiiXX.....",
-    "...xxiiiiiiiiXX...",
-    "...xxiIIiiiiiXX...",
-    "..xxiiIIiiiiiiXX..",
-    "..xxiiIIiiiiiiXX..",
-    ".xxiiiIIiiiiiiiXX.",
-    "xxxiiiiiiiiiiiiiXX",
-    "xxiiiiiiiiiiiiiiXX",
-    "..XXXXXXkkXXXXXXX.",
-    "...XXXXXkkXXXXX...",
-    ".......XXXX.......",
-    "........XX........"
-   ]
-  },
   "BLACKCAN": {
    "rows": [
     ".........xxxxxxxxxxxx.........",

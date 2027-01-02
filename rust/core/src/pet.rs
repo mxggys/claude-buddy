@@ -22,7 +22,6 @@ pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 pub use rauchen::SMOKES;
 pub use spiel::rps_result;
-pub use termine::{FocusEvent, Phase, minutes_text, minutes_until, parse_clock, parse_minutes, phase_minutes};
 pub use umwelt::{Claude, Trait};
 
 use crate::scene::{Scene, js_round};
@@ -51,7 +50,6 @@ const fn p(name: &'static str, frames: &'static [&'static str], step: f64, ms: f
 pub static ACTIONS: &[Action] = &[
     a("yawn", &["yawn"], 400.0, 1400.0),
     a("water", &["coffee", "coffee", "sip", "sip", "coffee", "sip", "coffee", "happy"], 480.0, 3840.0),
-    p("alarm", &["cheer1", "cheer2"], 200.0, 30000.0),
     a("stretch", &["stretch", "stretch", "idle"], 500.0, 1300.0),
     a("preen", &["preen", "idle"], 350.0, 1600.0),
     a("wave", &["wave1", "wave2"], 220.0, 1800.0),
@@ -358,7 +356,7 @@ pub struct Pet {
     pub gift: geschenk::Gift,
     /// Mund-Teile und Effekte
     pub smoke: rauchen::Smoke,
-    /// Fokus-Timer, Trinken, Pausen, Wecker
+    /// Trinken und Pausen
     pub when: termine::Termine,
     /// Feiertage, Saison, Wetter, Schnee
     pub saison: saison::Saison,
@@ -684,10 +682,6 @@ impl Pet {
                 self.squash(0.9, 1.1, 140.0, t);
             }
             "melt" => self.squash(1.45, 0.5, a.ms, t),
-            "alarm" => {
-                self.state = State::Idle;
-                self.until = t + a.ms;
-            }
             "spin" => self.roll_start = t,
             "roll" => {
                 self.roll_start = t;

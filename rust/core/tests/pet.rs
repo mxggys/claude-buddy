@@ -367,8 +367,7 @@ fn begleiter_benutzen() {
 }
 
 #[test]
-fn fokus_trinken_pause_wecker() {
-    use buddy_core::pet::{FocusEvent, Phase};
+fn trinken_und_pause() {
     let mut p = pet("claude:original", Lively::Normal);
     let mut screen = Screen::new(1.0, 1.5);
     let mut t = 2000.0;
@@ -390,28 +389,6 @@ fn fokus_trinken_pause_wecker() {
         p.pointer_up(t + 50.0);
     };
     step(&mut p, &mut screen, &mut t, 3000.0, false);
-    // Fokus: Arbeitsphase hält still, Ring wird gezeichnet
-    p.on_focus(Some((Phase::Work, t + 25.0 * 60000.0, 1)), FocusEvent::Start, t);
-    step(&mut p, &mut screen, &mut t, 500.0, false);
-    assert!(p.focus_work());
-    let (left, work) = p.focus_ring(t).unwrap();
-    assert!(work && left > 0.99);
-    p.on_focus(Some((Phase::Break, t + 5.0 * 60000.0, 1)), FocusEvent::Done, t);
-    step(&mut p, &mut screen, &mut t, 500.0, false);
-    assert!(!p.focus_work());
-    p.on_focus(None, FocusEvent::Stop, t);
-    assert!(p.focus_ring(t).is_none());
-    // Wecker: klingelt und hüpft, Klick macht ihn aus
-    p.ring(t);
-    step(&mut p, &mut screen, &mut t, 2000.0, false);
-    assert_eq!(p.action, Some("alarm"));
-    assert!(p.when.ringing);
-    while !p.on_ground {
-        step(&mut p, &mut screen, &mut t, 33.0, false);
-    }
-    click(&mut p, t);
-    assert!(!p.when.ringing);
-    assert_ne!(p.action, Some("alarm"));
     // Pause: nach einer Stunde Tippen am Stück erscheint das Schild, Klick nimmt es weg
     step(&mut p, &mut screen, &mut t, 1000.0, true);
     p.day.work_start = t - 61.0 * 60000.0;

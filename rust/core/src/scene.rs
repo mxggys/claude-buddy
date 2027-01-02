@@ -402,13 +402,6 @@ pub fn paint_figure(fig: &Figure, s: &Scene) -> Canvas {
     }
     zubehoer::sip(&mut p, s, mug, frame_name);
     zubehoer::head(&mut p, s, frame_name, eye_dy);
-    // Wecker: Glocke über dem Kopf, wackelt beim Klingeln
-    if doing("alarm") {
-        if let Some((bx, by)) = fig.anchor("idea") {
-            let dx = if (t / 90.0).floor() as i64 % 2 == 1 { pm } else { -pm };
-            p.prop("BELL", bx + dx, by + 2 * pm, &[]);
-        }
-    }
     saison::egg(&mut p, s);
     app_props(&mut p, s, frame_name, eye_dy);
     if let (Some(k), Some((hx, hy))) = (s.sweat, fig.anchor("hat")) {

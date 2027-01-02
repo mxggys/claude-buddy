@@ -5648,35 +5648,6 @@
     ".....XXXXXXXXXXXXXXXXXXXXXXXXXXXXX....."
    ]
   },
-  "BELL": {
-   "pal": null,
-   "rows": [
-    "............xxx............",
-    "............xxx............",
-    "...........xxxx............",
-    "..........xxxxkX...........",
-    ".........xxxxkkXXX.........",
-    "........xxxxkkkXXXX........",
-    ".......xxxxiiiiiXXXX.......",
-    "......xxxiiiiiiiiiXXX......",
-    ".....xxxiiiiiiiiiiiXXX.....",
-    "....xxxiiIIIiiiiiiiiXXX....",
-    "....xxxiiIIIiiiiiiiiXXX....",
-    "...xxxiiiIIIiiiiiiiiiXXX...",
-    "...xxxiiiIIIiiiiiiiiiXXX...",
-    "..xxxiiiiIIIiiiiiiiiiiXXX..",
-    "..xxxiiiiIIIiiiiiiiiiiXXX..",
-    "xxxxiiiiiiiiiiiiiiiiiiiiXXX",
-    "xxxxiiiiiiiiiiiiiiiiiiiiXXX",
-    "xxxiiiiiiiiiiiiiiiiiiiiiXXX",
-    "...XXXXXXXXXkkkXXXXXXXXXX..",
-    "....XXXXXXXXkkkXXXXXXXXX...",
-    ".....XXXXXXXkkkXXXXXXX.....",
-    "..........XXXXXXX..........",
-    "............XXX............",
-    "............XXX............"
-   ]
-  },
   "BLACKCAN": {
    "rows": [
     "..................xxxxxxxx..................",

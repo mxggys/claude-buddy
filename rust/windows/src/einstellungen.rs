@@ -124,12 +124,6 @@ pub enum Action {
     CcHooks(bool),
     Feed,
     Dnd,
-    Focus,
-    Timer(f64),
-    AskMinutes,
-    AskAlarm,
-    CancelTimer(usize),
-    Ring,
     Autostart,
     Reset,
     UpdateCheck,
@@ -151,8 +145,6 @@ pub struct View {
     pub figure_id: String,
     pub figures: Vec<(String, String)>,
     pub colors: Vec<(String, String)>,
-    pub focus: Option<String>,
-    pub timers: Vec<(String, String)>,
     pub dnd: Option<String>,
     pub update: String,
     pub update_ready: bool,
@@ -397,7 +389,7 @@ fn open(handlers: Handlers) -> Result<()> {
         apply_icon(window);
         let _ = ShowWindow(window, SW_SHOW);
         let _ = SetForegroundWindow(window);
-        // Fokus-Restzeit zählt jede Sekunde mit
+        // Anzeigen (z. B. Update-Fortschritt) jede Sekunde auffrischen
         SetTimer(Some(window), TICK_TIMER, 1000, None);
     }
     Ok(())
@@ -955,12 +947,6 @@ impl Painter<'_> {
             )?;
         }
         *y += h + GAP;
-        self.section("Fokus", left, right, y)?;
-        let (detail, button, primary) = match &v.focus {
-            Some(text) => (text.clone(), "Beenden", false),
-            None => ("25 Minuten konzentriert, dann 5 Minuten Pause. Die Figur sitzt still daneben.".to_string(), "Starten", true),
-        };
-        self.card("Fokus-Timer", &detail, Control::Button(button.into(), Action::Focus, primary), left, right, y)?;
         // Heute am PC (wie `todayCard`)
         let o = &v.overview;
         let bars: Vec<(String, f32, String)> = o.today.cats.iter().take(4).map(|(n, m, t)| (n.clone(), *m as f32, t.clone())).collect();
@@ -989,36 +975,6 @@ impl Painter<'_> {
             right,
             y,
         )?;
-        self.section("Erinnerung und Wecker", left, right, y)?;
-        let mins = [5.0, 10.0, 15.0, 30.0, 60.0];
-        self.card(
-            "Erinnern in",
-            "Die Figur klingelt, wenn die Zeit um ist.",
-            Control::Choices(mins.iter().map(|m| format!("{m} Min.")).collect(), None, mins.iter().map(|m| Action::Timer(*m)).collect()),
-            left,
-            right,
-            y,
-        )?;
-        self.card(
-            "Eigene Minuten",
-            "Zum Beispiel 25 für eine Lern- oder Arbeitsrunde.",
-            Control::Button("Eingeben …".into(), Action::AskMinutes, false),
-            left,
-            right,
-            y,
-        )?;
-        self.card(
-            "Wecker",
-            "Uhrzeit, zum Beispiel 7:30. Klingelt beim nächsten Mal.",
-            Control::Button("Stellen …".into(), Action::AskAlarm, false),
-            left,
-            right,
-            y,
-        )?;
-        for (i, (label, at)) in v.timers.iter().enumerate() {
-            self.card(label, &format!("klingelt um {at}"), Control::Button("Abbrechen".into(), Action::CancelTimer(i), false), left, right, y)?;
-        }
-        self.card("Klingeln kurz zeigen", "", Control::Button("Zeigen".into(), Action::Ring, false), left, right, y)?;
         Ok(())
     }
 
