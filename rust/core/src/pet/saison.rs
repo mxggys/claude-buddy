@@ -125,23 +125,21 @@ impl Pet {
             lamp: false,
             night,
             egg: preview == Some("easter") || (e.ostern && self.saison.date.easter()),
-            glasses: (self.sunny(t) || self.spiel.wetter.as_ref().is_some_and(|w| w.glasses())) && awake,
+            glasses: self.sunny(t) && awake,
             snowcap: self.saison.snow.cap > 0.5,
             wet: if self.hard_save() { 0.0 } else { self.look_wet(t) },
             frost: if self.hard_save() { 0.0 } else { self.look_frost(t) },
         }
     }
 
-    /// nass: im Wetter-Spiel nach Regen, sonst bei Regen aus DesktopFlora
+    /// nass: bei Regen aus DesktopFlora
     fn look_wet(&self, t: f64) -> f64 {
-        let game = self.spiel.wetter.as_ref().map(|w| w.wet);
-        game.unwrap_or(if matches!(self.flora_weather(t), "rain") { 0.55 } else { 0.0 })
+        if matches!(self.flora_weather(t), "rain") { 0.55 } else { 0.0 }
     }
 
-    /// durchgefroren: im Wetter-Spiel nach Kälte, sonst bei Schnee (Winter oder DesktopFlora)
+    /// durchgefroren: bei Schnee (Winter oder DesktopFlora)
     fn look_frost(&self, t: f64) -> f64 {
-        let game = self.spiel.wetter.as_ref().map(|w| ((w.cold - 0.2) / 0.6).clamp(0.0, 1.0));
-        game.unwrap_or(if self.snow_falls(t) { 0.5 } else { 0.0 })
+        if self.snow_falls(t) { 0.5 } else { 0.0 }
     }
 
     /// Wetter, Feiertage, Schnee, Feierabend (einmal je Bild, wenn die Figur am Boden ist)
@@ -280,9 +278,6 @@ impl Pet {
 
     /// Schnee liegt mit der Zeit am Boden, dann baut sie einen Schneemann (wie `updateSnow`)
     fn update_snow(&mut self, dt: f64, t: f64) {
-        if self.spiel.wetter.is_some() {
-            return;
-        }
         let falling = self.snow_falls(t) && !self.hard_save();
         let s = &mut self.saison.snow;
         if falling {

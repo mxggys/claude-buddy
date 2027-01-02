@@ -23,8 +23,6 @@ pub struct Screen {
 }
 
 /// Ballspiel: breiter Streifen über die ganze Breite des Arbeitsbereichs (wie `windowSize` mit `wide`)
-mod wetter;
-
 pub fn wide_size(size: f64, area_w: f64) -> (f64, f64) {
     (area_w, window_size(size).1 + js_round(340.0 * size.max(1.0)))
 }
@@ -68,7 +66,6 @@ impl Screen {
         self.snow(pet);
         // Schatten
         self.effect_lights(pet, t);
-        self.wetter_back(pet, t);
         // hängt am Fenster: kein Boden darunter
         if !pet.hanging() {
             let (sx, sy, rx, ry, a) = pet.shadow();
@@ -105,7 +102,6 @@ impl Screen {
         self.hoop(pet);
         self.ball(pet);
         self.rps(pet, t, fx);
-        self.wetter_front(pet, t);
     }
 
     /// Schere, Stein, Papier: helle Blase über dem Kopf mit wippender Faust, dann beide Zeichen (wie `drawRps`)
