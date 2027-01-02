@@ -55,7 +55,7 @@ mod win {
     use buddy_core::scene::{Scene, paint_figure};
     use buddy_core::screen::Screen;
     use buddy_core::settings::{SIZE_PRESETS, Settings, catalog, figure_for, lively_name};
-    use buddy_core::stats::{self, KeyEvent};
+    use buddy_core::stats;
     use buddy_core::uebersicht;
     use serde_json::json;
     use windows::Win32::Foundation::{COLORREF, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
@@ -1297,9 +1297,7 @@ mod win {
                 self.pet.care.mood_value = self.settings.num("laune").unwrap_or(70.0);
             }
             for key in std::mem::take(&mut self.pet.care.want_stat) {
-                if stats::count_stat(&mut self.settings, key, &day_key()) {
-                    self.pet.celebrate_badge(t);
-                }
+                stats::count_stat(&mut self.settings, key, &day_key());
             }
             if let Some((x, bottom)) = self.pet.save_home.take() {
                 self.settings.set("homeX", json!(x));
@@ -1515,9 +1513,7 @@ mod win {
             sec.pet.care.mood_value = mood;
             self.pet.care.mood_value = mood;
             for key in std::mem::take(&mut sec.pet.care.want_stat) {
-                if stats::count_stat(&mut self.settings, key, &day_key()) {
-                    sec.pet.celebrate_badge(t);
-                }
+                stats::count_stat(&mut self.settings, key, &day_key());
             }
             let want_size = sec.pet.want_size.take();
             if sec.pet.spiel.want_wide.take().is_some() {
@@ -1619,7 +1615,7 @@ mod win {
             let name = self.settings_view().map_or_else(|| "Buddy".to_string(), |v| v.name);
             self.balloon(&format!("Wochenrückblick mit {name}"), &lines.join("\n"));
             let t = self.now();
-            self.pet.celebrate_badge(t);
+            self.pet.celebrate(t);
             self.kick();
             log!("wochenrückblick");
         }
@@ -1631,11 +1627,8 @@ mod win {
             if let Some(sec) = self.second.as_mut() {
                 sec.pet.on_key(t, day);
             }
-            for ev in stats::count_key(&mut self.settings, &day_key()) {
-                match ev {
-                    KeyEvent::Badge(_) => self.pet.celebrate_badge(t),
-                    KeyEvent::Record => self.pet.react("cheer", t),
-                }
+            if stats::count_key(&mut self.settings, &day_key()) {
+                self.pet.react("cheer", t);
             }
             if self.pet.day.stack_keys.is_multiple_of(25) {
                 self.save_stack();

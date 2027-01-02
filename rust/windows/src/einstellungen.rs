@@ -1333,60 +1333,6 @@ impl Painter<'_> {
         for chunk in play.chunks(3) {
             self.boxes(chunk, left, right, y)?;
         }
-        // Abzeichen
-        let got = o.badges.iter().filter(|b| b.1.is_some()).count() + o.play_badges.iter().filter(|b| b.1).count();
-        self.section(&format!("Abzeichen · {got} von {}", o.badges.len() + o.play_badges.len()), left, right, y)?;
-        let mut all: Vec<(String, Option<String>)> = o
-            .badges
-            .iter()
-            .map(|(m, d)| {
-                (format!("{} Tasten", thousands(*m)), d.as_ref().map(|d| if d == "früher" { "erreicht".to_string() } else { short_day(d) }))
-            })
-            .collect();
-        all.extend(o.play_badges.iter().map(|(t, g)| (t.clone(), g.then(|| "erreicht".to_string()))));
-        let per_row = 4;
-        let tile = 64.0;
-        let rows = all.len().div_ceil(per_row);
-        let height = rows as f32 * (tile + GAP) + 16.0;
-        let c = self.frame(left, right, *y, height)?;
-        let width = (c.right - c.left - 16.0) / per_row as f32;
-        for (i, (label, date)) in all.iter().enumerate() {
-            let (col, row) = ((i % per_row) as f32, (i / per_row) as f32);
-            let r = rect(
-                c.left + 8.0 + col * width,
-                c.top + 8.0 + row * (tile + GAP),
-                c.left + 8.0 + (col + 1.0) * width - GAP,
-                c.top + 8.0 + row * (tile + GAP) + tile,
-            );
-            let earned = date.is_some();
-            if earned {
-                self.fill(r, 6.0, self.colors.gold, 0.16)?;
-            } else {
-                self.fill(r, 6.0, self.colors.ink, 0.04)?;
-            }
-            let ink = if earned { self.colors.gold } else { self.colors.ink };
-            self.glyph("★", rect(r.left + 6.0, r.top, r.left + 34.0, r.bottom), 18.0, ink)?;
-            self.label(
-                label,
-                rect(r.left + 38.0, r.top + 10.0, r.right - 6.0, r.top + 32.0),
-                12.0,
-                earned,
-                self.colors.ink,
-                if earned { 1.0 } else { 0.45 },
-                LEADING,
-            )?;
-            let sub = date.clone().unwrap_or_else(|| "noch nicht".into());
-            self.label(
-                &sub,
-                rect(r.left + 38.0, r.top + 32.0, r.right - 6.0, r.top + 52.0),
-                11.0,
-                false,
-                self.colors.ink,
-                self.colors.muted * if earned { 1.0 } else { 0.7 },
-                LEADING,
-            )?;
-        }
-        *y += height + GAP;
         Ok(())
     }
 
@@ -1886,10 +1832,6 @@ impl Painter<'_> {
         self.text(text, w!("Segoe UI Variable Text"), r, size, weight, rgb, alpha, align)
     }
 
-    fn glyph(&self, text: &str, r: D2D_RECT_F, size: f32, rgb: [f32; 3]) -> Result<()> {
-        self.text(text, w!("Segoe UI Symbol"), r, size, DWRITE_FONT_WEIGHT_NORMAL, rgb, 1.0, CENTER)
-    }
-
     /// eine Zeile Text, senkrecht mittig; zu lang: etwas kleiner, dann zwei Zeilen, dann mit „…“
     #[allow(clippy::too_many_arguments)]
     fn text(
@@ -1946,16 +1888,6 @@ impl Painter<'_> {
             );
         }
         Ok(())
-    }
-}
-
-/// „2026-10-18“ → „18.10.26“
-fn short_day(day: &str) -> String {
-    let p: Vec<&str> = day.split('-').collect();
-    if p.len() == 3 {
-        format!("am {}.{}.{}", p[2].trim_start_matches('0'), p[1].trim_start_matches('0'), &p[0][p[0].len().saturating_sub(2)..])
-    } else {
-        day.to_string()
     }
 }
 

@@ -301,8 +301,8 @@ impl Pet {
         }
     }
 
-    /// Abzeichen erreicht: Jubel, Medaille fehlt noch (Zubehör), Konfetti
-    pub fn celebrate_badge(&mut self, t: f64) {
+    /// Jubel mit Konfetti (Wochenrückblick)
+    pub fn celebrate(&mut self, t: f64) {
         self.react("cheer", t);
         let k = self.opt.size.max(0.5);
         self.confetti(30, self.x - self.dw * 0.5, self.dw * 2.0, self.y, 10.0 * k, 60.0 * k);

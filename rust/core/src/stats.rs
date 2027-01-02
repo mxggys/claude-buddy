@@ -1,27 +1,17 @@
 //! Zähler und Statistik im Format der Electron-Version (`einstellungen.json`): Tastendrücke (nur die Anzahl),
-//! Tagesrekord, Abzeichen, Zeit am PC je Programm-Art, Tagesbilanz, Charakter-Punkte.
+//! Tagesrekord, Zeit am PC je Programm-Art, Tagesbilanz, Charakter-Punkte.
 
 use serde_json::{Map, Value, json};
 
 use crate::settings::Settings;
 
-pub const BADGES: &[u64] = &[1000, 10000, 50000, 100000, 250000, 500000, 1000000];
-
-/// was nach einem Tastendruck zu feiern ist
-#[derive(Debug, PartialEq, Eq)]
-pub enum KeyEvent {
-    Badge(u64),
-    Record,
-}
-
 fn num(m: &Map<String, Value>, k: &str) -> f64 {
     m.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
-/// einen Tastendruck zählen (`day`: „2026-12-22“)
-pub fn count_key(s: &mut Settings, day: &str) -> Vec<KeyEvent> {
-    let mut out = Vec::new();
-    let earned: Vec<String> = s.data.get("abzeichen").and_then(|a| a.as_object()).map(|a| a.keys().cloned().collect()).unwrap_or_default();
+/// einen Tastendruck zählen (`day`: „2026-12-22“); `true`: neuer Tagesrekord
+pub fn count_key(s: &mut Settings, day: &str) -> bool {
+    let mut record = false;
     let z = s.object_mut("zaehler");
     if z.get("tag").and_then(|v| v.as_str()) != Some(day) {
         z.insert("tag".into(), json!(day));
@@ -39,7 +29,7 @@ pub fn count_key(s: &mut Settings, day: &str) -> Vec<KeyEvent> {
     if heute > rekord {
         let other = z.get("rekordTag").and_then(|v| v.as_str()).is_some_and(|d| !d.is_empty() && d != day);
         if other && rekord > 0 {
-            out.push(KeyEvent::Record);
+            record = true;
         }
         z.insert("rekord".into(), json!(heute));
         z.insert("rekordTag".into(), json!(day));
@@ -47,23 +37,14 @@ pub fn count_key(s: &mut Settings, day: &str) -> Vec<KeyEvent> {
     if gesamt.is_multiple_of(1000) {
         trait_point(s, "fleiss", 1.0, day);
     }
-    if BADGES.contains(&gesamt) && !earned.contains(&gesamt.to_string()) {
-        s.object_mut("abzeichen").insert(gesamt.to_string(), json!(day));
-        out.push(KeyEvent::Badge(gesamt));
-    }
-    out
+    record
 }
 
-/// Spiel-Statistik (gefuettert, gestreichelt, …) mit Stufen-Abzeichen; `true`: neues Abzeichen
-pub fn count_stat(s: &mut Settings, key: &str, day: &str) -> bool {
-    let steps: &[u64] = match key {
-        "gefuettert" => &[10, 50, 100, 500],
-        "gestreichelt" => &[10, 50, 200, 1000],
-        "ball" => &[25, 100, 500, 2000],
-        "abgeklatscht" | "geworfen" => &[10, 50, 200],
-        "koerbe" => &[5, 25, 100, 500],
-        _ => return false,
-    };
+/// Spiel-Statistik (gefuettert, gestreichelt, …) zählen
+pub fn count_stat(s: &mut Settings, key: &str, day: &str) {
+    if !matches!(key, "gefuettert" | "gestreichelt" | "ball" | "abgeklatscht" | "geworfen" | "koerbe") {
+        return;
+    }
     match key {
         "gestreichelt" => trait_point(s, "kuschel", 1.0, day),
         "gefuettert" => trait_point(s, "kuschel", 2.0, day),
@@ -81,13 +62,6 @@ pub fn count_stat(s: &mut Settings, key: &str, day: &str) -> bool {
             o.insert(key.into(), json!(v + 1.0));
         }
     }
-    let badge = format!("{key}:{n}");
-    let earned = s.data.get("spielAbzeichen").and_then(|a| a.get(&badge)).is_some();
-    if steps.contains(&n) && !earned {
-        s.object_mut("spielAbzeichen").insert(badge, json!(day));
-        return true;
-    }
-    false
 }
 
 /// Laune (0…100) ändern; `true`, wenn sich die gerundete Zahl geändert hat
@@ -294,8 +268,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("buddy-stats-{}-{}", std::process::id(), rand_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("einstellungen.json");
-        std::fs::write(&p, r#"{"zaehler":{"tag":"2026-12-21","heute":5,"gesamt":998,"rekord":5,"rekordTag":"2026-12-20","tage":{}},"abzeichen":{}}"#)
-            .unwrap();
+        std::fs::write(&p, r#"{"zaehler":{"tag":"2026-12-21","heute":5,"gesamt":998,"rekord":5,"rekordTag":"2026-12-20","tage":{}}}"#).unwrap();
         (Settings::load(&p), dir)
     }
     fn rand_id() -> u128 {
@@ -305,21 +278,21 @@ mod tests {
     #[test]
     fn zaehlt_und_feiert() {
         let (mut s, dir) = temp();
-        assert_eq!(count_key(&mut s, "2026-12-22"), vec![]);
-        let ev = count_key(&mut s, "2026-12-22");
-        assert_eq!(ev, vec![KeyEvent::Badge(1000)]);
+        assert!(!count_key(&mut s, "2026-12-22"));
+        assert!(!count_key(&mut s, "2026-12-22"));
         let z = s.data["zaehler"].as_object().unwrap();
         assert_eq!(z["heute"], 2);
         assert_eq!(z["tage"]["2026-12-22"], 2);
-        for _ in 0..4 {
-            count_key(&mut s, "2026-12-22");
+        for _ in 0..3 {
+            assert!(!count_key(&mut s, "2026-12-22"));
         }
+        assert!(count_key(&mut s, "2026-12-22"), "neuer Rekord");
         // 6 > alter Rekord 5 von einem anderen Tag
         assert!(s.data["zaehler"]["rekord"] == 6);
         s.flush();
         let back: Value = serde_json::from_slice(&std::fs::read(dir.join("einstellungen.json")).unwrap()).unwrap();
         assert_eq!(back["zaehler"]["gesamt"], 1004);
-        assert_eq!(back["abzeichen"]["1000"], "2026-12-22");
+        assert!(back.get("abzeichen").is_none());
         assert!(back["charakter"]["fleiss"] == 1.0);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -333,11 +306,9 @@ mod tests {
         assert!(decay_mood(&mut s, 1000.0 + 3.0 * 1_800_000.0));
         assert_eq!(s.num("laune"), Some(56.0));
         assert_eq!(mood_word(56.0), "okay");
-        let mut badge = false;
         for _ in 0..10 {
-            badge = count_stat(&mut s, "gefuettert", "2026-12-22");
+            count_stat(&mut s, "gefuettert", "2026-12-22");
         }
-        assert!(badge);
         assert_eq!(s.data["tage"]["2026-12-22"]["gefuettert"], 10.0);
         assert_eq!(s.data["charakter"]["kuschel"], 20.0);
         let _ = std::fs::remove_dir_all(dir);

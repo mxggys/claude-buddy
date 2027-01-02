@@ -1,20 +1,19 @@
 //! Was das Einstellungsfenster auf „Statistik“ zeigt (wie `settingsState` der Electron-Version): Tagesbilanz als
-//! Balken, Tasten, Spielzeit, Charakter und Abzeichen. Nur lesen, nichts ändern.
+//! Balken, Tasten, Spielzeit und Charakter. Nur lesen, nichts ändern.
 
 use serde_json::Value;
 
 use crate::pet::fmt_min;
 use crate::settings::Settings;
-use crate::stats::BADGES;
 
-/// Spiel-Statistik: Schlüssel, Anzeige, Stufen der Abzeichen
-pub const PLAY_STATS: &[(&str, &str, &[u64])] = &[
-    ("gefuettert", "Gefüttert", &[10, 50, 100, 500]),
-    ("gestreichelt", "Gestreichelt", &[10, 50, 200, 1000]),
-    ("ball", "Ballkontakte", &[25, 100, 500, 2000]),
-    ("abgeklatscht", "Abgeklatscht", &[10, 50, 200]),
-    ("geworfen", "Geworfen", &[10, 50, 200]),
-    ("koerbe", "Körbe getroffen", &[5, 25, 100, 500]),
+/// Spiel-Statistik: Schlüssel, Anzeige
+pub const PLAY_STATS: &[(&str, &str)] = &[
+    ("gefuettert", "Gefüttert"),
+    ("gestreichelt", "Gestreichelt"),
+    ("ball", "Ballkontakte"),
+    ("abgeklatscht", "Abgeklatscht"),
+    ("geworfen", "Geworfen"),
+    ("koerbe", "Körbe getroffen"),
 ];
 
 /// Namen der Programm-Arten
@@ -65,10 +64,6 @@ pub struct Overview {
     /// Spielzeit: Anzeige, Anzahl
     pub play: Vec<(&'static str, u64)>,
     pub character: Character,
-    /// Tasten-Abzeichen: Meilenstein, erreicht am (oder „früher“)
-    pub badges: Vec<(u64, Option<String>)>,
-    /// Spiel-Abzeichen: Text, erreicht
-    pub play_badges: Vec<(String, bool)>,
     /// Wochenrückblick der letzten 7 Tage
     pub week: Vec<String>,
 }
@@ -201,7 +196,7 @@ pub fn overview(s: &Settings, day: &str) -> Overview {
     let keys_record = n(zz.and_then(|z| z.get("rekord"))) as u64;
     // Spielzeit
     let sp = get("spielzeit");
-    let play = PLAY_STATS.iter().map(|(k, label, _)| (*label, n(sp.and_then(|z| z.get(*k))) as u64)).collect();
+    let play = PLAY_STATS.iter().map(|(k, label)| (*label, n(sp.and_then(|z| z.get(*k))) as u64)).collect();
     // Charakter
     let c = get("charakter");
     let (a, b, f) = (n(c.and_then(|c| c.get("spiel"))), n(c.and_then(|c| c.get("kuschel"))), n(c.and_then(|c| c.get("fleiss"))));
@@ -212,37 +207,8 @@ pub fn overview(s: &Settings, day: &str) -> Overview {
     let best = ranked.iter().fold(ranked[0], |m, x| if x.0 > m.0 { *x } else { m });
     let character =
         Character { spiel: share(a), kuschel: share(b), fleiss: share(f), strength, top: (strength >= 0.25 && best.0 >= 0.4).then_some(best.1) };
-    // Abzeichen
-    let ab = get("abzeichen");
-    let badges = BADGES
-        .iter()
-        .map(|m| {
-            let date = ab.and_then(|a| a.get(m.to_string())).and_then(|v| v.as_str()).map(String::from);
-            // schon erreicht, aber nicht eingetragen (alte Stände)
-            (*m, date.or_else(|| (keys_total >= *m).then(|| "früher".to_string())))
-        })
-        .collect();
-    let sa = get("spielAbzeichen");
-    let mut play_badges = Vec::new();
-    for (k, label, steps) in PLAY_STATS {
-        for step in *steps {
-            let got = sa.and_then(|a| a.get(format!("{k}:{step}"))).is_some();
-            play_badges.push((format!("{label} {}×", thousands(*step)), got));
-        }
-    }
     let week = day_number(day).map(|d| week_lines(s, d)).unwrap_or_default();
-    Overview {
-        today,
-        keys_today,
-        keys_total,
-        keys_record,
-        together: format_duration(n(get("laufzeitMin"))),
-        play,
-        character,
-        badges,
-        play_badges,
-        week,
-    }
+    Overview { today, keys_today, keys_total, keys_record, together: format_duration(n(get("laufzeitMin"))), play, character, week }
 }
 
 #[cfg(test)]
@@ -276,8 +242,6 @@ mod tests {
             "zaehler": { "tag": "2026-12-22", "heute": 1234, "gesamt": 52000, "rekord": 9000 },
             "spielzeit": { "gefuettert": 12, "ball": 3 },
             "charakter": { "spiel": 10, "kuschel": 60, "fleiss": 10 },
-            "abzeichen": { "10000": "2026-10-18" },
-            "spielAbzeichen": { "gefuettert:10": "2026-11-01" },
             "laufzeitMin": 200
         }))
         .unwrap();
@@ -289,11 +253,6 @@ mod tests {
         assert_eq!(o.play[0], ("Gefüttert", 12));
         assert_eq!(o.character.top, Some("gemütlich"));
         assert!((o.character.kuschel - 0.75).abs() < 1e-9);
-        assert_eq!(o.badges[0], (1000, Some("früher".into())));
-        assert_eq!(o.badges[1], (10000, Some("2026-10-18".into())));
-        assert_eq!(o.badges[2], (50000, Some("früher".into())));
-        assert_eq!(o.badges[3], (100000, None));
-        assert!(o.play_badges[0].1 && !o.play_badges[1].1);
         assert_eq!(o.together, "3 Std. 20 Min.");
         // anderer Tag: heute leer
         let o = overview(&s, "2026-12-23");
