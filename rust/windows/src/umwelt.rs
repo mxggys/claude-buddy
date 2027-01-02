@@ -1,11 +1,8 @@
-//! Beobachter im Hintergrund (wie `claudecode.js`, `watchDesktop`, `watchDownloads` und das Lesen der
+//! Beobachter im Hintergrund (wie `watchDesktop`, `watchDownloads` und das Lesen der
 //! DesktopFlora-Datei in `main.js`): alle 1,5 s nachsehen, Ergebnisse als Ereignisse ans Fenster schicken.
-//! Liest nur Änderungszeiten, Dateinamen-Anzahl und das Ende der Claude-Code-Verläufe; nichts wird verschickt.
+//! Liest nur Änderungszeiten und Dateinamen-Anzahl; nichts wird verschickt.
 
-use buddy_core::claude::{self, Tracker};
-use buddy_core::pet::Claude;
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -18,8 +15,6 @@ use windows::core::GUID;
 /// Ereignisse für das Fenster
 #[derive(Debug)]
 pub enum Event {
-    Claude(Claude),
-    ClaudeDone(f64),
     Desktop,
     Download,
     Messy(usize),
@@ -29,7 +24,6 @@ pub enum Event {
 
 pub static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 /// Schalter aus den Einstellungen
-pub static CLAUDE_ON: AtomicBool = AtomicBool::new(true);
 pub static TIDY_ON: AtomicBool = AtomicBool::new(true);
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 const DESKTOP_MESSY: usize = 30;
@@ -48,22 +42,6 @@ fn known(id: &GUID) -> Option<PathBuf> {
         windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
         s.map(PathBuf::from)
     }
-}
-
-/// Claude-Code-Ordner (`CLAUDE_CONFIG_DIR` oder `%USERPROFILE%\.claude`)
-pub fn claude_dir() -> Option<PathBuf> {
-    std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(|h| Path::new(&h).join(".claude")))
-}
-
-fn read_tail(file: &str) -> Option<(f64, String)> {
-    let mut f = std::fs::File::open(file).ok()?;
-    let meta = f.metadata().ok()?;
-    let mtime = ms(meta.modified().ok()?);
-    let len = meta.len().min(claude::TAIL);
-    f.seek(SeekFrom::Start(meta.len() - len)).ok()?;
-    let mut buf = Vec::with_capacity(len as usize);
-    f.take(len).read_to_end(&mut buf).ok()?;
-    Some((mtime, String::from_utf8_lossy(&buf).into_owned()))
 }
 
 fn push(ev: Event) {
@@ -126,10 +104,6 @@ pub fn start(window: HWND) {
 }
 
 fn run() {
-    let mut tracker = Tracker::default();
-    let mut was_on = true;
-    let mut scan_at = Instant::now() - Duration::from_secs(60);
-    let mut sig_size: Option<u64> = None;
     let mut desktop = Folder::new(known(&FOLDERID_Desktop));
     let mut downloads = Folder::new(known(&FOLDERID_Downloads));
     let start = Instant::now();
@@ -140,64 +114,6 @@ fn run() {
     let mut desk_at = Instant::now();
     loop {
         std::thread::sleep(Duration::from_millis(1500));
-        // ---------- Claude Code ----------
-        let on = CLAUDE_ON.load(Ordering::Relaxed);
-        if on {
-            if let Some(dir) = claude_dir() {
-                let projects = dir.join("projects");
-                // laufende Sitzungen alle 15 s suchen (Projekt\Sitzung.jsonl, keine Unteragenten)
-                if scan_at.elapsed() > Duration::from_secs(15) {
-                    scan_at = Instant::now();
-                    let t = now_ms();
-                    for p in std::fs::read_dir(&projects).into_iter().flatten().flatten() {
-                        for f in std::fs::read_dir(p.path()).into_iter().flatten().flatten() {
-                            let path = f.path();
-                            if path.extension().is_some_and(|e| e == "jsonl")
-                                && f.metadata().ok().and_then(|m| m.modified().ok()).is_some_and(|m| t - ms(m) < claude::STALE_AFTER)
-                            {
-                                tracker.touch(&path.to_string_lossy());
-                            }
-                        }
-                    }
-                }
-                // Signal-Datei der Hooks: neue Wörter lesen
-                let sig = dir.join(claude::MARK);
-                let size = std::fs::metadata(&sig).map(|m| m.len()).unwrap_or(0);
-                let before = *sig_size.get_or_insert(size);
-                if size != before {
-                    let from = if size < before { 0 } else { before };
-                    if let Ok(mut f) = std::fs::File::open(&sig) {
-                        let len = (size - from).min(4096);
-                        let mut buf = Vec::new();
-                        if f.seek(SeekFrom::Start(size - len)).is_ok() && f.take(len).read_to_end(&mut buf).is_ok() {
-                            let t = now_ms();
-                            for w in String::from_utf8_lossy(&buf).split_whitespace() {
-                                if w == "fertig" || w == "warten" {
-                                    for d in tracker.signal(w, t) {
-                                        push(Event::ClaudeDone(d));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    sig_size = Some(size);
-                    if size > 32 * 1024 && std::fs::write(&sig, "").is_ok() {
-                        sig_size = Some(0);
-                    }
-                }
-                let r = tracker.tick(now_ms(), &|f: &str| read_tail(f));
-                if let Some(s) = r.changed {
-                    push(Event::Claude(s));
-                }
-                for d in r.done {
-                    push(Event::ClaudeDone(d));
-                }
-            }
-        } else if was_on {
-            tracker = Tracker::default();
-            push(Event::Claude(Claude::Idle));
-        }
-        was_on = on;
         // ---------- Desktop und Downloads (alle 3 s) ----------
         if desk_at.elapsed() >= Duration::from_secs(3) {
             desk_at = Instant::now();
@@ -246,31 +162,4 @@ fn run() {
 fn is_partial(name: &str) -> bool {
     let low = name.to_lowercase();
     [".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload"].iter().any(|e| low.ends_with(e))
-}
-
-// ---------- Genauer mit Claude Code verbinden ----------
-
-/// sind die Hooks eingetragen?
-pub fn hooks_installed() -> bool {
-    let Some(file) = claude_dir().map(|d| d.join("settings.json")) else { return false };
-    std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).is_some_and(|v| claude::hooks_installed(&v))
-}
-
-/// Hooks ein- oder austragen; kaputte Einstellungen: nichts überschreiben
-pub fn set_hooks(on: bool) -> Result<(), String> {
-    let dir = claude_dir().ok_or("Kein Benutzerordner")?;
-    let file = dir.join("settings.json");
-    let mut v = match std::fs::read_to_string(&file) {
-        Ok(t) => serde_json::from_str(&t).map_err(|_| "Die Claude-Code-Einstellungen ließen sich nicht lesen. Nichts geändert.")?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
-        Err(_) => return Err("Die Claude-Code-Einstellungen ließen sich nicht lesen. Nichts geändert.".into()),
-    };
-    if file.exists() {
-        let _ = std::fs::copy(&file, dir.join("settings.json.buddy-backup"));
-    }
-    claude::set_hooks(&mut v, on);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n";
-    std::fs::write(&file, text).map_err(|e| e.to_string())?;
-    if hooks_installed() == on { Ok(()) } else { Err("Eintragen hat nicht geklappt.".into()) }
 }

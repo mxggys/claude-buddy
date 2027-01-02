@@ -193,7 +193,7 @@ impl Pet {
     fn update_halloween(&mut self, t: f64) {
         let preview = self.preview(t) == Some("halloween");
         let on = preview || (self.saison.extras.halloween && self.saison.date.halloween() && self.hour >= 17.0);
-        if !on || t < self.saison.next_bat || self.dnd(t) || self.hard_save() {
+        if !on || t < self.saison.next_bat || self.hard_save() {
             return;
         }
         self.saison.next_bat = t + if preview { 900.0 } else { self.rand(20000.0, 45000.0) };
@@ -206,7 +206,7 @@ impl Pet {
 
     /// Wunderkerze sprüht, Feuerwerk um Mitternacht, Herzen am Valentinstag
     fn update_extras(&mut self, dt: f64, t: f64) {
-        if self.hard_save() || self.dnd(t) {
+        if self.hard_save() {
             return;
         }
         if self.season_on("sparkler", t) && self.state != State::Sleep && !self.acting(t) {
@@ -264,7 +264,7 @@ impl Pet {
 
     /// Geburtstag und Silvester: ab und zu Konfetti
     fn update_party(&mut self, t: f64) {
-        if !self.party(t) || t < self.saison.next_confetti || self.dnd(t) {
+        if !self.party(t) || t < self.saison.next_confetti {
             return;
         }
         self.saison.next_confetti = t + if self.preview(t).is_some() { 1200.0 } else { self.rand(15000.0, 30000.0) };
@@ -292,15 +292,7 @@ impl Pet {
         }
         let man_w = self.fig.props.get("SNOWMAN").map_or(0.0, |p| p.rows.first().map_or(0, |r| r.len()) as f64) * self.scale;
         let s = &self.saison.snow;
-        if s.depth > 0.6
-            && s.man == 0.0
-            && self.state == State::Idle
-            && self.on_ground
-            && !self.spiel.ball.on
-            && !self.acting(t)
-            && !self.dnd(t)
-            && man_w > 0.0
-        {
+        if s.depth > 0.6 && s.man == 0.0 && self.state == State::Idle && self.on_ground && !self.spiel.ball.on && !self.acting(t) && man_w > 0.0 {
             let gap = 4.0 * self.scale * self.pm();
             let right = self.x + self.dw + gap;
             self.saison.snow.man_x = Some(if right + man_w < self.area_w { right } else { self.x - man_w - gap });
@@ -330,7 +322,7 @@ impl Pet {
         if d.year == 0 || d.hour < 18.0 || d.hour >= 23.0 || self.saison.feierabend_day == today {
             return;
         }
-        if self.dnd(t) || self.calm_now() || self.state == State::Sleep || self.dragging || self.acting(t) {
+        if self.state == State::Sleep || self.dragging || self.acting(t) {
             return;
         }
         self.saison.feierabend_day = today;

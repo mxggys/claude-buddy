@@ -372,7 +372,7 @@ impl Pet {
             return;
         }
         // die Figur jagt den Ball
-        if self.dragging || self.state == State::Sleep || self.dnd(t) || !self.on_ground || self.priority_acting(t) {
+        if self.dragging || self.state == State::Sleep || !self.on_ground || self.priority_acting(t) {
             return;
         }
         let (bx, by, bvx) = (self.spiel.ball.x, self.spiel.ball.y, self.spiel.ball.vx);
@@ -481,8 +481,7 @@ impl Pet {
     /// Zeiger ruht in der Nähe am Boden: anschleichen und draufspringen
     pub(super) fn update_pounce(&mut self, dt: f64, t: f64) {
         let cursor = self.cursor;
-        if self.hard_save() || self.dnd(t) || self.state != State::Idle || !self.on_ground || self.spiel.ball.on || self.dragging || cursor.is_none()
-        {
+        if self.hard_save() || self.state != State::Idle || !self.on_ground || self.spiel.ball.on || self.dragging || cursor.is_none() {
             if self.spiel.sneak {
                 self.spiel.sneak = false;
                 self.stop_walk();
@@ -534,8 +533,6 @@ impl Pet {
         let Some((cx, cy)) = self.cursor else { return };
         if !self.spiel.catch_on
             || self.hard_save()
-            || self.dnd(t)
-            || self.calm_now()
             || self.state != State::Idle
             || !self.on_ground
             || self.perched()

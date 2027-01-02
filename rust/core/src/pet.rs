@@ -22,7 +22,7 @@ pub use geschenk::GiftBox;
 pub use pflege::FOODS;
 pub use rauchen::SMOKES;
 pub use spiel::rps_result;
-pub use umwelt::{Claude, Trait};
+pub use umwelt::Trait;
 
 use crate::scene::{Scene, js_round};
 use crate::sprites::Figure;
@@ -207,7 +207,6 @@ enum Later {
     Selfie,
     MorningWave,
     Greet,
-    Sparkle(usize),
     IfFree(&'static str),
     EveningGreet,
     WelcomeSpin,
@@ -331,7 +330,6 @@ pub struct Pet {
     last_spin: f64,
     flash_until: f64,
     greeted_day: i64,
-    pub dnd_until: f64,
     pub particles: Vec<Particle>,
     later: Vec<(f64, Later)>,
     rng: u64,
@@ -368,7 +366,7 @@ pub struct Pet {
     pub trip: fenster::Trip,
     /// zweite Figur, zusammen spielen
     pub friends: freunde::Freunde,
-    /// Claude Code, Wiedersehen, Persönlichkeit, Desktop, Flora, Mikrofon
+    /// Wiedersehen, Persönlichkeit, Desktop, Flora, Mikrofon
     pub env: umwelt::Umwelt,
     /// Uhr der Figur beim letzten update (ms)
     clock: f64,
@@ -437,7 +435,6 @@ impl Pet {
             last_spin: 0.0,
             flash_until: 0.0,
             greeted_day: -1,
-            dnd_until: 0.0,
             particles: Vec::new(),
             later: Vec::new(),
             rng: seed | 1,
@@ -571,9 +568,6 @@ impl Pet {
     pub fn hard_save(&self) -> bool {
         self.opt.energy >= 3
     }
-    pub fn dnd(&self, now_ms: f64) -> bool {
-        now_ms < self.dnd_until
-    }
     fn late(&self) -> bool {
         self.hour >= 21.0 || self.hour < 6.0
     }
@@ -590,9 +584,6 @@ impl Pet {
         self.walk_to.is_some()
     }
     pub fn mood(&self, t: f64) -> &'static str {
-        if self.dnd(t) {
-            return "sleep";
-        }
         let quiet = t - self.last_activity;
         let (tired, sleep) = if self.late() { (4.0, 7.0) } else { (6.0, 12.0) };
         if quiet > sleep * 60000.0 {
@@ -934,7 +925,6 @@ impl Pet {
                 self.squash(1.2, 0.85, 160.0, t);
             }
             Later::WaveBack(x, y) => self.wave_back(x, y, t),
-            Later::Sparkle(n) => self.sparkle(n),
             Later::IfFree(a) => {
                 if !self.acting(t) {
                     self.start_action(a, t);
@@ -958,9 +948,6 @@ impl Pet {
             Later::FogRight => self.look_target = Some((self.x + self.dw + 300.0, self.y + self.dh / 2.0, t + 1100.0)),
             Later::FogSay => self.say("Wo bin ich? ❓", 2200.0, false, t),
             Later::Greet => {
-                if self.dnd(t) {
-                    return;
-                }
                 if self.front() {
                     self.start_action("wave", t);
                 } else {
@@ -991,10 +978,8 @@ impl Pet {
             w @ (Later::Bubble(_) | Later::BuddyCloud(_) | Later::Hyper | Later::Snus) => self.buddy_later(w, t),
             Later::PauseWave => self.start_action(if self.front() { "wave" } else { "hop" }, t),
             Later::MorningWave => {
-                if !self.dnd(t) {
-                    self.start_action(if self.front() { "wave" } else { "hop" }, t);
-                    self.sparkle(4);
-                }
+                self.start_action(if self.front() { "wave" } else { "hop" }, t);
+                self.sparkle(4);
             }
         }
     }
@@ -1007,9 +992,6 @@ impl Pet {
 
     /// aufwecken (Maus bewegt, angeklickt)
     pub fn wake(&mut self, t: f64, day: i64) {
-        if self.dnd(t) {
-            return;
-        }
         let away = t - self.last_activity;
         self.last_activity = t;
         let busy = self.priority_acting(t);
@@ -1086,7 +1068,7 @@ impl Pet {
                 return f;
             }
         }
-        match self.mic_mouth(t) {
+        match self.mic_mouth() {
             1 => return "quack",
             2 => return "talk",
             _ => {}
@@ -1331,7 +1313,6 @@ impl Pet {
         self.update_pounce(dt, t);
         self.update_return_home(t);
         self.update_app_life(t);
-        self.update_claude(t);
         self.update_day_moments(t);
         self.update_trip(t);
         self.update_parkour(t);
@@ -1386,7 +1367,7 @@ impl Pet {
         self.update_catch(t);
         self.update_ambient(dt, t);
         self.update_fizz(dt, t);
-        if self.is_typing(t) || self.mic_mouth(t) > 0 {
+        if self.is_typing(t) || self.mic_mouth() > 0 {
             return;
         }
         if self.state == State::Sleep && !self.front() && self.chance() < dt / 25.0 {
@@ -1398,7 +1379,7 @@ impl Pet {
         if t > self.until {
             self.pick_state(t);
         }
-        if self.state == State::Idle && !self.dnd(t) && self.walk_to.is_none() {
+        if self.state == State::Idle && self.walk_to.is_none() {
             self.face_cursor(t);
         }
     }
@@ -1408,7 +1389,7 @@ impl Pet {
         let fell = self.fall_start_y.map_or(0.0, |y| self.ground_y() - y);
         self.fall_start_y = None;
         self.y = self.ground_y();
-        if fell > 110f64.max(self.dh * 1.5) && !self.dnd(t) {
+        if fell > 110f64.max(self.dh * 1.5) {
             self.vy = 0.0;
             self.vx = 0.0;
             self.on_ground = true;
@@ -1556,7 +1537,7 @@ impl Pet {
             self.stop_walk();
             return;
         }
-        if self.is_typing(t) || self.mic_mouth(t) > 0 || self.priority_acting(t) {
+        if self.is_typing(t) || self.mic_mouth() > 0 || self.priority_acting(t) {
             return;
         }
         let d = to - self.x;
@@ -1626,7 +1607,7 @@ impl Pet {
             Lively::Lebhaft => self.rand(2500.0, 5500.0),
             Lively::Normal => self.rand(4000.0, 8000.0),
         };
-        if self.hanging() || self.calm_now() {
+        if self.hanging() {
             return;
         }
         let mut list = self.fig.flag_list("idleActions");
@@ -1801,7 +1782,7 @@ impl Pet {
             || self.when.pause_until > t
             || self.happy_until > t
             || self.is_typing(t)
-            || self.mic_mouth(t) > 0
+            || self.mic_mouth() > 0
             || self.day.label.until > t
             || self.gift.reveal.is_some()
             || self.beak_until > t
@@ -1874,10 +1855,10 @@ impl Pet {
                 self.air = (self.air + push).clamp(-160.0, 160.0);
             }
         }
-        if self.care.right_held && !self.dnd(t) && self.over(x, y) && prev.is_some() && moved > 0.0 {
+        if self.care.right_held && self.over(x, y) && prev.is_some() && moved > 0.0 {
             self.rub(moved, t, day);
         }
-        if !self.dragging && !self.dnd(t) && self.over(x, y) && prev.is_some() {
+        if !self.dragging && self.over(x, y) && prev.is_some() {
             self.pet_amount += moved;
             if self.pet_amount > 600.0 {
                 self.pet_amount = 0.0;
@@ -1893,14 +1874,14 @@ impl Pet {
             }
         }
         let still = moved <= 2.0;
-        if self.over(x, y) && !self.dragging && !self.dnd(t) && self.opt.mouse_reactions {
+        if self.over(x, y) && !self.dragging && self.opt.mouse_reactions {
             if self.hover_since == 0.0 || !still {
                 self.hover_since = if still && self.hover_since > 0.0 { self.hover_since } else { t };
             }
         } else {
             self.hover_since = 0.0;
         }
-        if moved > 2.0 && !self.dnd(t) {
+        if moved > 2.0 {
             self.last_activity = t;
             self.last_cursor_move = t;
             if self.state == State::Sleep && prev.is_some() {
@@ -1913,7 +1894,7 @@ impl Pet {
 
     fn mouse_reactions(&mut self, x: f64, y: f64, t: f64) {
         let (at, mx, my, startle_at) = self.mouse_fx;
-        if self.opt.mouse_reactions && mx >= 0.0 && !self.dnd(t) && self.state != State::Sleep && t > startle_at {
+        if self.opt.mouse_reactions && mx >= 0.0 && self.state != State::Sleep && t > startle_at {
             let dtm = (t - at).max(1.0);
             let dist = (x - mx).hypot(y - my);
             let (cx, cy) = (self.x + self.dw / 2.0, self.y + self.dh / 2.0);
@@ -1931,7 +1912,7 @@ impl Pet {
     fn track_circle(&mut self, x: f64, y: f64, t: f64, day: i64) {
         let (cx, cy) = (self.x + self.dw / 2.0, self.y + self.dh / 2.0);
         let d = (x - cx).hypot(y - cy);
-        if d < self.dw.max(self.dh) * 0.6 || d > 220.0 || t - self.circle.2 > 700.0 || self.dnd(t) {
+        if d < self.dw.max(self.dh) * 0.6 || d > 220.0 || t - self.circle.2 > 700.0 {
             self.circle = (None, 0.0, t, self.circle.3);
             return;
         }
@@ -1997,10 +1978,6 @@ impl Pet {
         self.dragging = false;
         self.until = t + self.rand(1500.0, 3000.0);
         if !self.down_at.2 {
-            if self.dnd(t) {
-                self.vy = 0.0;
-                return;
-            }
             self.cheer_up(t);
             if self.click_reminder(t) {
                 return;
@@ -2085,7 +2062,7 @@ impl Pet {
             return;
         }
         if !ctrl {
-            if t - self.last_spin > 900.0 && !self.dnd(t) && !self.dragging {
+            if t - self.last_spin > 900.0 && !self.dragging {
                 self.last_spin = t;
                 self.wake(t, day);
                 self.roll_start = t;
@@ -2095,20 +2072,6 @@ impl Pet {
         }
         let next = (js_round((self.opt.size + if up { 0.1 } else { -0.1 }) * 10.0) / 10.0).clamp(MIN_SIZE, MAX_SIZE);
         self.want_size = Some(next);
-    }
-
-    /// „Nicht stören“ an (bis Zeitpunkt) oder aus
-    pub fn set_dnd(&mut self, until: f64, t: f64) {
-        self.dnd_until = until;
-        if until > t {
-            self.until = 0.0;
-        } else {
-            self.last_activity = t;
-            if self.state == State::Sleep {
-                self.state = State::Idle;
-                self.start_action("stretch", t);
-            }
-        }
     }
 
     /// zurück an den Platz unten rechts

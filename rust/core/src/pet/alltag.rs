@@ -52,7 +52,6 @@ pub struct Alltag {
     pub typing_on: bool,
     pub app_reactions: bool,
     pub pc_reactions: bool,
-    pub auto_rest: bool,
     pub symbols: bool,
     /// Sprüche, Fragen und Symbole; aus: nur Claude-Meldungen und Fokus-Timer, als Text ohne Emojis
     pub chatty: bool,
@@ -97,7 +96,6 @@ impl Default for Alltag {
             typing_on: true,
             app_reactions: true,
             pc_reactions: true,
-            auto_rest: true,
             symbols: true,
             chatty: false,
             label: Label::default(),
@@ -261,18 +259,12 @@ fn emojis(text: &str) -> String {
 
 impl Pet {
     pub fn is_typing(&self, t: f64) -> bool {
-        t - self.day.last_key_at < 1200.0 || self.cc_typing(t)
+        t - self.day.last_key_at < 1200.0
     }
 
-    pub(super) fn auto_quiet(&self) -> bool {
-        self.day.auto_rest && (self.day.app == Some("meeting") || self.day.app_full)
-    }
-    /// Meeting oder Vollbild: keine Aktionen, kein Herumlaufen, keine Sprechblasen
-    pub fn calm_now(&self) -> bool {
-        self.auto_quiet()
-    }
+    /// im Meeting leise (wenn „Je nach Programm“ an ist)
     pub(super) fn quiet_now(&self) -> bool {
-        (self.day.app_reactions && self.day.app == Some("meeting")) || self.calm_now()
+        self.day.app_reactions && self.day.app == Some("meeting")
     }
 
     /// etwas sagen: im Symbol-Modus nur das Zeichen (☕, 🌙 …); Tagesbilanz bleibt Text
@@ -315,7 +307,7 @@ impl Pet {
 
     /// Taste gedrückt (nur DASS, nicht welche)
     pub fn on_key(&mut self, t: f64, day: i64) {
-        if self.dnd(t) || !self.day.typing_on {
+        if !self.day.typing_on {
             return;
         }
         let was_typing = self.is_typing(t);
@@ -419,10 +411,7 @@ impl Pet {
         let prev = self.day.app;
         self.day.app = cat;
         self.day.app_full = full;
-        if self.calm_now() {
-            self.until = self.until.min(t + 500.0);
-        }
-        if self.day.app_reactions && self.state != State::Sleep && !self.dnd(t) {
+        if self.day.app_reactions && self.state != State::Sleep {
             if prev == Some("spiel") && cat != Some("spiel") && t - self.day.app_since > 5.0 * 60000.0 {
                 self.react("cheer", t);
                 self.say("Gewonnen? 🏆", 2600.0, false, t);
@@ -440,7 +429,7 @@ impl Pet {
     pub fn app_switch(&mut self, t: f64) {
         self.day.app_switches.push(t);
         self.day.app_switches.retain(|s| t - s <= 60000.0);
-        if self.day.app_reactions && self.day.app_switches.len() >= 10 && t > self.day.scratch_at && self.state != State::Sleep && !self.dnd(t) {
+        if self.day.app_reactions && self.day.app_switches.len() >= 10 && t > self.day.scratch_at && self.state != State::Sleep {
             self.day.scratch_at = t + 10.0 * 60000.0;
             self.start_action("look", t);
             self.say("Wo warst du gerade? 🤔", 2400.0, false, t);
@@ -456,7 +445,7 @@ impl Pet {
     }
 
     pub(super) fn update_app_life(&mut self, t: f64) {
-        if self.dnd(t) || self.state == State::Sleep || self.dragging {
+        if self.state == State::Sleep || self.dragging {
             return;
         }
         if self.opt.mouse_reactions && self.hover_since > 0.0 && t - self.hover_since > 2000.0 && t > self.day.heart_at {

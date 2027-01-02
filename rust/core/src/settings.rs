@@ -108,9 +108,6 @@ impl Settings {
     pub fn home_bottom(&self) -> Option<f64> {
         self.num("homeBottom")
     }
-    pub fn dnd_until(&self) -> f64 {
-        self.num("nichtStoerenBis").unwrap_or(0.0)
-    }
     /// Energiesparen: 0 aus … 3 hart (alte Einstellung `true` = mittel)
     pub fn energy(&self) -> u8 {
         match self.data.get("energiesparen") {

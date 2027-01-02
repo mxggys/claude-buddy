@@ -386,8 +386,6 @@ impl Pet {
             && !self.dragging
             && !self.acting(t)
             && !self.spiel.ball.on
-            && !self.dnd(t)
-            && !self.calm_now()
             && !self.hard_save()
             && self.mood(t) == "awake"
             && self.walk_to.is_none()
@@ -685,13 +683,10 @@ impl Pet {
             return;
         }
         let free = self.state == State::Idle
-            && self.env.claude == super::Claude::Idle
             && self.on_ground
             && !self.perched()
             && !self.spiel.ball.on
             && !self.acting(t)
-            && !self.dnd(t)
-            && !self.calm_now()
             && self.walk_to.is_none()
             && (self.opt.gravity || self.rest_bottom.is_none())
             && !self.hard_save()

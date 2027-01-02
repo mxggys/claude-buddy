@@ -79,7 +79,6 @@ pub const PAGE_STATS: usize = 6;
 const ICON_QUIT: usize = 8;
 const ICON_FEED: usize = 9;
 const ICON_BALL: usize = 10;
-const ICON_DND: usize = 11;
 
 /// Plätze für Zubehör: Schlüssel, Anzeige, Erklärung
 pub const SLOTS: [(&str, &str, &str); 6] = [
@@ -120,10 +119,7 @@ pub enum Action {
     SecondFigure(Option<String>),
     Color2(String),
     Name2,
-    /// Claude-Code-Hooks eintragen oder entfernen
-    CcHooks(bool),
     Feed,
-    Dnd,
     Autostart,
     Reset,
     UpdateCheck,
@@ -145,7 +141,6 @@ pub struct View {
     pub figure_id: String,
     pub figures: Vec<(String, String)>,
     pub colors: Vec<(String, String)>,
-    pub dnd: Option<String>,
     pub update: String,
     pub update_ready: bool,
     pub has_token: bool,
@@ -158,9 +153,6 @@ pub struct View {
     pub ball_on: bool,
     /// Farben der zweiten Figur
     pub colors2: Vec<(String, String)>,
-    /// Claude-Code-Hooks eingetragen, Fehler beim Eintragen
-    pub cc_hooks: bool,
-    pub cc_error: String,
     /// letzte Runde Schere, Stein, Papier
     pub rps_last: String,
 }
@@ -905,23 +897,16 @@ impl Painter<'_> {
             LEADING,
         )?;
         *y += 150.0 + GAP;
-        // Schnell: drei Kacheln mit Symbol (wie `.quick` in Electron)
+        // Schnell: Kacheln mit Symbol (wie `.quick` in Electron)
         self.section("Schnell", left, right, y)?;
         let (ball_title, ball_detail) =
             if v.ball_on { ("Ball wegräumen", "Der Ball liegt gerade draußen.") } else { ("Ball zum Spielen", "Kicken, werfen, jonglieren.") };
-        let dnd_detail = v.dnd.as_ref().map(|until| format!("Ruhig bis {until}."));
         let quick = [
             (ICON_FEED, "Füttern", "Ein Snack, je Figur ihr Lieblingsessen.".to_string(), Action::Feed, false),
             (ICON_BALL, ball_title, ball_detail.to_string(), Action::Ball, v.ball_on),
-            (
-                ICON_DND,
-                if v.dnd.is_some() { "Nicht stören aufheben" } else { "Nicht stören" },
-                dnd_detail.unwrap_or_else(|| "Eine Stunde Ruhe.".into()),
-                Action::Dnd,
-                v.dnd.is_some(),
-            ),
         ];
-        let w = (right - left - 2.0 * 6.0) / 3.0;
+        let n = quick.len() as f32;
+        let w = (right - left - (n - 1.0) * 6.0) / n;
         let h = 72.0;
         for (i, (icon, title, detail, action, on)) in quick.into_iter().enumerate() {
             let x = left + i as f32 * (w + 6.0);
@@ -1207,44 +1192,12 @@ impl Painter<'_> {
         )?;
         sw(self, "Zeit am PC", "Streckt sich nach 1 Stunde, gähnt nach 2, fragt nach 3 „Pause?“. Ab 20 Uhr eine Tagesbilanz.", "pcZeit", y)?;
         sw(self, "Maus", "Erschrickt, wenn die Maus schnell vorbeisaust; freut sich, wenn sie kurz auf ihr ruht.", "mausReaktionen", y)?;
-        sw(
-            self,
-            "Claude Code",
-            "Tippt mit, solange Claude Code arbeitet, jubelt, wenn es fertig ist, und meldet sich, wenn Claude auf dich wartet. Liest nur, ob sich die Verlaufsdateien ändern, nichts wird verschickt.",
-            "claudeCode",
-            y,
-        )?;
-        if v.on("claudeCode") {
-            let detail = if !v.cc_error.is_empty() {
-                v.cc_error.as_str()
-            } else if v.cc_hooks {
-                "Verbunden: Claude Code sagt Bescheid, wenn es fertig ist oder um Erlaubnis fragt."
-            } else {
-                "Trägt zwei kleine Hooks in die Claude-Code-Einstellungen ein. Dann merkt sie sicher, wann Claude fertig ist oder um Erlaubnis fragt. Deine eigenen Einstellungen bleiben, eine Sicherung wird angelegt."
-            };
-            self.card(
-                "Genauer mit Claude Code verbinden",
-                detail,
-                Control::Button(if v.cc_hooks { "Trennen" } else { "Verbinden" }.into(), Action::CcHooks(!v.cc_hooks), false),
-                left,
-                right,
-                y,
-            )?;
-        }
-        sw(
-            self,
-            "Claude-Meldung, wenn du die Figur nicht siehst",
-            "Im Vollbild oder nach 2 Minuten weg: Windows-Meldung, wenn Claude fertig ist oder auf dich wartet.",
-            "claudeMeldung",
-            y,
-        )?;
         sw(self, "Fangen spielen", "Rennt deinem Mauszeiger hinterher und jubelt, wenn sie ihn erwischt.", "fangen", y)?;
         self.section("Ruhig und aufgeräumt", left, right, y)?;
         sw(self, "Sprüche und Fragen", "Aus: sagt nur noch „Claude ist fertig“, „Claude wartet“ und den Fokus-Timer, ohne Emojis.", "plaudern", y)?;
         if v.on("plaudern") {
             sw(self, "Symbole statt Text", "Nur ein kleines Zeichen wie ☕ oder 🌙 statt einer Sprechblase.", "symbole", y)?;
         }
-        sw(self, "Bitte nicht stören – automatisch", "In Meetings und bei Vollbild ganz still.", "autoRuhe", y)?;
         sw(self, "Ans Trinken erinnern", "Hebt alle 1–2 Stunden still ein Glas Wasser.", "trinken", y)?;
         sw(
             self,

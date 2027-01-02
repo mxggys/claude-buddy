@@ -57,14 +57,7 @@ impl Pet {
         if t < self.when.water_at {
             return;
         }
-        if self.dnd(t)
-            || self.auto_quiet()
-            || self.state == State::Sleep
-            || self.dragging
-            || self.acting(t)
-            || !self.on_ground
-            || t - self.day.last_key_at > 5.0 * 60000.0
-        {
+        if self.state == State::Sleep || self.dragging || self.acting(t) || !self.on_ground || t - self.day.last_key_at > 5.0 * 60000.0 {
             return;
         }
         self.when.water_at = t + self.rand(80.0, 110.0) * 60000.0;
@@ -73,7 +66,7 @@ impl Pet {
 
     /// Pause: nach 60 Minuten Tippen am Stück (dann alle 30 Minuten) Schild „Pause?“, strecken, winken
     fn update_pause(&mut self, t: f64) {
-        if !self.when.pauses || self.day.work_start == 0.0 || t < self.day.work_next_at || t - self.day.last_key_at > 120000.0 || self.dnd(t) {
+        if !self.when.pauses || self.day.work_start == 0.0 || t < self.day.work_next_at || t - self.day.last_key_at > 120000.0 {
             return;
         }
         self.day.work_next_at = t + 30.0 * 60000.0;

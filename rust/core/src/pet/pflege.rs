@@ -303,9 +303,6 @@ impl Pet {
 
     /// Abzeichen erreicht: Jubel, Medaille fehlt noch (Zubehör), Konfetti
     pub fn celebrate_badge(&mut self, t: f64) {
-        if self.dnd(t) {
-            return;
-        }
         self.react("cheer", t);
         let k = self.opt.size.max(0.5);
         self.confetti(30, self.x - self.dw * 0.5, self.dw * 2.0, self.y, 10.0 * k, 60.0 * k);
@@ -350,7 +347,7 @@ impl Pet {
 
     /// Kitzeln: Zeiger schnell über der Figur hin und her
     pub(super) fn check_tickle(&mut self, x: f64, y: f64, t: f64) {
-        if self.dragging || self.dnd(t) || !self.over(x, y) {
+        if self.dragging || !self.over(x, y) {
             self.care.tickle_flips.clear();
             self.care.tickle_last_x = x;
             return;

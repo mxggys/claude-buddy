@@ -4,7 +4,6 @@
 #![allow(clippy::collapsible_if)]
 
 pub mod canvas;
-pub mod claude;
 pub mod kalender;
 pub mod pet;
 pub mod pfad;

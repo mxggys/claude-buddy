@@ -180,11 +180,9 @@ fn programme_und_ruhe() {
     let mut p = pet("claude:original", Lively::Lebhaft);
     p.day.chatty = true;
     p.set_app(Some("meeting"), false, 1000.0);
-    assert!(p.calm_now());
     p.say("Pause? ☕", 3000.0, false, 1100.0);
     assert!(p.label_now(1200.0).is_none(), "im Meeting still");
     p.set_app(Some("code"), false, 2000.0);
-    assert!(!p.calm_now());
     p.say("Pause? ☕", 3000.0, false, 2100.0);
     assert_eq!(p.label_now(2200.0).unwrap().0, "☕");
     p.day.symbols = false;
@@ -890,8 +888,8 @@ fn zwei_figuren_spielen_zusammen() {
 }
 
 #[test]
-fn claude_code_wiedersehen_aufraeumen_flora_mikrofon() {
-    use buddy_core::pet::{Claude, Trait};
+fn wiedersehen_aufraeumen_flora_mikrofon() {
+    use buddy_core::pet::Trait;
     let mut p = pet("claude:original", Lively::Normal);
     p.hour = 16.0;
     let mut t = 1000.0;
@@ -902,28 +900,6 @@ fn claude_code_wiedersehen_aufraeumen_flora_mikrofon() {
         }
     };
     step(&mut p, &mut t, 3.0);
-    // Claude arbeitet: tippt zwischendurch mit und bleibt wach
-    p.on_claude(Claude::Working, t);
-    let mut typed = false;
-    for _ in 0..(20 * 30) {
-        p.update(1.0 / 30.0, t);
-        t += 1000.0 / 30.0;
-        typed |= p.is_typing(t);
-    }
-    assert!(typed, "tippt nicht mit");
-    // fertig nach langer Arbeit: jubelt
-    p.claude_done(6.0 * 60000.0, t);
-    assert_eq!(p.action, Some("cheer"));
-    assert!(p.label_now(t + 100.0).is_none(), "freut sich ohne Text");
-    assert!(!p.is_typing(t + 2000.0));
-    step(&mut p, &mut t, 4.0);
-    // Claude wartet: winkt (höchstens dreimal)
-    p.on_claude(Claude::Question, t);
-    step(&mut p, &mut t, 1.0);
-    assert!(matches!(p.action, Some("wave") | Some("hop")), "meldet sich nicht: {:?}", p.action);
-    p.on_claude(Claude::Idle, t);
-    step(&mut p, &mut t, 4.0);
-
     // Wiedersehen nach 5 Stunden: läuft zur Mitte, jubelt, Herzregen
     let x0 = p.x;
     p.on_welcome(5.0 * 3600.0 * 1000.0, t);
@@ -975,12 +951,12 @@ fn claude_code_wiedersehen_aufraeumen_flora_mikrofon() {
     p.action = None;
     p.env.mic_on = true;
     p.set_mic_level(0.1);
-    assert_eq!(p.mic_mouth(t), 2);
+    assert_eq!(p.mic_mouth(), 2);
     assert_eq!(p.current_frame(t), "talk");
     for _ in 0..40 {
         p.set_mic_level(0.0);
     }
-    assert_eq!(p.mic_mouth(t), 0);
+    assert_eq!(p.mic_mouth(), 0);
 
     // Persönlichkeit: sehr verspielt → öfter verspielte Bewegungen
     p.env.trait_ = Trait { spiel: 1.0, kuschel: 0.0, fleiss: 0.0, strength: 1.0, top: Some("spiel") };

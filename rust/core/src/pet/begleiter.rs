@@ -7,7 +7,7 @@ impl Pet {
     /// Begleiter benutzen; false, wenn es nichts zu tun gibt
     pub fn use_buddy(&mut self, t: f64) -> bool {
         let Some(item) = self.items.buddy else { return false };
-        if self.acting(t) || self.state == State::Sleep || self.dnd(t) {
+        if self.acting(t) || self.state == State::Sleep {
             return false;
         }
         let action = match item {

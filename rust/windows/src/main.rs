@@ -51,7 +51,7 @@ mod win {
 
     use crate::{einstellungen, fenster, log, mikrofon, system, umwelt, update};
     use buddy_core::canvas::Canvas;
-    use buddy_core::pet::{self as pt, Claude, Lively, Pet, classify};
+    use buddy_core::pet::{self as pt, Lively, Pet, classify};
     use buddy_core::scene::{Scene, paint_figure};
     use buddy_core::screen::Screen;
     use buddy_core::settings::{SIZE_PRESETS, Settings, catalog, figure_for, lively_name};
@@ -104,7 +104,6 @@ mod win {
     const ID_WALK: usize = 421;
     const ID_MOUSE: usize = 422;
     const ID_FULLSCREEN: usize = 423;
-    const ID_DND: usize = 430;
     const ID_AUTOSTART: usize = 440;
     const ID_RESET: usize = 450;
     const ID_QUIT: usize = 499;
@@ -124,7 +123,7 @@ mod win {
     const WM_SETTINGS: u32 = WM_APP + 5;
     /// Ergebnis einer Update-Prüfung oder -Installation liegt bereit
     const WM_UPDATE: u32 = WM_APP + 6;
-    /// Ereignisse der Beobachter (Claude Code, Desktop, Downloads, DesktopFlora)
+    /// Ereignisse der Beobachter (Desktop, Downloads, DesktopFlora)
     pub(crate) const WM_ENV: u32 = WM_APP + 8;
     /// Morgengruß kurz nach dem Start
     const GREET: usize = 6;
@@ -228,9 +227,8 @@ mod win {
         visit: Option<(RECT, i32)>,
         second: Option<Second>,
         friend_at: f64,
-        /// gesperrt oder Ruhezustand seit (ms seit 1970), Fehler beim Hooks-Eintragen
+        /// gesperrt oder Ruhezustand seit (ms seit 1970)
         away_since: f64,
-        cc_error: String,
         /// Fenstertitel für DesktopFlora (Umriss der Figur), zuletzt gemeldet
         surface_at: f64,
         click_through: bool,
@@ -241,8 +239,6 @@ mod win {
         icon: HICON,
         /// dasselbe Symbol ohne Punkt: Taskleiste und Titel des Einstellungsfensters
         window_icon: HICON,
-        /// Claude-Status als Punkt am Tray-Symbol
-        tray_claude: Claude,
         taskbar_created: u32,
         labels: Option<crate::label::Labels>,
         /// Fenstertitel im Vordergrund (für Programm-Art und Wechsel) und letzte Zählung der PC-Zeit
@@ -460,7 +456,6 @@ mod win {
             pet.hour = local_hour();
             pet.saison.date = local_date();
             pet.saison.started = Some(local_date());
-            pet.dnd_until = settings.dnd_until() - epoch_ms();
             pet.win.desk = Some(Box::new(fenster::Windows { area, dpr }));
             pet.trip.neighbors = fenster::neighbors().into_iter().map(|n| n.0).collect();
             apply_day_settings(&mut pet, &settings);
@@ -490,7 +485,6 @@ mod win {
                     second: None,
                     friend_at: 0.0,
                     away_since: 0.0,
-                    cc_error: String::new(),
                     surface_at: 0.0,
                     click_through: true,
                     hidden: false,
@@ -498,7 +492,6 @@ mod win {
                     surface: None,
                     icon: HICON::default(),
                     window_icon: HICON::default(),
-                    tray_claude: Claude::Idle,
                     taskbar_created,
                     labels: crate::label::Labels::new(),
                     fg_title: String::new(),
@@ -576,7 +569,6 @@ mod win {
         pet.saison.extras = buddy_core::kalender::Extras::from_settings(s);
         pet.spiel.catch_on = s.bool_or("fangen", false);
         pet.env.trait_ = stats::trait_of(s);
-        umwelt::CLAUDE_ON.store(s.bool_or("claudeCode", true), std::sync::atomic::Ordering::Relaxed);
         umwelt::TIDY_ON.store(s.bool_or("aufraeumen", true), std::sync::atomic::Ordering::Relaxed);
         // Mikrofon: im harten Energiesparen aus
         let mic = s.bool_or("mikrofon", false) && s.energy() < 3;
@@ -594,7 +586,6 @@ mod win {
         pet.day.typing_on = s.bool_or("mittippen", true);
         pet.day.app_reactions = s.bool_or("appReaktionen", true);
         pet.day.pc_reactions = s.bool_or("pcZeit", true);
-        pet.day.auto_rest = s.bool_or("autoRuhe", true);
         pet.day.symbols = s.bool_or("symbole", true);
         pet.day.chatty = s.bool_or("plaudern", false);
         pet.when.drink_on = s.bool_or("trinken", true);
@@ -800,7 +791,6 @@ mod win {
 
         fn settings_view(&self) -> Option<einstellungen::View> {
             let s = &self.settings;
-            let t = self.now();
             let cat = catalog();
             let entry = cat.iter().find(|c| c.id == s.figur());
             let figure_name = entry.map_or("Claude Desktop Buddy", |c| c.name.as_str()).split(" (").next().unwrap_or("").to_string();
@@ -820,7 +810,6 @@ mod win {
                 figure_id: s.figur().to_string(),
                 figures: cat.iter().map(|c| (c.id.clone(), c.name.clone())).collect(),
                 colors: entry.map(|e| e.farben.clone()).unwrap_or_default(),
-                dnd: self.pet.dnd(t).then(|| clock(s.dnd_until())),
                 update: self.update_line(&checked),
                 update_ready: self.update_asset.is_some(),
                 has_token: self.token().is_some(),
@@ -829,8 +818,6 @@ mod win {
                 report_copied: self.report_copied,
                 flora_weather: self.flora_words(),
                 ball_on: self.pet.ball_on(),
-                cc_hooks: umwelt::hooks_installed(),
-                cc_error: self.cc_error.clone(),
                 rps_last: self.rps_last.clone(),
                 colors2: cat.iter().find(|c| c.id == s.str_or("zweiteFigur", "")).map(|e| e.farben.clone()).unwrap_or_default(),
             })
@@ -936,7 +923,6 @@ mod win {
                     einstellungen::forget_pictures();
                 }
                 A::Feed => self.command(ID_FEED, &cat),
-                A::Dnd => self.command(ID_DND, &cat),
                 A::Autostart => self.command(ID_AUTOSTART, &cat),
                 A::Reset => self.command(ID_RESET, &cat),
                 A::UpdateCheck => self.update_check(),
@@ -966,15 +952,6 @@ mod win {
                     einstellungen::forget_pictures();
                 }
                 A::Color2(k) => self.settings.set("farbe2", json!(k)),
-                A::CcHooks(on) => {
-                    self.cc_error = match umwelt::set_hooks(on) {
-                        Ok(()) => {
-                            log::line(if on { "claude code hooks an" } else { "claude code hooks aus" });
-                            String::new()
-                        }
-                        Err(e) => e,
-                    };
-                }
                 A::Name | A::Name2 | A::Token | A::Birthday | A::Quit => {}
             }
             self.kick();
@@ -1374,26 +1351,7 @@ mod win {
             let t = self.now();
             let main_id = (self.window.0 as usize).to_string();
             let second_id = self.second.as_ref().map(|s| (s.window.0 as usize).to_string());
-            if let umwelt::Event::ClaudeDone(_) = ev {
-                stats::trait_point(&mut self.settings, "fleiss", 2.0, &day_key());
-            }
-            match &ev {
-                umwelt::Event::Claude(c) => {
-                    self.set_tray_claude(*c);
-                    if *c == Claude::Question {
-                        self.claude_notice("Claude wartet auf dich");
-                    }
-                }
-                umwelt::Event::ClaudeDone(ms) => {
-                    log!("claude: fertig nach {} s", (ms / 1000.0).round());
-                    self.set_tray_claude(Claude::Idle);
-                    self.claude_notice("Claude ist fertig");
-                }
-                _ => {}
-            }
             let each = |pet: &mut Pet, id: &str| match &ev {
-                umwelt::Event::Claude(c) => pet.on_claude(*c, t),
-                umwelt::Event::ClaudeDone(ms) => pet.claude_done(*ms, t),
                 umwelt::Event::Desktop => pet.desktop_file(t),
                 umwelt::Event::Download => pet.download_done(t),
                 umwelt::Event::Messy(n) => pet.on_messy(*n, t),
@@ -1405,37 +1363,6 @@ mod win {
             each(&mut self.pet, &main_id);
             if let (Some(sec), Some(id)) = (self.second.as_mut(), second_id) {
                 each(&mut sec.pet, &id);
-            }
-        }
-
-        /// Windows-Meldung, wenn du die Figur gerade nicht siehst (Vollbild oder 2 Minuten nicht am PC);
-        /// nicht bei „Nicht stören“ und nicht in Meetings
-        fn claude_notice(&self, text: &str) {
-            let t = self.now();
-            let away = self.hidden || idle_secs() >= 120.0;
-            if away && self.settings.bool_or("claudeMeldung", true) && !self.pet.dnd(t) && self.pet.day.app != Some("meeting") {
-                self.balloon("Claude Code", text);
-                log!("meldung: {text}");
-            }
-        }
-
-        /// Punkt am Tray-Symbol: blau = Claude arbeitet, orange = Claude wartet auf dich
-        fn set_tray_claude(&mut self, c: Claude) {
-            if c == self.tray_claude {
-                return;
-            }
-            self.tray_claude = c;
-            log!(
-                "claude: {}",
-                match c {
-                    Claude::Working => "arbeitet",
-                    Claude::Question => "wartet",
-                    Claude::Idle => "ruhig",
-                }
-            );
-            self.make_icon();
-            unsafe {
-                let _ = Shell_NotifyIconW(NIM_MODIFY, &self.tray_data());
             }
         }
 
@@ -1561,7 +1488,6 @@ mod win {
             let on_battery = sec.pet.opt.on_battery;
             sec.pet.opt = self.settings.options();
             sec.pet.opt.on_battery = on_battery;
-            sec.pet.dnd_until = self.pet.dnd_until;
             apply_second_settings(&mut sec.pet, &self.settings);
             self.pet.friends.two_pets = true;
             self.pet.friends.play_together = self.settings.bool_or("zusammenSpielen", true);
@@ -1797,11 +1723,7 @@ mod win {
                 hIcon: self.icon,
                 ..Default::default()
             };
-            let tip = match self.tray_claude {
-                Claude::Working => "Claude Desktop Buddy · Claude arbeitet",
-                Claude::Question => "Claude Desktop Buddy · Claude wartet auf dich",
-                Claude::Idle => "Claude Desktop Buddy",
-            };
+            let tip = "Claude Desktop Buddy";
             for (d, c) in nid.szTip.iter_mut().zip(tip.encode_utf16()) {
                 *d = c;
             }
@@ -1874,28 +1796,6 @@ mod win {
                 }
                 self.window_icon = icon;
             }
-            // Claude-Status: Punkt unten rechts mit dunklem Rand
-            let dot = match self.tray_claude {
-                Claude::Working => Some([0x3b, 0x82, 0xf6]),
-                Claude::Question => Some([0xf5, 0x9e, 0x0b]),
-                Claude::Idle => None,
-            };
-            if let Some([r, g, b]) = dot {
-                let (cx, cy) = (N as f64 - 7.0, N as f64 - 7.0);
-                for y in 0..N {
-                    for x in 0..N {
-                        let d = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
-                        let c = if d <= 5.0 {
-                            [b, g, r, 255]
-                        } else if d <= 6.5 {
-                            [0x10, 0x10, 0x10, 255]
-                        } else {
-                            continue;
-                        };
-                        px[(y * N + x) * 4..(y * N + x) * 4 + 4].copy_from_slice(&c);
-                    }
-                }
-            }
             if let Some(icon) = to_icon(&px) {
                 if !self.icon.is_invalid() {
                     unsafe {
@@ -1908,7 +1808,6 @@ mod win {
 
         // ---------- Menü ----------
         fn show_menu(&mut self) {
-            let t = self.now();
             let s = &self.settings;
             let cat = catalog();
             unsafe {
@@ -1928,8 +1827,6 @@ mod win {
                 sep(menu);
                 // kurz: alles Weitere steht in den Einstellungen
                 item(menu, ID_SETTINGS, "Einstellungen …", false);
-                let dnd = self.pet.dnd(t);
-                item(menu, ID_DND, if dnd { "Nicht stören – aufheben" } else { "Nicht stören (1 Stunde)" }, dnd);
                 if self.update_asset.is_some() {
                     item(menu, ID_UPDATE_INSTALL, "Neue Version installieren und neu starten", false);
                 }
@@ -2018,11 +1915,6 @@ mod win {
                     let on = !self.pet.opt.mouse_reactions;
                     self.settings.set("mausReaktionen", json!(on));
                     self.pet.opt.mouse_reactions = on;
-                }
-                ID_DND => {
-                    let until = if self.pet.dnd(t) { 0.0 } else { epoch_ms() + 3_600_000.0 };
-                    self.settings.set("nichtStoerenBis", json!(until));
-                    self.pet.set_dnd(if until > 0.0 { t + 3_600_000.0 } else { 0.0 }, t);
                 }
                 ID_AUTOSTART => set_autostart(!autostart_on()),
                 ID_RESET => self.pet.reset(t),

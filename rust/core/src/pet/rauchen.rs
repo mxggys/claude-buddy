@@ -98,7 +98,7 @@ impl Pet {
     /// Klick oder von selbst: Zug nehmen, grinsen, sprühen …; `true`, wenn etwas passiert ist
     pub fn use_mouth_item(&mut self, t: f64) -> bool {
         let Some(item) = self.items.mouth else { return false };
-        if self.mouth_using(t) || self.state == State::Sleep || self.dnd(t) {
+        if self.mouth_using(t) || self.state == State::Sleep {
             return false;
         }
         self.smoke.using = Some((t, t + 2200.0));
@@ -258,7 +258,7 @@ impl Pet {
     /// jedes Bild: Zigarette brennt ab, von selbst ziehen, Rauchfäden, Asche, Dampf, Ausatmen, Effekte
     pub(super) fn update_mouth(&mut self, dt: f64, t: f64) {
         self.update_exhale(dt, t);
-        self.update_effects(dt, t);
+        self.update_effects(dt);
         // Zigarette: brennt ab (ca. 6 Minuten), dann ausdrücken und eine neue anzünden
         if self.smoke.cig_item != self.items.mouth {
             self.smoke.cig_item = self.items.mouth;
@@ -280,7 +280,7 @@ impl Pet {
         if self.hard_save() || self.state != State::Idle || self.acting(t) || self.is_typing(t) {
             return;
         }
-        if self.smoke.by_itself && !self.calm_now() && self.chance() < dt / 40.0 * self.smoke.rate {
+        if self.smoke.by_itself && self.chance() < dt / 40.0 * self.smoke.rate {
             self.use_mouth_item(t);
         }
         let tip = self.mouth_tip(t);
@@ -431,8 +431,8 @@ impl Pet {
     }
 
     /// Effekte rundherum (Goldstaub, Glitzer, Schnee, Rauch)
-    fn update_effects(&mut self, dt: f64, t: f64) {
-        if self.hard_save() || self.dnd(t) {
+    fn update_effects(&mut self, dt: f64) {
+        if self.hard_save() {
             return;
         }
         let moving = !self.on_ground || self.dragging || self.sliding || self.walk_to.is_some();

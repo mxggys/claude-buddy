@@ -83,8 +83,6 @@ impl Pet {
             && !self.dragging
             && self.walk_to.is_none()
             && !self.spiel.ball.on
-            && !self.dnd(t)
-            && !self.calm_now()
             && self.mood(t) == "awake"
             && !self.hard_save()
             && !self.trip.visiting
@@ -109,7 +107,7 @@ impl Pet {
     pub fn on_friend(&mut self, state: FriendState, t: f64) {
         let was = self.friends.friend.and_then(|f| f.0.action);
         self.friends.friend = Some((state, t));
-        if self.dnd(t) || self.state == State::Sleep || self.dragging {
+        if self.state == State::Sleep || self.dragging {
             return;
         }
         let center = (state.x + state.w / 2.0, state.y + state.h / 2.0);
@@ -208,7 +206,7 @@ impl Pet {
     /// Zeitplan des gemeinsamen Spiels abspielen
     pub(super) fn update_duo(&mut self, t: f64) {
         let Some(mut p) = self.friends.playing else { return };
-        if self.dragging || self.dnd(t) {
+        if self.dragging {
             self.friends.playing = None;
             return;
         }

@@ -1,18 +1,9 @@
 //! Was um die Figur herum passiert (Teile von `05-verhalten.js`, `08-zubehoer.js`, `09-anzeige.js`):
-//! Claude-Code-Begleiter, Wiedersehensfreude, Morgengruß, Feierabend, Persönlichkeit, Desktop voll (fegen),
+//! Wiedersehensfreude, Morgengruß, Feierabend, Persönlichkeit, Desktop voll (fegen),
 //! neue Datei auf dem Desktop, fertiger Download, DesktopFlora (Schnee abschütteln, Blätter fangen) und der
 //! Mund beim Reden ins Mikrofon. Die Meldungen kommen vom Programm.
 
 use super::{CALM_ACTIONS, Kind, Later, Lively, Particle, Pet, State, action};
-
-/// Claude Code bei dir: arbeitet, wartet auf dich oder nichts
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Claude {
-    #[default]
-    Idle,
-    Working,
-    Question,
-}
 
 /// Persönlichkeit aus den Zählern des Programms (Anteile 0…1, Ausprägung 0…1, stärkste Seite)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -26,12 +17,6 @@ pub struct Trait {
 
 #[derive(Debug, Default)]
 pub struct Umwelt {
-    pub claude: Claude,
-    phase_until: f64,
-    cc_typing: bool,
-    key_at: f64,
-    next_tap: f64,
-    taps: u32,
     evening_day: i64,
     pub trait_: Trait,
     next_line: f64,
@@ -65,97 +50,11 @@ const TRAIT_LINES: [(&str, [&str; 3]); 3] = [
 ];
 
 impl Pet {
-    // ---------- Claude Code ----------
-
-    /// tippt gerade für Claude mit
-    pub(super) fn cc_typing(&self, t: f64) -> bool {
-        self.env.claude == Claude::Working && self.env.cc_typing && self.state != State::Sleep && !self.dnd(t)
-    }
-
-    /// Claude Code arbeitet, wartet auf dich oder ist nicht aktiv
-    pub fn on_claude(&mut self, state: Claude, t: f64) {
-        let was = self.env.claude;
-        self.env.claude = state;
-        if state == Claude::Working && was != Claude::Working {
-            self.env.phase_until = 0.0;
-            if self.action == Some("nap") {
-                self.action = None;
-            }
-        }
-        if state == Claude::Question && was != Claude::Question {
-            self.env.next_tap = t + 400.0;
-            self.env.taps = 0;
-        }
-    }
-
-    /// Claude ist fertig (nach `ms` Arbeit)
-    pub fn claude_done(&mut self, ms: f64, t: f64) {
-        if self.dnd(t) || self.dragging {
-            return;
-        }
-        self.env.claude = Claude::Idle;
-        if self.state == State::Sleep {
-            self.state = State::Idle;
-            self.until = t + 4000.0;
-        }
-        let big = ms >= 5.0 * 60000.0;
-        if self.calm_now() {
-            self.happy_until = t + 1500.0; // in Meetings und beim Fokus nur still freuen
-            return;
-        }
-        self.react("cheer", t);
-        if big {
-            self.after(t, 600.0, Later::Sparkle(10));
-        }
-        // nur hochhüpfen und freuen, kein Text
-    }
-
-    pub(super) fn update_claude(&mut self, t: f64) {
-        if self.env.claude == Claude::Working {
-            self.last_activity = self.last_activity.max(t - 3.0 * 60000.0); // bleibt wach, solange Claude arbeitet
-            if t > self.env.phase_until {
-                // abwechselnd ein paar Sekunden mittippen und gespannt schauen
-                self.env.cc_typing = !self.env.cc_typing;
-                self.env.phase_until = t + if self.env.cc_typing { self.rand(3000.0, 7000.0) } else { self.rand(1500.0, 3500.0) };
-                if !self.env.cc_typing && self.state == State::Idle && !self.acting(t) && self.chance() < 0.35 && !self.calm_now() {
-                    self.start_action(if self.fig.flag("thinks") { "idea" } else { "look" }, t);
-                }
-            }
-            if self.cc_typing(t) && t > self.env.key_at {
-                self.env.key_at = t + self.rand(90.0, 220.0);
-                self.day.wing_down = !self.day.wing_down;
-                let cells = self.key_cells();
-                if !cells.is_empty() {
-                    let i = (self.chance() * cells.len() as f64) as usize % cells.len();
-                    self.day.pressed_key = Some(cells[i]);
-                }
-                self.day.pressed_until = t + 100.0;
-            }
-        } else {
-            self.env.cc_typing = false;
-        }
-        // Claude wartet auf dich: winken und ein „?“, alle 30 s wieder (höchstens dreimal)
-        if self.env.claude == Claude::Question && t > self.env.next_tap && self.env.taps < 3 && !self.dnd(t) && !self.dragging {
-            self.env.next_tap = t + 30000.0;
-            self.env.taps += 1;
-            if self.state == State::Sleep {
-                self.state = State::Idle;
-                self.until = t + 4000.0;
-            }
-            if !self.calm_now() {
-                self.start_action(if self.front() { "wave" } else { "hop" }, t);
-                let k = if self.front() { 0.5 } else { 0.62 };
-                self.spawn(Kind::Bang, self.x + self.dw * k, self.y - 4.0);
-            }
-            self.say("Claude wartet auf dich ❓", 3000.0, true, t);
-        }
-    }
-
     // ---------- Begrüßung, Feierabend, Wiedersehen ----------
 
     /// Morgengruß (beim Start zwischen 5 und 11 Uhr, nach kurzer Abwesenheit)
     pub fn greet(&mut self, t: f64) {
-        if self.friends.second || self.dnd(t) || self.state == State::Sleep {
+        if self.friends.second || self.state == State::Sleep {
             return;
         }
         self.start_action("greet", t);
@@ -165,8 +64,7 @@ impl Pet {
 
     /// Feierabend: abends einmal strecken, gähnen und winken
     pub(super) fn update_day_moments(&mut self, t: f64) {
-        if self.calm_now() || self.friends.second || self.hard_save() || self.dnd(t) || self.state != State::Idle || self.acting(t) || !self.on_ground
-        {
+        if self.friends.second || self.hard_save() || self.state != State::Idle || self.acting(t) || !self.on_ground {
             return;
         }
         let day = self.saison.date.days();
@@ -188,9 +86,6 @@ impl Pet {
             return;
         }
         self.last_activity = t;
-        if self.dnd(t) {
-            return;
-        }
         if self.action == Some("nap") {
             self.action = None;
         }
@@ -302,7 +197,7 @@ impl Pet {
 
     /// Desktop voll (`n` Sachen): fegen, dann vorwurfsvoll gucken
     pub fn on_messy(&mut self, n: usize, t: f64) {
-        if self.dnd(t) || self.calm_now() || self.state == State::Sleep || self.dragging || self.hanging() || self.acting(t) || !self.on_ground {
+        if self.state == State::Sleep || self.dragging || self.hanging() || self.acting(t) || !self.on_ground {
             return;
         }
         self.stop_walk();
@@ -335,7 +230,7 @@ impl Pet {
 
     /// neue Datei auf dem Desktop: neugierig hingucken
     pub fn desktop_file(&mut self, t: f64) {
-        if self.dnd(t) || self.state == State::Sleep || self.dragging {
+        if self.state == State::Sleep || self.dragging {
             return;
         }
         self.spawn(Kind::Bang, self.x + self.dw / 2.0, self.y - 4.0);
@@ -348,7 +243,7 @@ impl Pet {
 
     /// Download fertig: Hüpfer und Glitzern
     pub fn download_done(&mut self, t: f64) {
-        if self.dnd(t) || self.state == State::Sleep || self.dragging || self.hanging() {
+        if self.state == State::Sleep || self.dragging || self.hanging() {
             return;
         }
         if self.on_ground {
@@ -368,7 +263,7 @@ impl Pet {
         self.env.flora_snow = snow;
         self.env.flora_leaves = leaves;
         self.env.flora_at = t;
-        if self.dnd(t) || self.calm_now() || self.dragging || self.state == State::Sleep {
+        if self.dragging || self.state == State::Sleep {
             return;
         }
         let idle = !self.acting(t) && self.on_ground;
@@ -410,8 +305,8 @@ impl Pet {
     // ---------- Mikrofon ----------
 
     /// Mund beim Reden: 0 zu, 1 halb offen, 2 weit offen
-    pub fn mic_mouth(&self, t: f64) -> u8 {
-        if !self.env.mic_on || self.dragging || !self.on_ground || self.state == State::Sleep || self.dnd(t) {
+    pub fn mic_mouth(&self) -> u8 {
+        if !self.env.mic_on || self.dragging || !self.on_ground || self.state == State::Sleep {
             return 0;
         }
         if self.env.mic_level > 0.06 {
