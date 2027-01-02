@@ -1,11 +1,10 @@
-//! Feiertage, Saison und Wetter (wie `03-feiertage.js`, `updateWeather` und `updateSnow`):
+//! Feiertage, Saison und Wetter (das Wetter kommt von DesktopFlora):
 //! Feiertags-Hüte, Uhrzeit-Outfits, Laterne, Wunderkerze, Feuerwerk, Fledermäuse, Konfetti,
 //! Regen und Schnee, Gewitter, Frost, Schneemann, Feierabend.
 
 use super::{Kind, Particle, Pet, State};
 use crate::kalender::{self, Date, Extras};
 use crate::scene::{Season, sparkler_tip};
-use crate::wetter::Weather;
 
 /// Schnee: liegt mit der Zeit am Boden, Haube auf dem Kopf, Schneemann
 #[derive(Clone, Debug, Default)]
@@ -23,7 +22,6 @@ pub struct Snow {
 #[derive(Clone, Debug, Default)]
 pub struct Saison {
     pub extras: Extras,
-    pub weather: Option<Weather>,
     /// lokales Datum und Uhrzeit (setzt das Programm)
     pub date: Date,
     /// „Extras kurz zeigen“ läuft bis
@@ -48,17 +46,22 @@ impl Pet {
         self.saison.preview_until = t + kalender::PREVIEW_MS;
         self.saison.next_confetti = 0.0;
     }
-    fn weather_on(&self) -> Option<&Weather> {
-        self.saison.weather.as_ref().filter(|_| self.saison.extras.wetter)
+    /// was DesktopFlora gerade fallen lässt („rain“, „snow“, „hail“, „fog“ …; „none“ ohne Flora)
+    pub fn flora_weather(&self, t: f64) -> &str {
+        if self.saison.extras.wetter && t - self.env.flora_at < 10000.0 { &self.env.flora_weather } else { "none" }
+    }
+    /// DesktopFlora hat sich in den letzten Sekunden gemeldet
+    pub fn env_flora_fresh(&self, t: f64) -> bool {
+        self.env.flora_at > 0.0 && t - self.env.flora_at < 10000.0
     }
     pub fn rainy(&self, t: f64) -> bool {
-        self.preview(t) == Some("rain") || self.weather_on().is_some_and(|w| w.rainy())
+        self.preview(t) == Some("rain") || matches!(self.flora_weather(t), "rain" | "hail")
     }
     pub fn sunny(&self, t: f64) -> bool {
-        self.preview(t) == Some("sun") || self.weather_on().is_some_and(|w| w.sunny())
+        self.preview(t) == Some("sun")
     }
     pub fn snow_falls(&self, t: f64) -> bool {
-        self.weather_on().is_some_and(|w| w.snow_now) || kalender::winter_snow(&self.saison.date, &self.saison.extras, self.preview(t))
+        self.flora_weather(t) == "snow" || kalender::winter_snow(&self.saison.date, &self.saison.extras, self.preview(t))
     }
     pub fn season_on(&self, what: &str, t: f64) -> bool {
         kalender::season_on(what, &self.saison.date, &self.saison.extras, self.preview(t))
@@ -138,11 +141,18 @@ impl Pet {
     }
 
     fn update_weather(&mut self, dt: f64, t: f64) {
-        let falling = self.rainy(t) || self.snow_falls(t);
+        // Frost: bei Schnee ab und zu schütteln
+        if self.snow_falls(t) && self.state == State::Idle && !self.acting(t) && self.chance() < dt / 20.0 {
+            self.start_action("shake", t);
+        }
+        // DesktopFlora malt ihr Wetter selbst über den ganzen Bildschirm: eigene Tropfen nur ohne Flora
+        let flora = self.flora_weather(t) != "none";
+        let winter = kalender::winter_snow(&self.saison.date, &self.saison.extras, self.preview(t));
+        let falling = !flora && (self.preview(t) == Some("rain") || winter);
         if !falling || self.hard_save() || (self.state == State::Sleep && self.opt.energy >= 2) {
             return;
         }
-        let snow = self.snow_falls(t);
+        let snow = winter;
         let k = self.opt.size.max(0.6);
         self.saison.drop_acc += dt
             * if self.opt.energy >= 2 {
@@ -164,14 +174,6 @@ impl Pet {
                 Particle { kind: Kind::Rain, x, y, vx: -20.0, vy, life: 1.0, ..Default::default() }
             };
             self.particles.push(p);
-        }
-        let (storm, frost) = self.weather_on().map_or((false, false), |w| (w.storm, w.temp <= 0.0));
-        // Gewitter: ab und zu erschrecken; Frost: ab und zu schütteln
-        if storm && self.state != State::Sleep && self.chance() < dt / 45.0 {
-            self.react("startle", t);
-        }
-        if frost && self.state == State::Idle && !self.acting(t) && self.chance() < dt / 20.0 {
-            self.start_action("shake", t);
         }
     }
 

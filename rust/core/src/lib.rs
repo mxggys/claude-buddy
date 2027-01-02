@@ -18,4 +18,3 @@ pub mod symbol;
 pub mod uebersicht;
 pub mod umstieg;
 pub mod update;
-pub mod wetter;

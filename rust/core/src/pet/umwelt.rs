@@ -44,7 +44,7 @@ pub struct Umwelt {
     pub(super) flora_weather: String,
     flora_snow: f64,
     flora_leaves: f64,
-    flora_at: f64,
+    pub(super) flora_at: f64,
     shake_at: f64,
     look_at: f64,
     hail_at: f64,

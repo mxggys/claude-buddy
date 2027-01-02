@@ -98,7 +98,6 @@ impl Screen {
                 }
             }
         }
-        self.temperature(pet);
         self.gift(pet, t);
         self.focus_ring(pet, t);
         self.particles(pet, fx);
@@ -271,43 +270,6 @@ impl Screen {
                 let Some(rgb) = pet.fig.prop_palette.get(ch.encode_utf8(&mut buf) as &str).and_then(|h| hex(h)) else { continue };
                 self.rect(js_round(man_x + c as f64 * px), js_round(base + r as f64 * px), px.ceil(), px.ceil(), rgb, 1.0);
             }
-        }
-    }
-
-    /// kleines Wetter-Schild neben der Figur: Bild, Temperatur, Regenrisiko (wie `drawTemperature`)
-    fn temperature(&mut self, pet: &Pet) {
-        let e = &pet.saison.extras;
-        let Some(w) = pet.saison.weather.as_ref().filter(|_| e.wetter && e.temperatur) else { return };
-        let text = w.sign_text();
-        let px = js_round(2.0 * (pet.opt.size + 0.25).min(1.5)).max(2.0);
-        let ip = (px - 1.0).max(1.0);
-        let icon: Vec<String> = crate::wetter::icon_rows(w.icon()).iter().map(|r| r.to_string()).collect();
-        let glyphs: Vec<&[&str]> = text.chars().filter_map(crate::wetter::digit).collect();
-        let text_w = glyphs.iter().map(|g| (g[0].len() as f64 + 1.0) * px).sum::<f64>() - px;
-        let icon_w = 7.0 * ip;
-        let pad = px * 2.0;
-        let bw = pad + icon_w + px * 2.0 + text_w + pad;
-        let bh = (7.0 * ip).max(5.0 * px) + pad * 2.0;
-        let mut x = pet.x - bw - px * 3.0;
-        if x < self.view.0 + 2.0 {
-            x = pet.x + pet.dw + px * 3.0;
-        }
-        let x = js_round(x);
-        let y = js_round(pet.y + pet.dh * 0.45 - bh / 2.0);
-        self.rect(x + px, y, bw - px * 2.0, bh, [24, 20, 26], 0.72);
-        self.rect(x, y + px, bw, bh - px * 2.0, [24, 20, 26], 0.72);
-        self.small(pet, &icon, x + pad, y + (bh - 7.0 * ip) / 2.0, ip, 1.0);
-        let mut cx = x + pad + icon_w + px * 2.0;
-        let ty = y + (bh - 5.0 * px) / 2.0;
-        for g in glyphs {
-            for (r, line) in g.iter().enumerate() {
-                for (c, bit) in line.chars().enumerate() {
-                    if bit == '1' {
-                        self.rect(js_round(cx + c as f64 * px), js_round(ty + r as f64 * px), px, px, [0xff, 0xfa, 0xf0], 1.0);
-                    }
-                }
-            }
-            cx += (g[0].len() as f64 + 1.0) * px;
         }
     }
 

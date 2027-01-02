@@ -18,9 +18,6 @@ fn main() {
         p.hour = hour;
         p.saison.date = date;
         p.saison.extras = Extras { wetter: true, ..Extras::default() };
-        p.saison.weather = buddy_core::wetter::parse_weather(
-            r#"{"current":{"temperature_2m":-2,"weather_code":71,"is_day":0,"snowfall":0.3,"cloud_cover":100},"hourly":{"precipitation_probability":[60]}}"#,
-        );
         let mut t = 1000.0;
         for _ in 0..(if name == "winterabend" { 3000 } else { 60 }) {
             p.update(0.1, t);

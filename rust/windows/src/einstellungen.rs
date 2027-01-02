@@ -109,9 +109,7 @@ pub enum Action {
     /// „Neu in Version“ gelesen
     NewsSeen,
     Birthday,
-    Place,
     Preview,
-    WeatherNow,
     Figure(String),
     Color(String),
     Size(f64),
@@ -164,9 +162,8 @@ pub struct View {
     pub autostart: bool,
     pub overview: Overview,
     pub report_copied: bool,
-    /// Wetter: „Berlin: 12 °C, bewölkt“ (oder ein Problem), Zusatz (gefühlt, Regenrisiko, Wind)
-    pub weather: String,
-    pub weather_more: String,
+    /// was DesktopFlora gerade fallen lässt, in Worten (leer: Flora läuft nicht)
+    pub flora_weather: String,
     /// Ball liegt draußen
     pub ball_on: bool,
     /// Farben der zweiten Figur
@@ -1382,15 +1379,11 @@ impl Painter<'_> {
             y,
         )?;
         self.section("Wetter", left, right, y)?;
-        let detail = if v.weather.is_empty() { "Regen, Sonnenbrille bei Sonne, Schnee.".to_string() } else { v.weather.clone() };
-        self.card("Wetter anzeigen", &detail, Control::Switch(on("wetter"), Action::Extra("wetter")), left, right, y)?;
-        if !v.weather_more.is_empty() {
-            self.card("Jetzt", &v.weather_more, Control::Button("Aktualisieren".into(), Action::WeatherNow, false), left, right, y)?;
-        }
-        let place = e.get("ort").and_then(|o| o.get("name")).and_then(|n| n.as_str()).unwrap_or("").to_string();
-        let detail = if place.is_empty() { "Stadt oder Ort. Das Wetter kommt von Open-Meteo.".to_string() } else { place };
-        self.card("Ort", &detail, Control::Button("Ändern …".into(), Action::Place, false), left, right, y)?;
-        ex(self, "Wetter-Schild neben der Figur", "Mit Temperatur und Regenrisiko.", "temperatur", y)?;
+        let detail = match v.flora_weather.as_str() {
+            "" => "Reagiert auf Schnee, Regen, Hagel und Nebel aus DesktopFlora. DesktopFlora läuft gerade nicht.".to_string(),
+            w => format!("Reagiert auf das Wetter aus DesktopFlora. Gerade: {w}."),
+        };
+        self.card("Wetter von DesktopFlora", &detail, Control::Switch(on("wetter"), Action::Extra("wetter")), left, right, y)?;
         Ok(())
     }
 

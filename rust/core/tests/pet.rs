@@ -482,23 +482,27 @@ fn feiertage_wetter_schnee() {
     assert!(p.scene(2000.0 + 12.0 * 3000.0 + 10.0).0.season.glasses);
     p.saison.preview_until = 0.0;
 
-    // Regen mit Wetter-Ort: Tropfen fallen (im Sommer, sonst schneit es)
+    // Regen von DesktopFlora: gilt als Regen, aber Flora malt die Tropfen selbst (im Sommer, sonst schneit es)
     p.saison.date = Date { year: 2026, month: 6, day: 10, hour: 12.0 };
     p.saison.extras.wetter = true;
-    p.saison.weather = buddy_core::wetter::parse_weather(
-        r#"{"current":{"temperature_2m":8,"weather_code":63,"is_day":1,"rain":0.6,"snowfall":0,"cloud_cover":100}}"#,
-    );
     let mut t = 10000.0;
     for _ in 0..120 {
+        p.on_flora("rain", 0.0, 0.0, t);
         p.update(1.0 / 30.0, t);
         t += 1000.0 / 30.0;
     }
-    assert!(p.particles.iter().any(|q| q.kind == Kind::Rain));
+    assert!(p.rainy(t));
+    assert!(!p.particles.iter().any(|q| q.kind == Kind::Rain), "doppelter Regen zu Flora");
+    // Flora weg: nach ein paar Sekunden kein Regen mehr
+    assert!(!p.rainy(t + 11000.0));
+    // aus: Flora-Wetter zählt nicht
+    p.saison.extras.wetter = false;
+    assert!(!p.rainy(t));
+    p.saison.extras.wetter = true;
     screen.follow(&p);
     screen.render(&mut p, t);
 
     // Schnee im Winter: liegt, Haube, Schneemann wird gebaut und schmilzt
-    p.saison.weather = None;
     p.saison.extras = Extras::default();
     p.saison.date = Date { year: 2026, month: 12, day: 24, hour: 12.0 };
     assert!(p.snow_falls(t), "24.12.2026 ist ein Schneetag");
@@ -542,9 +546,6 @@ fn feiertage_wetter_schnee() {
         }
     }
     assert!(p.particles.iter().any(|q| q.kind == Kind::Bat));
-    // Wetter-Schild malen
-    p.saison.extras.wetter = true;
-    p.saison.weather = buddy_core::wetter::parse_weather(r#"{"current":{"temperature_2m":-3,"weather_code":0,"is_day":0,"cloud_cover":0}}"#);
     screen.follow(&p);
     screen.render(&mut p, t);
 }

@@ -1,8 +1,6 @@
 //! Datum, Feiertage und Saison (wie `03-feiertage.js`): Ostern, Halloween, Silvester, Geburtstag,
 //! Lichterkette, Wunderkerze, Feuerwerk, Valentinstag, Frühling, Sommer, Martinslaterne, Schnee im Winter.
 
-use serde_json::Value;
-
 use crate::settings::Settings;
 
 /// Schalter unter „Feiertage & Wetter“ (`einstellungen.json` → `extras`)
@@ -19,17 +17,8 @@ pub struct Extras {
     pub geburtstag: bool,
     /// „TT.MM.“
     pub geburtstag_datum: String,
+    /// Wetter von DesktopFlora
     pub wetter: bool,
-    pub temperatur: bool,
-    pub ort: Option<Place>,
-}
-
-/// Wetter-Ort
-#[derive(Clone, Debug, PartialEq)]
-pub struct Place {
-    pub name: String,
-    pub lat: f64,
-    pub lon: f64,
 }
 
 impl Default for Extras {
@@ -45,16 +34,14 @@ impl Default for Extras {
             outfits: true,
             geburtstag: true,
             geburtstag_datum: String::new(),
-            wetter: false,
-            temperatur: true,
-            ort: None,
+            wetter: true,
         }
     }
 }
 
 /// alle Schalter, die es unter `extras` gibt
-pub const EXTRA_BOOLS: [&str; 11] =
-    ["weihnachten", "silvester", "saison", "laterne", "outfits", "ostern", "halloween", "winterschnee", "geburtstag", "wetter", "temperatur"];
+pub const EXTRA_BOOLS: [&str; 10] =
+    ["weihnachten", "silvester", "saison", "laterne", "outfits", "ostern", "halloween", "winterschnee", "geburtstag", "wetter"];
 
 impl Extras {
     pub fn from_settings(s: &Settings) -> Extras {
@@ -73,14 +60,8 @@ impl Extras {
             geburtstag: b("geburtstag", d.geburtstag),
             geburtstag_datum: e.and_then(|e| e.get("geburtstagDatum")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
             wetter: b("wetter", d.wetter),
-            temperatur: b("temperatur", d.temperatur),
-            ort: e.and_then(|e| e.get("ort")).and_then(place_from),
         }
     }
-}
-
-fn place_from(v: &Value) -> Option<Place> {
-    Some(Place { name: v.get("name")?.as_str()?.to_string(), lat: v.get("lat")?.as_f64()?, lon: v.get("lon")?.as_f64()? })
 }
 
 /// lokales Datum und Uhrzeit
@@ -237,12 +218,11 @@ mod tests {
     fn extras_lesen() {
         let mut s = Settings::load(std::path::Path::new("/gibt/es/nicht.json"));
         s.data = serde_json::from_value(serde_json::json!({
-            "extras": { "ostern": false, "wetter": true, "geburtstagDatum": "1.2.", "ort": { "name": "Berlin, Berlin", "lat": 52.5, "lon": 13.4 } }
+            "extras": { "ostern": false, "wetter": true, "geburtstagDatum": "1.2." }
         }))
         .unwrap();
         let e = Extras::from_settings(&s);
         assert!(!e.ostern && e.wetter && e.weihnachten);
-        assert_eq!(e.ort.as_ref().map(|o| o.lat), Some(52.5));
         assert!(Date { year: 2027, month: 2, day: 1, hour: 0.0 }.birthday(&e));
     }
 }
