@@ -252,6 +252,7 @@ fn geschenk_auspacken() {
     assert!(!p.pointer_down(gx + w / 2.0, gy + h / 2.0, t, 1), "kein Ziehen");
     assert!(p.gift.want_open);
     p.gift.want_open = false;
+    let before = p.items.hat;
     p.on_gift(Some("CROWN"), false, t);
     let end = t + 3000.0;
     while t < end {
@@ -260,7 +261,8 @@ fn geschenk_auspacken() {
         screen.render(&mut p, t);
         t += 1000.0 / 60.0;
     }
-    assert_eq!(p.items.hat, Some("CROWN"));
+    // nur gezeigt, nicht angelegt
+    assert_eq!(p.items.hat, before, "Geschenk wurde angelegt");
     assert!(p.gift_box().is_none());
 }
 

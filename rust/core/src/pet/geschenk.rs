@@ -80,18 +80,11 @@ impl Pet {
                 }
             }
         }
-        if let Some((at, slot, item)) = self.gift.pending {
+        // Das neue Teil landet nur in der Sammlung, getragen wird weiter das bisherige
+        if let Some((at, _, _)) = self.gift.pending {
             if at <= t {
                 self.gift.pending = None;
                 self.react("cheer", t);
-                match slot {
-                    "mund" => self.items.mouth = Some(item),
-                    "hand" => self.items.hand = Some(item),
-                    "hals" => self.items.hals = Some(item),
-                    "begleiter" => self.items.buddy = Some(item),
-                    "kopf" => self.items.hat = Some(item),
-                    _ => {}
-                }
             }
         }
     }

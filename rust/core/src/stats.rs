@@ -182,7 +182,6 @@ pub fn open_gift(s: &mut Settings, day: &str, now_ms: f64, mut rand: impl FnMut(
         let it = goldable[pick(goldable.len(), rand())];
         gold.push(it.0.to_string());
         s.set_later("goldTeile", json!(gold));
-        s.set_later(slot_key(it.2), json!(it.0));
         change_mood(s, 12.0, now_ms);
         s.flush();
         return Some((Some(it.0), true, true));
@@ -191,8 +190,8 @@ pub fn open_gift(s: &mut Settings, day: &str, now_ms: f64, mut rand: impl FnMut(
     if !missing.is_empty() {
         let it = missing[pick(missing.len(), rand())];
         have.push(it.0.to_string());
+        // nur in die Sammlung: anlegen tust du es selbst
         s.set_later("sammlung", json!(have));
-        s.set_later(slot_key(it.2), json!(it.0));
         item = Some(it.0);
     }
     change_mood(s, 10.0, now_ms);
@@ -348,6 +347,8 @@ mod tests {
     fn geschenk() {
         let (mut s, dir) = temp();
         assert!(gift_ready(&s, "2026-12-22"));
+        // getragenes Teil bleibt, das neue kommt nur in die Sammlung
+        s.set_later("zubehoerMund", json!("CIGARETTE"));
         let mut r = 0.3;
         let got = open_gift(&mut s, "2026-12-22", 1000.0, || {
             r = (r * 7.31) % 1.0;
@@ -356,7 +357,8 @@ mod tests {
         .unwrap();
         let item = got.0.unwrap();
         let it = crate::scene::ITEMS.iter().find(|i| i.0 == item).unwrap();
-        assert_eq!(s.data[slot_key(it.2)], item);
+        assert_ne!(s.data.get(slot_key(it.2)).and_then(|v| v.as_str()), Some(item), "Geschenk wurde angelegt");
+        assert_eq!(s.data["zubehoerMund"], "CIGARETTE");
         assert_eq!(s.data["sammlung"][0], item);
         assert!(open_gift(&mut s, "2026-12-22", 1000.0, || 0.5).is_none(), "nur eins am Tag");
         assert!(!gift_ready(&s, "2026-12-22"));
