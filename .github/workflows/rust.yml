@@ -179,6 +179,25 @@ jobs:
           if (-not (Alive)) { Fail "Absturz beim Tray-Menü" }
           Stop-Process -Name ClaudeBuddy -Force
           Get-Content $log
+      # Bildtest: Figur und Sprechblase landen wirklich im Fensterbild, die Schrift zeichnet Windows (DirectWrite)
+      - name: Bildtest
+        shell: pwsh
+        run: |
+          $log = "$env:APPDATA/claude-buddy/rust.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          Start-Process target/release/ClaudeBuddy.exe -ArgumentList "--bildtest"
+          $line = $null
+          for ($i = 0; $i -lt 40 -and -not $line; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $line = Select-String -Path $log -Pattern "bildtest: figur (\d+) punkte, schrift (\d+) punkte" | Select-Object -First 1 }
+          }
+          Stop-Process -Name ClaudeBuddy -Force -ErrorAction SilentlyContinue
+          if (-not $line) { Get-Content $log -ErrorAction SilentlyContinue; throw "kein Bildtest im Log" }
+          $figur = [int]$line.Matches[0].Groups[1].Value
+          $schrift = [int]$line.Matches[0].Groups[2].Value
+          "Figur: $figur Punkte, Schrift: $schrift Punkte"
+          if ($figur -lt 500) { throw "Figur fehlt im Bild ($figur Punkte)" }
+          if ($schrift -lt 150) { throw "Schrift fehlt im Bild ($schrift Punkte)" }
       # Arbeitsspeicher wie im Task-Manager („Arbeitsspeicher“ = privater Arbeitssatz): im Leerlauf und nach den
       # Einstellungen unter 40 MB
       - name: Speicher prüfen

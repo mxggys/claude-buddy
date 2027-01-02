@@ -139,6 +139,10 @@ mod win {
     const RESUME: usize = 7;
     /// „--absturz-test“: nach 3 Sekunden absichtlich abstürzen (prüft in der CI den Neustart nach einem Absturz)
     const CRASH_TEST: usize = 8;
+    /// „--bildtest“: nach 3 Sekunden eine Sprechblase zeigen und ins Log schreiben, wie viele Punkte Figur und Schrift
+    /// im fertigen Fensterbild haben (prüft in der CI, dass Windows die Schrift wirklich zeichnet)
+    const PICTURE_TEST: usize = 9;
+    static PICTURE_TEST_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     /// Feiertage & Wetter: Schalter (je Eintrag in `EXTRA_BOOLS`), Geburtstag, Vorschau
     const ID_EXTRA: usize = 500;
     const ID_BIRTHDAY: usize = 520;
@@ -543,6 +547,9 @@ mod win {
             if std::env::args().any(|a| a == "--absturz-test") {
                 SetTimer(Some(window), CRASH_TEST, 3_000, None);
             }
+            if std::env::args().any(|a| a == "--bildtest") {
+                SetTimer(Some(window), PICTURE_TEST, 3_000, None);
+            }
             SetTimer(Some(window), TICK, 16, None);
             SetTimer(Some(window), POWER, 30_000, None);
             SetTimer(Some(window), WATCH, 1_000, None);
@@ -687,10 +694,18 @@ mod win {
                     d[2] = (c[0] as u32 * a / 255) as u8;
                     d[3] = c[3];
                 }
+                let test = !labels.is_empty() && PICTURE_TEST_ON.swap(false, std::sync::atomic::Ordering::Relaxed);
+                let before = if test { out.to_vec() } else { Vec::new() };
                 if let Some(l) = labels_out.as_mut() {
                     for b in &labels {
                         let _ = l.draw(s.dc, w as i32, h as i32, b);
                     }
+                }
+                if test {
+                    let _ = windows::Win32::Graphics::Gdi::GdiFlush();
+                    let figure = before.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
+                    let text = before.as_chunks::<4>().0.iter().zip(out.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
+                    log!("bildtest: figur {figure} punkte, schrift {text} punkte, {} schilder", labels.len());
                 }
                 let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
                 let size = SIZE { cx: w as i32, cy: h as i32 };
@@ -2244,6 +2259,15 @@ mod win {
                     });
                 }
                 CRASH_TEST => panic!("Absturz-Test"),
+                PICTURE_TEST => unsafe {
+                    let _ = KillTimer(Some(window), PICTURE_TEST);
+                    PICTURE_TEST_ON.store(true, std::sync::atomic::Ordering::Relaxed);
+                    with(|app| {
+                        let t = app.now();
+                        app.pet.say("Bildtest Äöü 123", 30000.0, true, t);
+                        app.kick();
+                    });
+                },
                 RESUME => {
                     unsafe {
                         let _ = KillTimer(Some(window), RESUME);
