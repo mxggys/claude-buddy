@@ -50,7 +50,7 @@ pub struct Scene<'a> {
     pub stoned: bool,
     /// Snus unter der Lippe
     pub snus: bool,
-    /// Feiertage, Saison, Uhrzeit-Outfits, Wetter-Teile, Laterne
+    /// Feiertage, Saison, Uhrzeit-Outfits, Wetter-Teile
     pub season: Season,
 }
 

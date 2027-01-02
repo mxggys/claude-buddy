@@ -1,5 +1,5 @@
 //! Feiertage, Saison und Wetter (das Wetter kommt von DesktopFlora):
-//! Feiertags-Hüte, Uhrzeit-Outfits, Laterne, Wunderkerze, Feuerwerk, Fledermäuse, Konfetti,
+//! Feiertags-Hüte, Uhrzeit-Outfits, Martinslaterne, Wunderkerze, Feuerwerk, Fledermäuse, Konfetti,
 //! Regen und Schnee, Gewitter, Frost, Schneemann, Feierabend.
 
 use super::{Kind, Particle, Pet, State};
@@ -68,7 +68,7 @@ impl Pet {
     }
     fn party(&self, t: f64) -> bool {
         let (d, e) = (&self.saison.date, &self.saison.extras);
-        self.preview(t) == Some("party") || d.birthday(e) || (e.silvester && d.new_year())
+        self.preview(t) == Some("party") || d.birthday(e) || (e.saison && d.new_year())
     }
 
     /// Hut für heute (wie `activeHat`): eigenes Zubehör vor Feiertagen, nachts Schlafmütze, im Frühling Blumenkranz
@@ -85,16 +85,16 @@ impl Pet {
             return Some(own);
         }
         let (d, e) = (&self.saison.date, &self.saison.extras);
-        if (e.silvester && d.new_year()) || d.birthday(e) {
+        if (e.saison && d.new_year()) || d.birthday(e) {
             return Some("PARTY");
         }
-        if e.weihnachten && d.month == 12 {
+        if e.saison && d.month == 12 {
             return Some("SANTA");
         }
-        if e.ostern && d.easter() {
+        if e.saison && d.easter() {
             return Some("EARS");
         }
-        if e.halloween && d.halloween() {
+        if e.saison && d.halloween() {
             return Some("PUMPKIN");
         }
         if (self.state == State::Sleep && self.late()) || (self.day.pc_reactions && self.hour < 5.0) || (e.outfits && self.hour >= 22.0) {
@@ -120,11 +120,11 @@ impl Pet {
             sparkler: self.season_on("sparkler", t),
             sunflower: self.season_on("summer", t),
             morning_mug: e.outfits && (6.0..9.5).contains(&h) && awake && !busy && self.items.hand.is_none() && !self.is_typing(t),
-            lantern: e.laterne && (martin || night > 0.5),
+            lantern: martin,
             martin,
             lamp: false,
             night,
-            egg: preview == Some("easter") || (e.ostern && self.saison.date.easter()),
+            egg: preview == Some("easter") || (e.saison && self.saison.date.easter()),
             glasses: self.sunny(t) && awake,
             snowcap: self.saison.snow.cap > 0.5,
             wet: if self.hard_save() { 0.0 } else { self.look_wet(t) },
@@ -192,7 +192,7 @@ impl Pet {
     /// Halloween-Abend: ab und zu flattert eine Fledermaus vorbei
     fn update_halloween(&mut self, t: f64) {
         let preview = self.preview(t) == Some("halloween");
-        let on = preview || (self.saison.extras.halloween && self.saison.date.halloween() && self.hour >= 17.0);
+        let on = preview || (self.saison.extras.saison && self.saison.date.halloween() && self.hour >= 17.0);
         if !on || t < self.saison.next_bat || self.hard_save() {
             return;
         }

@@ -141,16 +141,10 @@ mod win {
     const ID_PREVIEW: usize = 523;
     const ID_BALL: usize = 524;
     const ID_HOOP: usize = 525;
-    const EXTRA_LABELS: [(&str, &str); 10] = [
-        ("weihnachten", "Weihnachtsmütze im Dezember"),
-        ("silvester", "Partyhut an Silvester und Neujahr"),
-        ("saison", "Saison-Teile (Lichterkette, Wunderkerze, Blumenkranz …)"),
-        ("laterne", "Laterne am Abend"),
+    const EXTRA_LABELS: [(&str, &str); 4] = [
+        ("saison", "Saison (Feiertage, Geburtstag, Lichterkette …)"),
         ("outfits", "Morgens Kaffee, abends Schlafmütze"),
-        ("ostern", "Hasenohren und Osterei an Ostern"),
-        ("halloween", "Kürbis und Fledermäuse an Halloween"),
         ("winterschnee", "Schnee im Winter (Schneemann, Dez. bis Feb.)"),
-        ("geburtstag", "Geburtstag: Partyhut und Konfetti"),
         ("wetter", "Wetter von DesktopFlora"),
     ];
     /// Schlüssel für den Update-Schlüssel in `einstellungen.json` (mit DPAPI verschlüsselt, Base64)

@@ -1252,15 +1252,15 @@ impl Painter<'_> {
         let ex = |p: &mut Self, title: &str, detail: &str, key: &'static str, y: &mut f32| -> Result<()> {
             p.card(title, detail, Control::Switch(on(key), Action::Extra(key)), left, right, y)
         };
-        ex(self, "Weihnachtsmütze im Dezember", "", "weihnachten", y)?;
-        ex(self, "Partyhut an Silvester und Neujahr", "", "silvester", y)?;
-        ex(self, "Saison-Teile", "Lichterkette, Feuerwerk, Valentinsherzen, Blumenkranz, Sonnenblume, Martinslaterne.", "saison", y)?;
-        ex(self, "Laterne am Abend", "Steht nachts neben der Figur und taucht sie in warmes Licht.", "laterne", y)?;
+        ex(
+            self,
+            "Saison",
+            "Weihnachtsmütze, Partyhut an Silvester und am Geburtstag, Osterhasenohren, Halloween-Kürbis, Lichterkette, Feuerwerk, Blumenkranz, Sonnenblume, Martinslaterne.",
+            "saison",
+            y,
+        )?;
         ex(self, "Morgens Kaffee, abends Schlafmütze", "Bis halb zehn mit Kaffeebecher, ab 22 Uhr mit Schlafmütze.", "outfits", y)?;
-        ex(self, "Hasenohren und Osterei an Ostern", "", "ostern", y)?;
-        ex(self, "Kürbis und Fledermäuse an Halloween", "", "halloween", y)?;
         ex(self, "Schnee im Winter", "Dezember bis Februar, mit Schneemann.", "winterschnee", y)?;
-        ex(self, "Geburtstag feiern", "Partyhut und Konfetti.", "geburtstag", y)?;
         let date = text("geburtstagDatum");
         let detail = if date.is_empty() { "Tag und Monat, zum Beispiel 17.03.".to_string() } else { format!("Eingetragen: {date}") };
         self.card("Geburtstag", &detail, Control::Button("Eintragen …".into(), Action::Birthday, false), left, right, y)?;

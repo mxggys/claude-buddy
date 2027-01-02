@@ -411,12 +411,12 @@ fn feiertage_wetter_schnee() {
     p.items.hat = Some("CROWN");
     assert_eq!(p.scene(1000.0).0.items.hat, Some("CROWN"));
     p.items.hat = None;
-    // abends Laterne und Schlafmütze
+    // abends Schlafmütze, keine Laterne
     p.hour = 22.5;
     p.saison.date = Date { year: 2026, month: 6, day: 10, hour: 22.5 };
     let (s, _) = p.scene(1000.0);
     assert_eq!(s.items.hat, Some("NIGHTCAP"));
-    assert!(s.season.lantern && !s.season.martin && s.season.night > 0.9);
+    assert!(!s.season.lantern && !s.season.martin && s.season.night > 0.9);
     // Ostern: Hasenohren und Ei; im Frühling sonst Blumenkranz
     p.hour = 12.0;
     p.saison.date = Date { year: 2026, month: 4, day: 5, hour: 12.0 };
@@ -424,8 +424,8 @@ fn feiertage_wetter_schnee() {
     assert!(s.items.hat == Some("EARS") && s.season.egg);
     p.saison.date = Date { year: 2026, month: 5, day: 2, hour: 12.0 };
     assert_eq!(p.scene(1000.0).0.items.hat, Some("WREATH"));
-    // ausgeschaltet: nichts
-    p.saison.extras = Extras { saison: false, weihnachten: false, ..Extras::default() };
+    // Saison aus: nichts, auch keine Weihnachtsmütze
+    p.saison.extras = Extras { saison: false, ..Extras::default() };
     p.saison.date = Date { year: 2026, month: 12, day: 24, hour: 12.0 };
     let (s, _) = p.scene(1000.0);
     assert!(s.items.hat.is_none() && !s.season.lights);

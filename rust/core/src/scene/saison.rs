@@ -14,7 +14,7 @@ pub struct Season {
     pub sunflower: bool,
     /// morgens Kaffee in der Hand
     pub morning_mug: bool,
-    /// Laterne am Abend (im November die bunte Martinslaterne)
+    /// Martinslaterne im November
     pub lantern: bool,
     pub martin: bool,
     /// Nachttischlampe neben dem Bett
@@ -51,7 +51,6 @@ const SUNFLOWER: [&str; 17] = [
     "..XyyyX..",
     "..XXXXX..",
 ];
-const LANTERN: [&str; 10] = ["...X...", "..XXX..", ".XXXXX.", ".XiIiX.", ".XIIIX.", ".XIIIX.", ".XiIiX.", ".XiiiX.", ".XXXXX.", "..XXX.."];
 const MARTIN: [&str; 10] =
     ["....X....", "....X....", "..XXXXX..", ".XyyyyyX.", "XyyiIiyyX", "XyiIIIiyX", "XyyiIiyyX", "XQQQQQQQX", ".XQQQQQX.", "..XXXXX.."];
 const LIGHT_COLORS: [[u8; 3]; 5] = [[0xff, 0x4a, 0x4a], [0xff, 0xd2, 0x3a], [0x4a, 0xd1, 0x6a], [0x4a, 0xa8, 0xff], [0xff, 0x7a, 0xd9]];
@@ -178,7 +177,7 @@ pub(super) fn egg(p: &mut Painter, s: &Scene) {
     }
 }
 
-/// Laterne, Tönung nach Tageszeit, warmer Schein (wie `daylight`)
+/// Martinslaterne, Tönung nach Tageszeit, warmer Schein (wie `daylight`)
 pub(super) fn daylight(p: &mut Painter, s: &Scene) {
     if !s.fx {
         return;
@@ -190,7 +189,7 @@ pub(super) fn daylight(p: &mut Painter, s: &Scene) {
     if s.tint.is_none() && !lantern {
         return;
     }
-    let lrows: &[&str] = if se.martin { &MARTIN } else { &LANTERN };
+    let lrows: &[&str] = &MARTIN;
     let lw = lrows[0].len() as i32;
     let lan_col = -(lw + 3) * pm;
     if lantern {

@@ -172,7 +172,6 @@ fn mischfarben_wie_in_electron() {
                         s.items.hat = Some("NIGHTCAP");
                     }
                 }
-                s.season.lantern = flags.contains('l') && s.season.night > 0.5;
             }
             "schneehaube" => s.season.snowcap = true,
             _ => panic!("{name}"),

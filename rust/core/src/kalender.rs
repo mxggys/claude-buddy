@@ -6,15 +6,10 @@ use crate::settings::Settings;
 /// Schalter unter „Feiertage & Wetter“ (`einstellungen.json` → `extras`)
 #[derive(Clone, Debug, PartialEq)]
 pub struct Extras {
-    pub weihnachten: bool,
-    pub ostern: bool,
-    pub halloween: bool,
-    pub winterschnee: bool,
-    pub silvester: bool,
+    /// ein Schalter für alles übers Jahr: Weihnachten, Silvester, Ostern, Halloween, Geburtstag, Saison-Teile
     pub saison: bool,
-    pub laterne: bool,
+    pub winterschnee: bool,
     pub outfits: bool,
-    pub geburtstag: bool,
     /// „TT.MM.“
     pub geburtstag_datum: String,
     /// Wetter von DesktopFlora
@@ -23,25 +18,12 @@ pub struct Extras {
 
 impl Default for Extras {
     fn default() -> Self {
-        Extras {
-            weihnachten: true,
-            ostern: true,
-            halloween: true,
-            winterschnee: true,
-            silvester: true,
-            saison: true,
-            laterne: true,
-            outfits: true,
-            geburtstag: true,
-            geburtstag_datum: String::new(),
-            wetter: true,
-        }
+        Extras { saison: true, winterschnee: true, outfits: true, geburtstag_datum: String::new(), wetter: true }
     }
 }
 
 /// alle Schalter, die es unter `extras` gibt
-pub const EXTRA_BOOLS: [&str; 10] =
-    ["weihnachten", "silvester", "saison", "laterne", "outfits", "ostern", "halloween", "winterschnee", "geburtstag", "wetter"];
+pub const EXTRA_BOOLS: [&str; 4] = ["saison", "outfits", "winterschnee", "wetter"];
 
 impl Extras {
     pub fn from_settings(s: &Settings) -> Extras {
@@ -49,15 +31,9 @@ impl Extras {
         let d = Extras::default();
         let b = |k: &str, or: bool| e.and_then(|e| e.get(k)).and_then(|v| v.as_bool()).unwrap_or(or);
         Extras {
-            weihnachten: b("weihnachten", d.weihnachten),
-            ostern: b("ostern", d.ostern),
-            halloween: b("halloween", d.halloween),
-            winterschnee: b("winterschnee", d.winterschnee),
-            silvester: b("silvester", d.silvester),
             saison: b("saison", d.saison),
-            laterne: b("laterne", d.laterne),
+            winterschnee: b("winterschnee", d.winterschnee),
             outfits: b("outfits", d.outfits),
-            geburtstag: b("geburtstag", d.geburtstag),
             geburtstag_datum: e.and_then(|e| e.get("geburtstagDatum")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
             wetter: b("wetter", d.wetter),
         }
@@ -124,7 +100,7 @@ impl Date {
         self.month == 10 && self.day >= 24
     }
     pub fn birthday(&self, e: &Extras) -> bool {
-        if !e.geburtstag || e.geburtstag_datum.is_empty() {
+        if !e.saison || e.geburtstag_datum.is_empty() {
             return false;
         }
         let mut parts = e.geburtstag_datum.split('.').map(|p| p.trim().parse::<u32>().ok());
@@ -218,11 +194,13 @@ mod tests {
     fn extras_lesen() {
         let mut s = Settings::load(std::path::Path::new("/gibt/es/nicht.json"));
         s.data = serde_json::from_value(serde_json::json!({
-            "extras": { "ostern": false, "wetter": true, "geburtstagDatum": "1.2." }
+            "extras": { "outfits": false, "wetter": true, "geburtstagDatum": "1.2." }
         }))
         .unwrap();
         let e = Extras::from_settings(&s);
-        assert!(!e.ostern && e.wetter && e.weihnachten);
+        assert!(!e.outfits && e.wetter && e.saison);
         assert!(Date { year: 2027, month: 2, day: 1, hour: 0.0 }.birthday(&e));
+        let off = Extras { saison: false, ..e };
+        assert!(!Date { year: 2027, month: 2, day: 1, hour: 0.0 }.birthday(&off), "Saison aus: kein Geburtstag");
     }
 }
