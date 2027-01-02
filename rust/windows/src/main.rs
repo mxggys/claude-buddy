@@ -850,7 +850,7 @@ mod win {
                 focus,
                 timers: self.timers.iter().map(|(at, l)| (l.replace(" sind um", ""), clock(*at))).collect(),
                 dnd: self.pet.dnd(t).then(|| clock(s.dnd_until())),
-                update: format!("{}{checked}", self.update_text),
+                update: self.update_line(&checked),
                 update_ready: self.update_asset.is_some(),
                 has_token: self.token().is_some(),
                 autostart: autostart_on(),
@@ -1089,6 +1089,26 @@ mod win {
             }
         }
 
+        /// Zeile(n) für die Update-Karte: Stand, beim Laden der Fortschritt, bei neuer Version was neu ist
+        fn update_line(&self, checked: &str) -> String {
+            match self.update_asset.as_ref() {
+                Some(a) if self.update_busy => {
+                    let got = update::DOWNLOADED.load(std::sync::atomic::Ordering::Relaxed);
+                    let pct = (got * 100).checked_div(a.size).unwrap_or(0).min(100);
+                    format!("Lade Version {} … {pct} %", a.version)
+                }
+                Some(a) => {
+                    let mb = a.size as f64 / 1_048_576.0;
+                    let mut text = format!("Version {} · {} MB", a.version, format!("{mb:.1}").replace('.', ","));
+                    for n in &a.notes {
+                        text.push_str(&format!("\n• {n}"));
+                    }
+                    text
+                }
+                None => format!("{}{checked}", self.update_text),
+            }
+        }
+
         fn update_check(&mut self) {
             if self.update_busy {
                 return;
@@ -1151,12 +1171,14 @@ mod win {
                     self.update_text = "Auf dem neuesten Stand.".into();
                 }
                 UpdateMsg::Checked(update::Check::Newer(asset)) => {
-                    let when = asset.updated.get(..10).unwrap_or("").to_string();
-                    self.update_text = format!("Neue Version vom {when} ist bereit.");
+                    self.update_text = format!("Version {} ist bereit.", asset.version);
                     if self.update_asset.is_none() {
-                        self.balloon("Claude Desktop Buddy", "Eine neue Version ist bereit. Rechtsklick auf die Figur → installieren.");
+                        self.balloon(
+                            "Claude Desktop Buddy",
+                            &format!("Version {} ist bereit. Rechtsklick auf die Figur → installieren.", asset.version),
+                        );
                     }
-                    self.update_asset = Some(asset);
+                    self.update_asset = Some(*asset);
                 }
                 UpdateMsg::Checked(update::Check::Key(text)) => {
                     self.update_asset = None;
@@ -2286,6 +2308,10 @@ mod win {
                         app.watch_fullscreen();
                         app.watch_apps();
                         app.check_timers();
+                        // Update lädt: Fortschritt in den Einstellungen zeigen
+                        if app.update_busy && app.update_asset.is_some() {
+                            einstellungen::refresh();
+                        }
                     });
                 }
                 POWER => {

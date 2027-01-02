@@ -17,13 +17,16 @@ use windows::core::{HSTRING, PCWSTR, w};
 const API: &str = "api.github.com";
 const MAX_DOWNLOAD: usize = 64 * 1024 * 1024;
 
+/// wie viel vom Update schon geladen ist (Bytes), für die Anzeige
+pub static DOWNLOADED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Ergebnis einer Prüfung
 #[derive(Debug, Clone)]
 pub enum Check {
     /// schon aktuell
     Current,
     /// neue Version da
-    Newer(Asset),
+    Newer(Box<Asset>),
     /// Schlüssel fehlt, abgelaufen oder ohne Zugriff
     Key(&'static str),
     Failed(String),
@@ -54,13 +57,14 @@ pub fn check(token: Option<&str>) -> Check {
     }
     let Some(asset) = release_asset(&body) else { return Check::Failed(format!("{SETUP_PREFIX}….exe fehlt im Release")) };
     let Some(own) = own_digest() else { return Check::Failed("eigene Datei nicht lesbar".into()) };
-    if differs(&asset, &own) { Check::Newer(asset) } else { Check::Current }
+    if differs(&asset, &own) { Check::Newer(Box::new(asset)) } else { Check::Current }
 }
 
 /// lädt die neue .exe, prüft sie und legt sie an die Stelle der laufenden; gibt den Pfad zum Neustart zurück
 pub fn install(asset: &Asset, token: &str) -> Result<PathBuf, String> {
     let expected = asset.digest.as_deref().ok_or("Das Release nennt keine Prüfsumme.")?;
     let (host, path) = split_url(&asset.url).ok_or("Download-Adresse ungültig")?;
+    DOWNLOADED.store(0, std::sync::atomic::Ordering::Relaxed);
     let data = fetch(host, path, "application/octet-stream", Some(token.trim())).map_err(|e| e.text())?;
     let actual = sha256::hex(&data);
     if actual != expected {
@@ -183,6 +187,9 @@ fn fetch(host: &str, path: &str, accept: &str, token: Option<&str>) -> Result<Ve
                 break;
             }
             body.extend_from_slice(&buffer[..read as usize]);
+            if accept == "application/octet-stream" {
+                DOWNLOADED.store(body.len() as u64, std::sync::atomic::Ordering::Relaxed);
+            }
             if body.len() > MAX_DOWNLOAD {
                 return Err(Fail::Other(format!("{host} schickt mehr als erwartet")));
             }

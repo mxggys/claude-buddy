@@ -24,6 +24,23 @@ pub struct Asset {
     pub digest: Option<String>,
     pub updated: String,
     pub size: u64,
+    /// Version ohne „v“, z. B. „2.0.14“
+    pub version: String,
+    /// was neu ist: die Stichpunkte aus dem Release-Text (höchstens vier)
+    pub notes: Vec<String>,
+}
+
+/// Stichpunkte aus dem Release-Text (bis zur ersten Trennlinie „---“), gekürzt
+pub fn release_notes(body: &str) -> Vec<String> {
+    body.lines()
+        .take_while(|l| l.trim() != "---")
+        .filter_map(|l| l.trim().strip_prefix("- "))
+        .map(|l| {
+            let l = l.replace("**", "").replace('`', "");
+            if l.chars().count() > 90 { format!("{} …", l.chars().take(88).collect::<String>().trim_end()) } else { l }
+        })
+        .take(4)
+        .collect()
 }
 
 /// Release der Rust-Fassung? (`v2.0.0` und neuer; `v1.…` sind Electron-Installer)
@@ -49,6 +66,8 @@ pub fn release_asset(json: &str) -> Option<Asset> {
         digest: a.get("digest").and_then(|d| d.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase),
         updated: a.get("updated_at").and_then(|d| d.as_str()).unwrap_or_default().to_string(),
         size: a.get("size").and_then(|d| d.as_u64()).unwrap_or(0),
+        version: v.get("tag_name").and_then(|t| t.as_str()).unwrap_or("").trim_start_matches('v').to_string(),
+        notes: release_notes(v.get("body").and_then(|b| b.as_str()).unwrap_or("")),
     })
 }
 
@@ -135,6 +154,9 @@ mod tests {
         assert_eq!(a.url, "https://api.github.com/repos/a/b/releases/assets/2");
         assert_eq!(a.digest.as_deref(), Some("abcdef"));
         assert_eq!(a.size, 1234);
+        assert_eq!(a.version, "2.0.0");
+        let notes = release_notes("- Neu: **Wetter**\n- Zweites\ntext\n\n---\n- Installieren");
+        assert_eq!(notes, vec!["Neu: Wetter".to_string(), "Zweites".to_string()]);
         assert!(differs(&a, "123456"));
         assert!(!differs(&a, "ABCDEF"));
         // fremde Adresse: nicht nehmen

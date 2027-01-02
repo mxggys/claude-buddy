@@ -863,8 +863,9 @@ impl Painter<'_> {
 
     fn start(&mut self, v: &View, left: f32, right: f32, y: &mut f32) -> Result<()> {
         if v.update_ready {
+            let title = v.update.split(" · ").next().map_or("Neue Version".to_string(), |s| s.replace("Lade ", ""));
             self.card(
-                "Neue Version ist bereit",
+                &format!("{} ist bereit", title.split(" …").next().unwrap_or(&title)),
                 &v.update,
                 Control::Button("Installieren und neu starten".into(), Action::UpdateInstall, true),
                 left,
